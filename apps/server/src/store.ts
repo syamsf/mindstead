@@ -2,8 +2,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chmod, copyFile, link, lstat, mkdir, open, readdir, readFile, rename, rmdir, unlink } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { isXmind, openXmind, thumbnailSvg, XmindError } from '@mindmap/core';
+import { isXmind } from '@mindmap/core';
 import { copyName, isMapName, isNewName, isPath, numbered } from './names.ts';
+import { createPainter } from './pictures.ts';
 
 export type StoreErrorCode = 'bad-path' | 'missing' | 'exists' | 'conflict' | 'not-a-map';
 
@@ -38,7 +39,8 @@ export interface Store {
   move(from: string, to: string): Promise<void>;
   /** Moves a map or a folder to the trash. */
   trash(path: string): Promise<void>;
-  thumbnail(path: string): Promise<string>;
+  /** Draws a small picture, unless `isWanted` says no once its turn has come. That gives null. */
+  thumbnail(path: string, isWanted?: () => boolean): Promise<string | null>;
 }
 
 /** Holds the trash and the earlier versions. */
@@ -55,6 +57,8 @@ export async function openStore(root: string, now: () => Date = () => new Date()
 
   const versionsOf = (path: string) => join(root, HIDDEN, 'versions', path);
   const oneAtATime = createQueue();
+  const onePictureAtATime = createQueue();
+  const paint = createPainter();
 
   /** The place on disk, if there is something there that is not behind a link. */
   async function find(path: string): Promise<{ place: string; stats: Stats }> {
@@ -214,14 +218,13 @@ export async function openStore(root: string, now: () => Date = () => new Date()
         await rename(place, target);
       }),
 
-    async thumbnail(path) {
-      const { bytes } = await read(path);
-      try {
-        return thumbnailSvg(openXmind(bytes).sheets[0]!);
-      } catch (error) {
-        throw error instanceof XmindError ? new StoreError('not-a-map', { cause: error }) : error;
-      }
-    },
+    thumbnail: (path, isWanted = () => true) =>
+      onePictureAtATime(async () => {
+        if (!isWanted()) return null;
+        const picture = await paint((await read(path)).bytes);
+        if (picture === null) throw new StoreError('not-a-map');
+        return picture;
+      }),
   };
 
   async function newTrashFolder(): Promise<string> {

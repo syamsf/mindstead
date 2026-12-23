@@ -1,0 +1,16 @@
+services:
+  mindmap:
+    build: .
+    image: mindmap
+    restart: unless-stopped
+    ports:
+      - "${MINDMAP_PORT:-3000}:3000"
+    environment:
+      MINDMAP_PASSWORD: ${MINDMAP_PASSWORD:?Write MINDMAP_PASSWORD='your password' into the file .env next to compose.yaml}
+    volumes:
+      - ./maps:/maps
+    # The maps belong to this user on the host. `id -u` and `id -g` show yours.
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]

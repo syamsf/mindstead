@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { openXmind } from '@mindmap/core';
-import { fixture } from '../../../packages/core/test/helpers.ts';
+import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
 import { openStore, StoreError } from '../src/store.ts';
 import { mapOf, temporaryFolder } from './helpers.ts';
 
@@ -286,4 +286,30 @@ test('a file that cannot be read can still be fetched, renamed and deleted', asy
   await store.move('old.xmind', 'older.xmind');
   expect(await store.duplicate('older.xmind')).toBe('older copy.xmind');
   await store.trash('older.xmind');
+});
+
+test('drawing pictures does not hold up anything else', async () => {
+  const many = { rootTopic: { title: 'root', children: { attached: Array.from({ length: 4000 }, (_, i) => ({ title: `Topic ${i}` })) } } };
+  const { store } = await setUp({ 'Big.xmind': buildXmind([many]) });
+  await store.thumbnail('Big.xmind');
+  const start = performance.now();
+  let last = start;
+  let longestGap = 0;
+  let isDrawing = true;
+  const tick = () => {
+    const now = performance.now();
+    longestGap = Math.max(longestGap, now - last);
+    last = now;
+    if (isDrawing) setImmediate(tick);
+  };
+  tick();
+  await Promise.all([1, 2, 3].map(() => store.thumbnail('Big.xmind')));
+  isDrawing = false;
+  expect(longestGap).toBeLessThan((performance.now() - start) / 6); // one of them takes a third
+});
+
+test('pictures that nobody waits for any more are not drawn', async () => {
+  const { store } = await setUp({ 'Plan.xmind': mapOf('one') });
+  expect(await store.thumbnail('Plan.xmind', () => false)).toBeNull();
+  expect(await store.thumbnail('Plan.xmind', () => true)).toContain('>one</text>');
 });

@@ -2,22 +2,23 @@
 
 A self-hosted mind map editor for one person. It uses XMind's `.xmind` files as its own format, so maps can move between the two apps.
 
-**Stage 2 of 6: edit.** The page opens a `.xmind` file, lets you edit its maps, and saves a copy.
-
-> Your work is only in the browser tab until you press **Save a copy**. Closing the tab loses it, though the browser asks first. Autosave comes with stage 3.
+**Stage 3 of 6: host.** It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
 
 What works now:
 
+- A home page with folders, search and small pictures of the maps, and with new, upload, rename, move, duplicate, download and delete
+- Saving by itself. Without a connection the changes stay in the browser, also after closing the tab, and are sent later
+- When a map was changed on two devices, the app asks. It never replaces the other version silently
 - Adding, renaming, deleting, moving, copying and collapsing topics, with undo for everything
 - Adding, renaming, reordering, duplicating and deleting sheets
 - Floating topics
 - The file's colors and fonts. Rounded rectangle, rectangle, ellipse and underline shapes are drawn, and other shapes as rounded rectangles
 - Balanced, clockwise and one-sided layouts
-- Saving a copy, which keeps everything in the file, including parts the app does not show
+- Everything in a file is kept, including parts the app does not show
 
 Not yet:
 
-- Running on a server with a password and autosave (stage 3)
+- Export as a picture
 - Changing colors, shapes and layouts
 - Notes, labels, markers, tasks, images and similar contents appear as small icons
 - Other layouts, such as fishbone and timeline, are drawn as a balanced map
@@ -49,14 +50,90 @@ With the mouse:
 - Double-click empty canvas to add a floating topic.
 - Move the map by scrolling, by dragging with Space held or with the middle button, or with a finger. Zoom with Ctrl+scroll or a trackpad pinch.
 
-## Run it
+## Run it on your server
+
+Needs Docker with Compose.
+
+1. Copy this project to the server and go into its folder.
+2. Write your password into a file called `.env`. The quotes allow characters such as `$` and `#`:
+
+   ```sh
+   MINDMAP_PASSWORD='your password'
+   ```
+
+3. Make the folder for the maps, and start:
+
+   ```sh
+   mkdir maps
+   docker compose up -d --build
+   ```
+
+4. Open `http://your-server:3000`. Existing `.xmind` files can be uploaded there, or copied into `maps/`.
+
+The container runs as user 1000, who has to own `maps/`. If `id -u` shows another number for you, change `user:` in `compose.yaml`. If the page does not open, `docker compose logs` says why.
+
+| Setting in `.env` | Meaning |
+|---|---|
+| `MINDMAP_PASSWORD` | Required. Changing it signs out every device |
+| `MINDMAP_PORT` | The port on the server, 3000 if not set |
+
+To update, get the new version of this project and run `docker compose up -d --build` again. Open tabs keep their changes meanwhile.
+
+### Use https outside your home
+
+With plain `http`, others on the same network can read your password and your maps. Before you open the app to the internet, put it behind a proxy that adds `https`. The app needs a host name of its own, such as `maps.example.com`, and not a path such as `example.com/maps/`.
+
+Caddy gets the certificate by itself:
+
+```
+maps.example.com {
+	reverse_proxy localhost:3000
+}
+```
+
+nginx, inside a `server` block that has your certificate:
+
+```nginx
+location / {
+    proxy_pass http://localhost:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 1g;
+}
+```
+
+### Backup, and getting things back
+
+To back up, copy the folder `maps/`. There is no database.
+
+The hidden folder `maps/.mindmap/` holds:
+
+- `trash/<time>/`: deleted maps and folders. To bring one back, move it from there into `maps/`. The app never empties the trash.
+- `versions/<path of the map>/<time>.xmind`: up to 10 earlier versions of each map, at most one an hour. To go back to one, copy it over the map in `maps/`.
+
+The times are in UTC.
+
+### Good to know
+
+- Other programs may change files in `maps/` at any time. An open map notices when you come back to its tab, or when it saves.
+- Links to other places in `maps/` are ignored.
+- Every save sends the whole file, so maps with many large attachments save slowly over a slow connection. The limit is 1 GB.
+- After several wrong passwords, signing in has to wait a moment.
+- Changes that were not sent yet stay in the browser where you made them. Clearing its data deletes them.
+
+## Run it without Docker
 
 Needs Node 24 or newer.
 
 ```sh
 npm install
-npm run dev
+npm run build
+MINDMAP_PASSWORD='your password' MINDMAP_MAPS=./maps npm start
 ```
+
+`PORT` sets another port. All three can be in `.env` instead.
+
+To work on the app itself, run `npm run dev`. It keeps its maps in `dev-maps/`, and the password is `dev`.
 
 ## Check it
 
@@ -64,12 +141,14 @@ npm run dev
 npm test            # unit and page tests
 npm run test:e2e    # in a real browser; needs Google Chrome
 npm run typecheck
+npm run check:container    # builds the image and tries it; needs Docker
 npm run validate    # XMind's own validator; needs the `xmind` command and an XMind account
 ```
 
 ## Layout of the code
 
 - `packages/core`: reads and writes files, and works out every position and color. No browser code.
+- `apps/server`: keeps the maps in their folder and answers the web page.
 - `apps/editor`: the web page.
 
 The sample maps in `packages/core/test/fixtures` come from another project; see `ATTRIBUTION.md` there.

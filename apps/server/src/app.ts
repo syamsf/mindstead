@@ -109,7 +109,8 @@ export function createApp({ store, password, assets, now = () => new Date() }: O
         return done(res);
       }
       case 'GET /api/thumbnail': {
-        const picture = await store.thumbnail(path);
+        const picture = await store.thumbnail(path, () => !res.destroyed);
+        if (picture === null) return;
         res.setHeader('Content-Type', 'image/svg+xml');
         res.setHeader('Content-Security-Policy', PICTURE_POLICY);
         res.setHeader('Cache-Control', `private, ${FOR_GOOD}`);

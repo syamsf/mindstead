@@ -1,5 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page } from '@playwright/test';
 import { built, keyOf, open, openMap, thousandTopics, topic } from './helpers.ts';
+import { signIn, test } from './server.ts';
 
 test('1,000 topics open within 2 seconds', async ({ page }) => {
   const file = built([{ rootTopic: thousandTopics() }]);
@@ -41,6 +44,30 @@ test('with 1,000 topics, every key shows its result within 100 ms', async ({ pag
   await page.keyboard.press('Enter');
   times.add = await timeOf(page, Array<string>(7).fill('Tab'));
   await expect(page.getByRole('treeitem')).toHaveCount(1007);
+  await expect(page.locator('.save-state')).toHaveText('Saved');
+
+  // Nothing may keep the page busy for longer than that while it saves either.
+  await page.evaluate(() => {
+    const busy: number[] = [];
+    Object.assign(window, { busy });
+    new PerformanceObserver(list => busy.push(...list.getEntries().map(entry => entry.duration))).observe({ type: 'longtask' });
+  });
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.save-state')).toHaveText('Saving…');
+    await expect(page.locator('.save-state')).toHaveText('Saved');
+  }
+  times.saving = Math.max(0, ...(await page.evaluate(() => (window as unknown as { busy: number[] }).busy)));
   console.log(times);
   for (const time of Object.values(times)) expect(time).toBeLessThanOrEqual(100);
+});
+
+test('200 maps are listed within a second', async ({ page, own }) => {
+  const { buffer } = built([{ rootTopic: thousandTopics() }]);
+  for (let i = 1; i <= 200; i++) writeFileSync(join(own.folder, `Map ${i}.xmind`), buffer);
+  await signIn(page, own);
+  const start = Date.now();
+  await page.goto(own.url);
+  await expect(page.getByRole('list', { name: 'Maps' }).getByRole('listitem')).toHaveCount(200);
+  expect(Date.now() - start).toBeLessThan(1000);
 });

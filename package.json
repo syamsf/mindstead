@@ -9,10 +9,12 @@
   "scripts": {
     "dev": "npm run dev -w @mindmap/editor",
     "build": "npm run build -w @mindmap/editor",
+    "start": "node --env-file-if-exists=.env apps/server/src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p apps/server && tsc --noEmit -p apps/editor && tsc --noEmit -p e2e",
     "test:e2e": "playwright test",
-    "validate": "node scripts/validate-with-xmind.ts"
+    "validate": "node scripts/validate-with-xmind.ts",
+    "check:container": "node scripts/check-container.ts"
   },
   "engines": {
     "node": ">=24"
