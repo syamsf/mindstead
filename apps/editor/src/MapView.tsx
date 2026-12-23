@@ -1,0 +1,86 @@
+import type { Scene } from '@mindmap/core';
+import { memo, useEffect, useRef, type PointerEvent } from 'react';
+import { TopicNode } from './TopicNode.tsx';
+import { pan, zoomAt, type Viewport } from './viewport.ts';
+
+const PIXELS_PER_LINE = 16; // for mice that report scrolling in lines
+
+interface Props {
+  scene: Scene;
+  viewport: Viewport;
+  onViewport: (update: (v: Viewport) => Viewport) => void;
+}
+
+export function MapView({ scene, viewport, onViewport }: Props) {
+  const svg = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    const element = svg.current;
+    if (!element) return;
+    function onWheel(event: WheelEvent) {
+      event.preventDefault();
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? PIXELS_PER_LINE : 1;
+      const dx = event.deltaX * unit;
+      const dy = event.deltaY * unit;
+      if (event.ctrlKey || event.metaKey) {
+        // Trackpad pinches arrive as Ctrl+wheel with small steps, mouse wheels with large ones.
+        const step = Math.max(-25, Math.min(25, dy));
+        const { left, top } = element!.getBoundingClientRect();
+        const point = { x: event.clientX - left, y: event.clientY - top };
+        onViewport(v => zoomAt(v, point, Math.exp(-step * 0.01)));
+      } else {
+        onViewport(v => pan(v, -dx, -dy));
+      }
+    }
+    // React's onWheel is passive and cannot stop the browser from zooming the whole page.
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, [onViewport]);
+
+  const last = useRef<{ x: number; y: number } | null>(null);
+  function onPointerDown(event: PointerEvent<SVGSVGElement>) {
+    if (event.button > 1 || !event.isPrimary) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    last.current = { x: event.clientX, y: event.clientY };
+  }
+  function onPointerMove(event: PointerEvent<SVGSVGElement>) {
+    if (!last.current || !event.isPrimary) return;
+    const dx = event.clientX - last.current.x;
+    const dy = event.clientY - last.current.y;
+    last.current = { x: event.clientX, y: event.clientY };
+    onViewport(v => pan(v, dx, dy));
+  }
+  function onPointerEnd() {
+    last.current = null;
+  }
+
+  return (
+    <svg
+      ref={svg}
+      className="map"
+      style={{ background: scene.background }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+    >
+      <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
+        <SceneContent scene={scene} />
+      </g>
+    </svg>
+  );
+}
+
+/** Separate so that panning and zooming do not redraw every topic. */
+const SceneContent = memo(function SceneContent({ scene }: { scene: Scene }) {
+  return (
+    <>
+      {scene.edges.map(edge => (
+        <path key={edge.key} d={edge.d} fill="none" stroke={edge.color} strokeWidth={edge.width} />
+      ))}
+      {scene.nodes.map(node => (
+        <TopicNode key={node.key} node={node} background={scene.background} />
+      ))}
+    </>
+  );
+});

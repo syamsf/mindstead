@@ -10,7 +10,7 @@
     "dev": "npm run dev -w @mindmap/editor",
     "build": "npm run build -w @mindmap/editor",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p packages/core"
+    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p apps/editor"
   },
   "engines": {
     "node": ">=24"
