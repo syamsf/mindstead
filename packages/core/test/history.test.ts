@@ -1,0 +1,111 @@
+import * as fc from 'fast-check';
+import { expect, test } from 'vitest';
+import { openXmind, saveXmind, type Sheet, type Topic, type Workbook } from '../src/index.ts';
+import { deleteTopics, moveTopics } from '../src/edit/arrange.ts';
+import { look, record, redo, startHistory, undo, withEdit, type History, type Moment } from '../src/edit/history.ts';
+import { deleteSheet } from '../src/edit/sheets.ts';
+import { addChild, addSibling, setFolded, setTitle, type Edit } from '../src/edit/topics.ts';
+import { rawChildren, topicAt } from '../src/topic/path.ts';
+import { deepFreeze, fixture } from './helpers.ts';
+
+const workbook: Workbook = deepFreeze({
+  sheets: [{ rootTopic: { title: 'one', children: { attached: [{ title: 'a' }] } } }, { rootTopic: { title: 'two' } }],
+  entries: {},
+});
+const sheetOf = (h: History): Sheet => h.present.workbook.sheets[h.present.sheetIndex]!;
+const edit = (h: History, change: (sheet: Sheet) => Edit | null) => {
+  const result = change(sheetOf(h));
+  return result ? record(h, withEdit(h.present, result)) : h;
+};
+
+test('undo and redo go through the same states', () => {
+  const start = look(startHistory(workbook), { selection: ['r.0'] });
+  const once = edit(start, s => addChild(s, 'r.0'));
+  const twice = edit(once, s => setTitle(s, 'r.0.0', 'new'));
+  expect(twice.present.selection).toEqual(['r.0.0']);
+  expect(undo(twice).present).toEqual(once.present);
+  expect(undo(undo(twice)).present.workbook).toBe(workbook);
+  expect(undo(undo(twice)).present.selection).toEqual(['r.0']);
+  expect(redo(redo(undo(undo(twice)))).present).toEqual(twice.present);
+});
+
+test('undo returns to the sheet where the change was made, and so does redo', () => {
+  const changed = edit(look(startHistory(workbook), { sheetIndex: 1 }), s => setTitle(s, 'r', 'changed'));
+  const elsewhere = look(changed, { sheetIndex: 0, selection: ['r.0'] });
+  const undone = undo(elsewhere);
+  expect(undone.present).toMatchObject({ sheetIndex: 1, workbook });
+  const redone = redo(look(undone, { sheetIndex: 0 }));
+  expect(redone.present.sheetIndex).toBe(1);
+  expect(sheetOf(redone).rootTopic.title).toBe('changed');
+});
+
+test('a deleted sheet comes back', () => {
+  const start = look(startHistory(workbook), { sheetIndex: 1 });
+  const gone = record(start, deleteSheet(start.present, 1)!);
+  expect(gone.present.workbook.sheets).toHaveLength(1);
+  expect(undo(gone).present).toMatchObject({ sheetIndex: 1, workbook });
+});
+
+test('the ends of the history, and new edits after undo', () => {
+  const start = startHistory(workbook);
+  expect(start.present).toEqual({ workbook, sheetIndex: 0, selection: [] });
+  expect(undo(start)).toBe(start);
+  expect(redo(start)).toBe(start);
+  const undone = undo(edit(start, s => setTitle(s, 'r', 'x')));
+  const other = edit(undone, s => setTitle(s, 'r', 'y'));
+  expect(redo(other)).toBe(other);
+  expect(sheetOf(undo(other)).rootTopic.title).toBe('one');
+});
+
+test('switching sheets clears the selection', () => {
+  const h = look(startHistory(workbook), { selection: ['r.0'] });
+  expect(look(h, { sheetIndex: 1 }).present.selection).toEqual([]);
+  expect(look(h, { sheetIndex: 0 }).present.selection).toEqual(['r.0']);
+});
+
+const keysOf = (topic: Topic, key = 'r'): string[] => [key, ...rawChildren(topic).flatMap((c, i) => keysOf(c as Topic, `${key}.${i}`))];
+
+test('undoing everything gives back the original file', () => {
+  const original = deepFreeze(openXmind(fixture('xmind-2026')));
+  fc.assert(
+    fc.property(fc.array(fc.tuple(fc.nat(5), fc.nat(), fc.nat()), { minLength: 1, maxLength: 12 }), steps => {
+      let h = startHistory(original);
+      for (const [action, p, q] of steps) {
+        const keys = keysOf(sheetOf(h).rootTopic);
+        const [a, b] = [keys[p % keys.length]!, keys[q % keys.length]!];
+        const actions: ((s: Sheet) => Edit | null)[] = [
+          s => setTitle(s, a, String(q)),
+          s => addChild(s, a),
+          s => addSibling(s, a, q % 2 ? 'before' : 'after'),
+          s => deleteTopics(s, [a, b]),
+          s => moveTopics(s, [a], { parent: b, index: 0, joins: 'next' }),
+          s => setFolded(s, [a, b], true),
+        ];
+        h = edit(h, actions[action]!);
+      }
+      const { steps: made } = h;
+      while (h.done > 0) h = undo(h);
+      expect(h.present.workbook).toBe(original);
+      while (h.done < made.length) h = redo(h);
+      expect(h.present).toEqual(made.at(-1)?.after ?? h.present);
+    }),
+    { numRuns: 100 },
+  );
+  expect(saveXmind(original)).toEqual(saveXmind(openXmind(fixture('xmind-2026'))));
+});
+
+test.each(['xmind-2026', 'xmind-zen'])('one edit in %s changes nothing else in the saved file', name => {
+  const start = startHistory(openXmind(fixture(name)));
+  const after = openXmind(saveXmind(edit(start, s => setTitle(s, 'r.0', 'Changed')).present.workbook));
+  const expected: Workbook = structuredClone(openXmind(fixture(name)));
+  const topic = topicAt(expected.sheets[0]!, 'r.0')!;
+  topic.title = 'Changed';
+  if (topic.attributedTitle) topic.attributedTitle = [{ text: 'Changed' }];
+  expect(after).toEqual(expected);
+});
+
+test('moments share the unchanged sheets', () => {
+  const next: Moment = edit(startHistory(workbook), s => setTitle(s, 'r', 'x')).present;
+  expect(next.workbook.sheets[1]).toBe(workbook.sheets[1]);
+  expect(next.workbook.entries).toBe(workbook.entries);
+});
