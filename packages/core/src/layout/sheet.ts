@@ -11,7 +11,7 @@ export interface SheetLayout {
   reversed: Set<Topic>;
 }
 
-const UNBALANCED = 'org.xmind.ui.map.unbalanced';
+export const UNBALANCED = 'org.xmind.ui.map.unbalanced';
 const FLOATING_GAP = 40;
 const FARTHEST = 1e6;
 
@@ -47,7 +47,7 @@ export function layoutSheet(sheet: Sheet, sizeOf: SizeOf): SheetLayout {
   return { boxes, unsupported: unsupportedStructures(central, structure, boxes), reversed: new Set(reversed) };
 }
 
-function centralStructure(sheet: Sheet): string | undefined {
+export function centralStructure(sheet: Sheet): string | undefined {
   const own = sheet.rootTopic.structureClass;
   if (typeof own === 'string') return own;
   const skeleton = objectsIn(sheet.extensions).find(e => e.provider === 'org.xmind.ui.skeleton.structure.style');
