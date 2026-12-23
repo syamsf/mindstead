@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import { built, dragTo, open, t } from './helpers.ts';
 
 test('tabs can be dragged into another order', async ({ page }) => {
-  await page.goto('/');
   await open(page, built(['One', 'Two', 'Three'].map((title, i) => ({ id: `s${i}`, title, rootTopic: t(title) }))));
   const tabs = page.getByRole('tab');
   await expect(tabs).toHaveText(['One', 'Two', 'Three']);
@@ -24,7 +23,6 @@ test('tabs can be dragged into another order', async ({ page }) => {
 });
 
 test('the sheet menu is fully visible above its tab', async ({ page }) => {
-  await page.goto('/');
   await open(page, built([{ title: 'One', rootTopic: t('One') }]));
   await page.getByRole('button', { name: 'Sheet options' }).click();
   await expect(page.getByRole('menu')).toBeInViewport({ ratio: 1 });

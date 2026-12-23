@@ -6,7 +6,7 @@ import { built, dragTo, open, SAMPLE, thousandTopics } from './helpers.ts';
 const filesIn = (path: string) => unzipSync(new Uint8Array(readFileSync(path)));
 const contentOf = (path: string) => JSON.parse(strFromU8(filesIn(path)['content.json']!));
 
-test('open, look, save a copy: nothing is lost', async ({ page }) => {
+test('open, look, download: nothing is lost', async ({ page }) => {
   const outside: string[] = [];
   const errors: string[] = [];
   page.on('request', r => {
@@ -15,14 +15,13 @@ test('open, look, save a copy: nothing is lost', async ({ page }) => {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
 
-  await page.goto('/');
   await open(page, SAMPLE);
   await expect(page.locator('[data-key="r"]')).toContainText('test');
 
   const saving = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save a copy' }).click();
+  await page.getByRole('button', { name: 'Download' }).click();
   const saved = await saving;
-  expect(saved.suggestedFilename()).toBe('xmind-2026 copy.xmind');
+  expect(saved.suggestedFilename()).toBe('xmind-2026.xmind');
   const path = await saved.path();
   expect(contentOf(path)).toEqual(contentOf(SAMPLE));
   const names = (p: string) => Object.keys(filesIn(p)).filter(name => !name.endsWith('/')).sort();
@@ -45,7 +44,6 @@ const widestOverflow = (page: Page) =>
   );
 
 test('titles fit inside their boxes', async ({ page }) => {
-  await page.goto('/');
   await open(page, SAMPLE);
   await expect(page.locator('[data-key]')).toHaveCount(41);
   expect(await widestOverflow(page)).toBeLessThanOrEqual(1);
@@ -53,7 +51,6 @@ test('titles fit inside their boxes', async ({ page }) => {
 
 test('titles in other writing systems fit too', async ({ page }) => {
   const titles = ['Резервное копирование по ночам', 'Εβδομαδιαίο αντίγραφο ασφαλείας', '每周一次的异地备份测试', '🚀 Lancer 👨‍👩‍👧 ça'];
-  await page.goto('/');
   await open(page, built([{ rootTopic: { title: 'r', children: { attached: titles.map(title => ({ title })) } } }]));
   await expect(page.locator('[data-key]')).toHaveCount(5);
   expect(await widestOverflow(page)).toBeLessThanOrEqual(1);
@@ -65,7 +62,6 @@ test('italic titles fit too', async ({ page }) => {
     width: 1000,
     style: { properties: { 'fo:font-style': 'italic', 'fo:font-weight': weight } },
   });
-  await page.goto('/');
   await open(page, built([{ rootTopic: { title: 'r', children: { attached: [italic('400'), italic('700')] } } }]));
   await expect(page.locator('[data-key]')).toHaveCount(3);
   await page.evaluate(() => document.fonts.ready);
@@ -73,7 +69,6 @@ test('italic titles fit too', async ({ page }) => {
 });
 
 test('the map can be dragged with Space and zoomed, and Fit brings it back', async ({ page }) => {
-  await page.goto('/');
   await open(page, SAMPLE);
   const central = page.locator('[data-key="r"]');
   await expect(central).toBeVisible();
@@ -99,7 +94,6 @@ test('the map can be dragged with Space and zoomed, and Fit brings it back', asy
 
 test('1,000 topics open within 2 seconds', async ({ page }) => {
   const file = built([{ rootTopic: thousandTopics() }]);
-  await page.goto('/');
   const start = Date.now();
   await open(page, file);
   await expect(page.locator('[data-key]')).toHaveCount(1000);

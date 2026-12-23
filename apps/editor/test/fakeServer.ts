@@ -1,0 +1,143 @@
+import { folderOf, inFolder, nameOf } from '../src/route.ts';
+import { ServerError, type Problem, type Server } from '../src/server.ts';
+
+interface StoredMap {
+  bytes: Uint8Array;
+  version: string;
+  modified: number;
+}
+
+/** A server in memory that behaves like the real one, and can be made to fail. */
+export interface FakeServer extends Server {
+  maps: Map<string, StoredMap>;
+  folders: Set<string>;
+  /** While set, every request fails like this. */
+  trouble: Problem | null;
+  password: string;
+  /** Puts a file there, or changes it, as another program would. */
+  put(path: string, bytes: Uint8Array, modified?: number): void;
+  /** What was asked for, such as 'save Plan.xmind'. */
+  calls: string[];
+  /** Runs before each save, while the browser waits. */
+  beforeSave: () => Promise<void>;
+  /** Does the next save, but loses the answer. */
+  losesNextAnswer: boolean;
+}
+
+export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
+  let count = 0;
+  const maps = new Map<string, StoredMap>();
+  const folders = new Set<string>();
+
+  function find(path: string): StoredMap {
+    const map = maps.get(path);
+    if (!map) throw new ServerError('missing');
+    return map;
+  }
+  /** The path, or the next free one: 'Plan 2.xmind'. */
+  function free(path: string): string {
+    const name = nameOf(path);
+    for (let i = 1; ; i++) {
+      const candidate = inFolder(folderOf(path), `${name}${i === 1 ? '' : ` ${i}`}.xmind`);
+      if (!maps.has(candidate)) return candidate;
+    }
+  }
+  async function request(call: string) {
+    fake.calls.push(call);
+    await Promise.resolve();
+    if (fake.trouble) throw new ServerError(fake.trouble, { seconds: 3 });
+  }
+
+  const fake: FakeServer = {
+    maps,
+    folders,
+    trouble: null,
+    password: 'right',
+    calls: [],
+    beforeSave: async () => {},
+    losesNextAnswer: false,
+    put(path, bytes, modified = Date.now()) {
+      maps.set(path, { bytes, version: `v${++count}`, modified });
+      for (let folder = folderOf(path); folder !== ''; folder = folderOf(folder)) folders.add(folder);
+    },
+    async signIn(password) {
+      fake.calls.push('sign in');
+      await Promise.resolve();
+      if (fake.trouble && fake.trouble !== 'signed-out') throw new ServerError(fake.trouble, { seconds: 3 });
+      if (password !== fake.password) throw new ServerError('wrong-password');
+      fake.trouble = null;
+    },
+    async signOut() {
+      await request('sign out');
+      fake.trouble = 'signed-out';
+    },
+    async list() {
+      await request('list');
+      return {
+        folders: [...folders],
+        maps: [...maps].map(([path, { bytes, modified }]) => ({ path, modified, size: bytes.length })),
+      };
+    },
+    async open(path) {
+      await request(`open ${path}`);
+      const { bytes, version } = find(path);
+      return { bytes, version };
+    },
+    async versionOf(path) {
+      await request(`version ${path}`);
+      return find(path).version;
+    },
+    async save(path, bytes, base) {
+      await request(`save ${path}`);
+      await fake.beforeSave();
+      if (find(path).version !== base) throw new ServerError('conflict');
+      fake.put(path, bytes);
+      if (fake.losesNextAnswer) {
+        fake.losesNextAnswer = false;
+        throw new ServerError('offline');
+      }
+      return find(path).version;
+    },
+    async create(path, bytes) {
+      await request(`create ${path}`);
+      const actual = free(path);
+      fake.put(actual, bytes);
+      return { path: actual, version: find(actual).version };
+    },
+    async duplicate(path) {
+      await request(`duplicate ${path}`);
+      const copy = free(inFolder(folderOf(path), `${nameOf(path)} copy.xmind`));
+      fake.put(copy, find(path).bytes);
+      return copy;
+    },
+    async createFolder(path) {
+      await request(`folder ${path}`);
+      if (folders.has(path)) throw new ServerError('exists');
+      folders.add(path);
+    },
+    async move(from, to) {
+      await request(`move ${from} to ${to}`);
+      if (maps.has(to) || folders.has(to)) throw new ServerError('exists');
+      if (to.split('/').some(part => part.startsWith('.'))) throw new ServerError('refused', { reason: 'bad-path' });
+      const renamed = (path: string) => (path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path);
+      if (!maps.has(from) && !folders.has(from)) throw new ServerError('missing');
+      for (const [path, map] of [...maps]) {
+        maps.delete(path);
+        maps.set(renamed(path), map);
+      }
+      for (const path of [...folders]) {
+        folders.delete(path);
+        folders.add(renamed(path));
+      }
+    },
+    async trash(path) {
+      await request(`trash ${path}`);
+      if (!maps.has(path) && !folders.has(path)) throw new ServerError('missing');
+      const isInside = (other: string) => other === path || other.startsWith(`${path}/`);
+      for (const other of [...maps.keys()]) if (isInside(other)) maps.delete(other);
+      for (const other of [...folders]) if (isInside(other)) folders.delete(other);
+    },
+  };
+  for (const [path, bytes] of Object.entries(files)) fake.put(path, bytes);
+  return fake;
+}

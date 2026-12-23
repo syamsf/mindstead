@@ -86,7 +86,6 @@ test('copying inside a title takes the text only', async ({ page }) => {
 });
 
 test('says so when a file was too large to copy', async ({ page }) => {
-  await page.goto('/');
   const picture = { rootTopic: { title: 'root', children: { attached: [{ title: 'photo', image: { src: 'xap:resources/big.png' } }] } } };
   await open(page, built([picture], 'one.xmind', { 'resources/big.png': new Uint8Array(11_000_000) }));
   await topic(page, 'photo').click();

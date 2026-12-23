@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test } from 'vitest';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
-import { openFile, start, t, titles } from './helpers.tsx';
+import { openFile, t, titles } from './helpers.tsx';
 
 const tabs = () => screen.getAllByRole('tab').map(tab => tab.textContent);
 const shown = () => screen.getByRole('tab', { selected: true }).textContent;
@@ -16,8 +16,7 @@ async function choose(item: string) {
 }
 
 beforeEach(async () => {
-  start();
-  await openFile('map.xmind', buildXmind(['One', 'Two', 'Three'].map((title, i) => ({ id: `s${i}`, title, rootTopic: t(`root ${title}`) }))));
+  openFile('map.xmind', buildXmind(['One', 'Two', 'Three'].map((title, i) => ({ id: `s${i}`, title, rootTopic: t(`root ${title}`) }))));
   await waitFor(() => expect(tabs()).toEqual(['One', 'Two', 'Three']));
 });
 

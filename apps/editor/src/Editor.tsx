@@ -7,6 +7,7 @@ import {
   pasteTopics,
   record,
   redo,
+  saveXmind,
   setFolded,
   setTitle,
   startHistory,
@@ -24,6 +25,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { readClip, writeClip } from './clipboard.ts';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
+import { download } from './files.ts';
 import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
@@ -40,13 +42,12 @@ interface Props {
   onChange: (workbook: Workbook) => void;
   /** The title being typed, if it differs from the topic's, or null. */
   onTyping: (title: string | null) => void;
-  /** Buttons for the file itself, at the end of the top bar. */
-  fileActions: ReactNode;
+  onHome: () => void;
   /** Messages shown between the top bar and the map. */
   notice: ReactNode;
 }
 
-export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, fileActions, notice }: Props) {
+export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, onHome, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   const [viewport, setViewport] = useState<Viewport>({ scale: 1, x: 0, y: 0 });
   /** Goes up whenever another sheet comes into view, which is when the map is fitted to the screen. */
@@ -199,6 +200,10 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, f
   return (
     <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
       <header className="bar">
+        <button type="button" onClick={onHome}>
+          Maps
+        </button>
+        <span className="divider" />
         <h1 className="title">{name}</h1>
         <Toolbar
           canUndo={history.done > 0}
@@ -206,7 +211,9 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, f
           onCommand={run}
         />
         <span className="grow" />
-        {fileActions}
+        <button type="button" onClick={() => download(saveXmind(latest.current.present.workbook), `${name}.xmind`)}>
+          Download
+        </button>
       </header>
       {notice}
       {isMissingFiles && (

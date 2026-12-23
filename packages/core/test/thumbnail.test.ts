@@ -40,11 +40,12 @@ test('control characters, which SVG does not allow, are left out', () => {
   expect(thumbnailSvg({ rootTopic: { title: 'a\u0000b\u0008c\ud800d' } })).toMatch(/>abcd</);
 });
 
-test('titles too small to read are left out', () => {
+test('bars take the place of titles too small to read', () => {
   const many = (n: number, children?: () => Topic[]): Topic[] =>
     Array.from({ length: n }, (_, i) => ({ title: `Topic ${i}`, ...(children && { children: { attached: children() } }) }));
   const svg = thumbnailSvg({ rootTopic: { title: 'r', children: { attached: many(9, () => many(10, () => many(10))) } } });
   expect(count(svg, /data-topic/g)).toBe(1000);
   expect(svg).not.toContain('<text');
+  expect(count(svg, /opacity="0.3"/g)).toBe(1000);
   expect(svg.length).toBeLessThan(300_000);
 });

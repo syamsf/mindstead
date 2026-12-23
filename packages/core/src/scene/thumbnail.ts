@@ -5,7 +5,7 @@ import { buildScene, type Rect, type SceneNode } from './build.ts';
 const WIDTH = 480;
 const HEIGHT = 300;
 const MARGIN = 16;
-/** Titles smaller than this, in pixels of the picture, cannot be read and are left out. */
+/** Titles smaller than this, in pixels of the picture, cannot be read. A bar takes their place. */
 const SMALLEST_TEXT = 4;
 
 /** Close enough for a small picture. Only a browser can really measure text. */
@@ -25,8 +25,7 @@ export function thumbnailSvg(sheet: Sheet): string {
     ({ d, color, width }) => `<path d="${roundNumbers(d)}" stroke="${escape(color)}" stroke-width="${round(width)}"/>`,
   );
   const topics = scene.nodes.map(node => {
-    const title = node.style.fontSize * scale >= SMALLEST_TEXT ? titleOf(node) : '';
-    return `<g data-topic="">${outlineOf(node, scene.background)}${title}</g>`;
+    return `<g data-topic="">${outlineOf(node, scene.background)}${titleOf(node, node.style.fontSize * scale >= SMALLEST_TEXT)}</g>`;
   });
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="${[view.x, view.y, view.w, view.h].map(round).join(' ')}">` +
@@ -50,11 +49,17 @@ function outlineOf({ box, style, kind }: SceneNode, background: string): string 
   return `<rect ${place(box)}${style.shape === 'roundedRect' ? ' rx="8"' : ''} ${fill}${border}/>`;
 }
 
-function titleOf({ box, size, style, flags }: SceneNode): string {
+function titleOf({ box, size, style, flags }: SceneNode, isReadable: boolean): string {
   const left = box.x + size.padX;
   const right = box.x + box.w - size.padX - flags.length * FLAG_WIDTH;
   const [x, anchor] = { left: [left, 'start'], center: [(left + right) / 2, 'middle'], right: [right, 'end'] }[style.align] as [number, string];
   const first = box.y + box.h / 2 - ((size.lines.length - 1) * size.lineHeight) / 2 + style.fontSize * 0.36;
+  if (!isReadable) {
+    if (size.lines.every(line => line.trim() === '')) return '';
+    const height = (size.lines.length - 1) * size.lineHeight + style.fontSize * 0.5;
+    const bar = { x: left, y: box.y + (box.h - height) / 2, w: Math.max(0, right - left), h: height };
+    return `<rect ${place(bar)} fill="${escape(style.textColor)}" opacity="0.3"/>`;
+  }
   const look =
     `font-family="${escape(style.fontFamily)}" font-size="${round(style.fontSize)}" font-weight="${style.fontWeight}"` +
     `${style.italic ? ' font-style="italic"' : ''} fill="${escape(style.textColor)}" text-anchor="${anchor}"`;

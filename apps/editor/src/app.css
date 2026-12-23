@@ -100,6 +100,25 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
+a {
+  color: inherit;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.button {
+  padding: 6px 10px;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
 button.primary {
   color: #ffffff;
   background: var(--ink);
@@ -154,7 +173,7 @@ button.primary:hover:enabled {
   left: auto;
 }
 
-.tab-menu {
+.menu-button {
   padding: 5px 4px;
   color: var(--quiet);
   line-height: 0;
@@ -210,9 +229,19 @@ button.primary:hover:enabled {
   border-bottom: 1px solid var(--line);
 }
 
+.message span {
+  white-space: pre-line;
+}
+
 .problem {
   color: #7a1f17;
   background: #fdeceb;
+}
+
+p.problem {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
 }
 
 .canvas {
@@ -328,4 +357,232 @@ button.primary:hover:enabled {
   stroke: var(--focus);
   stroke-width: 2;
   pointer-events: none;
+}
+
+/* ---------- home ---------- */
+
+.home {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px 40px;
+  overflow-y: auto;
+}
+
+.search,
+.field input,
+.field select {
+  padding: 6px 10px;
+  color: inherit;
+  font: inherit;
+  background: var(--chrome);
+  border: 1px solid #c3cad0;
+  border-radius: 6px;
+}
+
+.search {
+  width: min(280px, 40vw);
+}
+
+.search:focus,
+.field input:focus,
+.field select:focus {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+}
+
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 15px;
+}
+
+.trail a {
+  text-decoration: none;
+}
+
+.trail a:hover {
+  text-decoration: underline;
+}
+
+.folders,
+.cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.folder a {
+  max-width: 260px;
+  padding: 9px 6px 9px 14px;
+  overflow: hidden;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder:hover,
+.card a:hover .picture {
+  border-color: #aab3ba;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 22px 18px;
+}
+
+.card {
+  position: relative;
+}
+
+.card a {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+}
+
+.card .menu-button {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+}
+
+.picture {
+  display: grid;
+  margin-bottom: 8px;
+  overflow: hidden;
+  aspect-ratio: 8 / 5;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  place-items: center;
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-name {
+  font-weight: 600;
+}
+
+.card-name,
+.card a > .quiet {
+  margin-right: 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- dialogs and sign-in ---------- */
+
+dialog {
+  width: min(400px, calc(100vw - 32px));
+  padding: 20px;
+  color: inherit;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgb(29 35 41 / 22%);
+}
+
+dialog::backdrop {
+  background: rgb(29 35 41 / 28%);
+}
+
+dialog h2 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+dialog p {
+  margin: 0 0 14px;
+}
+
+dialog form,
+.sign-in-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+dialog form p {
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--quiet);
+}
+
+.field input,
+.field select {
+  color: var(--ink);
+}
+
+.dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.sign-in {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.sign-in h1 {
+  margin: 0 0 18px;
+  font-size: 20px;
+}
+
+.sign-in-form {
+  width: min(300px, calc(100vw - 32px));
+}
+
+.cannot-open {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
+.cannot-open h1,
+.cannot-open p {
+  max-width: 560px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cannot-open h1 {
+  font-size: 18px;
 }

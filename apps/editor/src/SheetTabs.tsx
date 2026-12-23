@@ -9,6 +9,7 @@ import {
   type Sheet,
 } from '@mindmap/core';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Menu } from './Menu.tsx';
 
 const DRAG_THRESHOLD = 4;
 
@@ -154,79 +155,18 @@ interface MenuProps extends Pick<Props, 'onEdit' | 'onDone'> {
 }
 
 function SheetMenu({ index, count, onRename, onEdit, onDone }: MenuProps) {
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  /** Where the menu is on screen while it is open. It is not placed inside the tabs, which would cut it off. */
-  const [place, setPlace] = useState<{ left: number; bottom: number } | null>(null);
-  const isOpen = place !== null;
-
-  useEffect(() => {
-    if (!isOpen) return;
-    menu.current!.querySelector<HTMLElement>('button:enabled')?.focus();
-    function onPress(event: Event) {
-      const target = event.target as Node;
-      if (!menu.current?.contains(target) && !button.current?.contains(target)) setPlace(null);
-    }
-    window.addEventListener('pointerdown', onPress, { capture: true });
-    return () => window.removeEventListener('pointerdown', onPress, { capture: true });
-  }, [isOpen]);
-
-  function toggle() {
-    if (isOpen) return close();
-    const { left, top } = button.current!.getBoundingClientRect();
-    setPlace({ left, bottom: window.innerHeight - top + 6 });
-  }
-  function close() {
-    setPlace(null);
-    onDone();
-  }
-  function onKeyDown(event: KeyboardEvent) {
-    const items = [...menu.current!.querySelectorAll<HTMLElement>('button:enabled')];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step) items.at((at + step) % items.length)!.focus();
-    else if (event.key === 'Escape' || event.key === 'Tab') close();
-    else return;
-    event.preventDefault();
-  }
-
-  const item = (label: string, action: () => void, isEnabled = true) => (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={!isEnabled}
-      onClick={() => {
-        close();
-        action();
-      }}
-    >
-      {label}
-    </button>
-  );
   return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        className="tab-menu"
-        aria-label="Sheet options"
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        onClick={toggle}
-      >
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M2 6.5 5 3.5 8 6.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-      </button>
-      {place && (
-        <div ref={menu} role="menu" aria-label="Sheet options" className="menu" style={place} onKeyDown={onKeyDown}>
-          {item('Rename', onRename)}
-          {item('Duplicate', () => onEdit(moment => duplicateSheet(moment, index)))}
-          {item('Move left', () => onEdit(moment => moveSheet(moment, index, index - 1)), index > 0)}
-          {item('Move right', () => onEdit(moment => moveSheet(moment, index, index + 1)), index < count - 1)}
-          {item('Delete', () => onEdit(moment => deleteSheet(moment, index)), count > 1)}
-        </div>
-      )}
-    </>
+    <Menu
+      label="Sheet options"
+      icon="up"
+      onDone={onDone}
+      items={[
+        { label: 'Rename', action: onRename },
+        { label: 'Duplicate', action: () => onEdit(moment => duplicateSheet(moment, index)) },
+        { label: 'Move left', action: () => onEdit(moment => moveSheet(moment, index, index - 1)), isEnabled: index > 0 },
+        { label: 'Move right', action: () => onEdit(moment => moveSheet(moment, index, index + 1)), isEnabled: index < count - 1 },
+        { label: 'Delete', action: () => onEdit(moment => deleteSheet(moment, index)), isEnabled: count > 1 },
+      ]}
+    />
   );
 }

@@ -1,18 +1,12 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
-import { fileOf, openFile, start } from './helpers.tsx';
-
-test('invites you to open a file', () => {
-  start();
-  expect(screen.getByText('Open an .xmind file, or drop one here.')).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Save a copy' })).toBeNull();
-});
+import { fakeServer } from './fakeServer.ts';
+import { openFile, start, startWith } from './helpers.tsx';
 
 test('opens a map and switches sheets', async () => {
-  start();
-  await openFile('zen.xmind', fixture('xmind-zen'));
+  openFile('zen.xmind', fixture('xmind-zen'));
   expect(await screen.findByText('Central Topic')).toBeVisible();
   expect(screen.getByRole('tab', { name: 'Map 1' })).toHaveAttribute('aria-selected', 'true');
   await userEvent.click(screen.getByRole('tab', { name: 'Map 2' }));
@@ -20,46 +14,17 @@ test('opens a map and switches sheets', async () => {
   expect(screen.queryByText('Central Topic')).toBeNull();
 });
 
-test('opens a dropped file', async () => {
-  start();
-  fireEvent.drop(screen.getByRole('main'), { dataTransfer: { files: [fileOf('zen.xmind', fixture('xmind-zen'))] } });
-  expect(await screen.findByText('Central Topic')).toBeVisible();
-});
-
-test('a bad file leaves the open map alone', async () => {
-  start();
-  await openFile('zen.xmind', fixture('xmind-zen'));
-  await screen.findByText('Central Topic');
-  await openFile('old.xmind', fixture('xmind-8'));
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'old.xmind was made with XMind 8 or earlier, which this app cannot open.',
-  );
-  expect(screen.getByText('Central Topic')).toBeVisible();
-  expect(screen.getByText('zen')).toBeVisible();
-});
-
-test('a good file clears an earlier message', async () => {
-  start();
-  await openFile('old.xmind', fixture('xmind-8'));
-  await screen.findByRole('alert');
-  await openFile('zen.xmind', fixture('xmind-zen'));
-  await screen.findByText('Central Topic');
-  expect(screen.queryByRole('alert')).toBeNull();
-});
-
 test('says when a layout is only approximate', async () => {
-  start();
   const rootTopic = { title: 'r', structureClass: 'org.xmind.ui.fishbone.leftHeaded' };
-  await openFile('f.xmind', buildXmind([{ title: 'S', rootTopic }]));
+  openFile('f.xmind', buildXmind([{ title: 'S', rootTopic }]));
   expect(await screen.findByRole('status')).toHaveTextContent(
     'This sheet uses a layout that is not supported yet. It is shown as a balanced map, and the file keeps its original layout.',
   );
 });
 
 test('names contents that are not drawn yet, and counts hidden topics', async () => {
-  start();
   const folded = { title: 'a', branch: 'folded', labels: ['x'], children: { attached: [{ title: 'b' }, { title: 'c' }] } };
-  await openFile('n.xmind', buildXmind([{ rootTopic: { title: 'r', children: { attached: [folded] } } }]));
+  openFile('n.xmind', buildXmind([{ rootTopic: { title: 'r', children: { attached: [folded] } } }]));
   expect(await screen.findByText('Has labels')).toBeInTheDocument();
   expect(screen.getByText('+2')).toBeVisible();
   expect(screen.getByRole('tab', { name: 'Sheet 1' })).toBeVisible();
@@ -67,9 +32,60 @@ test('names contents that are not drawn yet, and counts hidden topics', async ()
 });
 
 test('titles are shown as text, never as markup', async () => {
-  start();
   const title = '<img src=x>';
-  await openFile('x.xmind', buildXmind([{ rootTopic: { title } }]));
+  openFile('x.xmind', buildXmind([{ rootTopic: { title } }]));
   expect(await screen.findByText(title)).toBeVisible();
   expect(document.querySelector('img')).toBeNull();
+});
+
+test.each([
+  ['old.xmind', fixture('xmind-8'), 'old was made with XMind 8 or earlier, which this app cannot open.'],
+  ['bad.xmind', new Uint8Array([1, 2]), 'bad is not an .xmind file.'],
+])('explains why %s cannot be opened, and offers the original', async (path, bytes, message) => {
+  openFile(path, bytes);
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(screen.getByRole('link', { name: 'Download the original' })).toHaveAttribute('href', `/api/map?path=${path}`);
+  await userEvent.click(screen.getByRole('button', { name: 'Back to maps' }));
+  expect(await screen.findByRole('link', { name: /old|bad/ })).toBeVisible();
+});
+
+test('says when a map is not there', async () => {
+  start({}, { page: 'map', path: 'Gone.xmind' });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Gone is no longer there.');
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test('asks for the password, then goes on to the same page', async () => {
+  const server = fakeServer({ 'Plan.xmind': buildXmind([{ rootTopic: { title: 'hello' } }]) });
+  server.trouble = 'signed-out';
+  startWith(server, { page: 'map', path: 'Plan.xmind' });
+  const field = await screen.findByLabelText('Password');
+  expect(field).toHaveFocus();
+  await userEvent.type(field, 'wrong{Enter}');
+  expect(await screen.findByRole('alert')).toHaveTextContent('That is not the password.');
+  await userEvent.keyboard('right{Enter}'); // the wrong one is selected, so this replaces it
+  expect(await screen.findByText('hello')).toBeVisible();
+});
+
+test('counts down when too many passwords were wrong', async () => {
+  const server = fakeServer();
+  server.trouble = 'signed-out';
+  startWith(server);
+  const field = await screen.findByLabelText('Password');
+  server.trouble = 'wait';
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(field, { target: { value: 'right' } });
+    fireEvent.submit(field.closest('form')!);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many wrong passwords. Try again in 3 seconds.');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    for (let i = 0; i < 2; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByRole('alert')).toHaveTextContent('Try again in 1 second.');
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

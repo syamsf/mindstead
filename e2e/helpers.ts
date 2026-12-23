@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { expect, type Page } from '@playwright/test';
+import { addressOf } from '../apps/editor/src/route.ts';
 import { buildXmind } from '../packages/core/test/helpers.ts';
 
 export const SAMPLE = 'packages/core/test/fixtures/xmind-2026.xmind';
@@ -8,7 +12,21 @@ export const built = (sheets: unknown, name = 'built.xmind', extra?: Record<stri
   mimeType: 'application/octet-stream',
   buffer: Buffer.from(buildXmind(sheets, extra)),
 });
-export const open = (page: Page, file: string | ReturnType<typeof built>) => page.getByLabel('Open a map').setInputFiles(file);
+
+export const PASSWORD = 'for tests';
+export const SIGNED_IN = 'test-results/signed-in.json';
+const headers = { 'X-Mindmap': '1' };
+
+/** Puts the file into a folder of its own on the server, and opens it. */
+export async function open(page: Page, file: string | ReturnType<typeof built>) {
+  const { name, buffer } = typeof file === 'string' ? { name: basename(file), buffer: readFileSync(file) } : file;
+  const folder = randomUUID();
+  await page.request.post('/api/folder', { data: { path: folder }, headers });
+  const path = `${folder}/${name}`;
+  const response = await page.request.post(`/api/map?path=${encodeURIComponent(path)}`, { data: buffer, headers });
+  expect(response.status()).toBe(200);
+  await page.goto(addressOf({ page: 'map', path }));
+}
 
 export interface T {
   title: string;
@@ -18,7 +36,6 @@ export const t = (title: string, ...attached: T[]): T => ({ title, ...(attached.
 
 /** Opens the app with a map of these topics. */
 export async function openMap(page: Page, rootTopic: object) {
-  await page.goto('/');
   await open(page, built([{ title: 'Sheet', rootTopic }]));
   await expect(page.getByRole('tree')).toBeVisible();
 }
