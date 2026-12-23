@@ -1,5 +1,5 @@
-import { drawBadge, drawCollapse, drawTopic, ICON_SIZE, type SceneNode } from '@mindmap/core';
-import { memo } from 'react';
+import { drawBadge, drawCollapse, drawTopic, FADED, ICON_SIZE, type SceneNode } from '@mindmap/core';
+import { memo, type ReactNode } from 'react';
 import { Shapes } from './Shapes.tsx';
 
 const SELECTION_GAP = 3;
@@ -10,17 +10,23 @@ interface Props {
   isSelected: boolean;
   /** Being dragged, so shown faintly at its old place. */
   isFaded: boolean;
+  /** Not among the highlighted topics. */
+  isDimmed: boolean;
+  /** Collapsed, with a highlighted topic beneath. */
+  isHolding: boolean;
   onFold: (key: string, isFolded: boolean) => void;
   onTick: (key: string) => void;
 }
 
 /** Every edit builds a new scene, but only topics that look different are drawn again. */
-export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, onFold, onTick }: Props) {
+export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, isDimmed, isHolding, onFold, onTick }: Props) {
   const { box, hiddenCount } = node;
   const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
     <g data-key={node.key} role="treeitem" aria-selected={isSelected} className={isFaded ? 'faded' : undefined}>
-      <Shapes shapes={drawTopic(node, { background })} />
+      <Dimmed when={isDimmed}>
+        <Shapes shapes={drawTopic(node, { background })} />
+      </Dimmed>
       {check && (
         <rect
           role="checkbox"
@@ -45,14 +51,21 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
         />
       )}
       {(hiddenCount > 0 || (isSelected && node.hasSubtopics && node.kind !== 'central')) && (
-        <FoldButton node={node} background={background} onFold={onFold} />
+        <Dimmed when={isDimmed && !isHolding && !isSelected}>
+          <FoldButton node={node} background={background} isHolding={isHolding} onFold={onFold} />
+        </Dimmed>
       )}
     </g>
   );
 }, looksTheSame);
 
+function Dimmed({ when, children }: { when: boolean; children: ReactNode }) {
+  return when ? <g opacity={FADED}>{children}</g> : children;
+}
+
 function looksTheSame(a: Props, b: Props): boolean {
   if (a.isSelected !== b.isSelected || a.isFaded !== b.isFaded) return false;
+  if (a.isDimmed !== b.isDimmed || a.isHolding !== b.isHolding) return false;
   if (a.background !== b.background || a.onFold !== b.onFold || a.onTick !== b.onTick) return false;
   const [p, q] = [a.node, b.node];
   return (
@@ -75,14 +88,14 @@ function isEqual(a: unknown, b: unknown): boolean {
 }
 
 /** Sits on the outer side of a topic, where its subtopics are or would be. */
-function FoldButton({ node, background, onFold }: Pick<Props, 'node' | 'background' | 'onFold'>) {
+function FoldButton({ node, background, isHolding, onFold }: Pick<Props, 'node' | 'background' | 'isHolding' | 'onFold'>) {
   const { key, hiddenCount } = node;
   const isFolded = hiddenCount > 0;
   const label = isFolded ? `Show ${hiddenCount} hidden ${hiddenCount === 1 ? 'topic' : 'topics'}` : 'Collapse';
   return (
     <g role="button" aria-label={label} className="fold" onClick={() => onFold(key, !isFolded)}>
       <title>{label}</title>
-      <Shapes shapes={(isFolded ? drawBadge : drawCollapse)(node, { background })} />
+      <Shapes shapes={isFolded ? drawBadge(node, { background }, isHolding) : drawCollapse(node, { background })} />
     </g>
   );
 }

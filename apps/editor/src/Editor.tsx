@@ -2,6 +2,7 @@ import {
   addFloating,
   copyTopics,
   deleteTopics,
+  highlight,
   look,
   moveTopics,
   pasteTopics,
@@ -13,6 +14,7 @@ import {
   setTitle,
   startHistory,
   topicAt,
+  traitsOn,
   undo,
   withEdit,
   type Edit,
@@ -21,9 +23,11 @@ import {
   type Moment,
   type Scene,
   type Sheet,
+  type Trait,
   type Workbook,
 } from '@mindmap/core';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { readClip, writeClip } from './clipboard.ts';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import { download } from './files.ts';
@@ -31,6 +35,7 @@ import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
+import { HighlightSection } from './panel/HighlightSection.tsx';
 import { SheetTabs } from './SheetTabs.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { fit, reveal, type Viewport } from './viewport.ts';
@@ -61,6 +66,9 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   const [draft, setDraft] = useState<string | null>(null);
   const [isMissingFiles, setIsMissingFiles] = useState(false);
   const [isPanelOpen, setIsPanelOpen] = useState(wasPanelOpen);
+  /** What to highlight by. The sheet being shown does not need to have all of it. */
+  const [chosen, setChosen] = useState<Trait[]>([]);
+  const highlightSection = useRef<HTMLDivElement>(null);
 
   // Handlers read the history from here, so that several changes within one event build on each other.
   const latest = useRef(history);
@@ -77,6 +85,10 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   const sheet = present.workbook.sheets[present.sheetIndex]!;
   const scene = sceneOf(sheet);
   const primary = scene.nodes.find(node => node.key === present.selection.at(-1)) ?? null;
+
+  const traits = useMemo(() => traitsOn(sheet), [sheet]);
+  const chosenHere = useMemo(() => chosen.filter(trait => traits.some(other => other.trait === trait)), [chosen, traits]);
+  const highlighted = useMemo(() => highlight(scene, chosenHere), [scene, chosenHere]);
 
   const typed = draft === (primary?.topic.title ?? '') ? null : draft;
   useEffect(() => {
@@ -224,6 +236,15 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   const fold = useCallback((key: string, isFolded: boolean) => now.current!.fold(key, isFolded), []);
   const tick = useCallback((key: string) => now.current!.tick(key), []);
 
+  function showPanel(isOpen: boolean) {
+    setIsPanelOpen(isOpen);
+    rememberPanel(isOpen);
+  }
+  function openHighlight() {
+    flushSync(() => showPanel(true));
+    highlightSection.current!.scrollIntoView({ block: 'nearest' });
+  }
+
   return (
     <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
       <header className="bar">
@@ -239,14 +260,10 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
           onCommand={run}
         />
         <span className="grow" />
-        <button
-          type="button"
-          aria-pressed={isPanelOpen}
-          onClick={() => {
-            setIsPanelOpen(!isPanelOpen);
-            rememberPanel(!isPanelOpen);
-          }}
-        >
+        <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
+          Highlight
+        </button>
+        <button type="button" aria-pressed={isPanelOpen} onClick={() => showPanel(!isPanelOpen)}>
           Panel
         </button>
         <button type="button" onClick={() => download(saveXmind(latest.current.present.workbook), `${name}.xmind`)}>
@@ -273,6 +290,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
           <MapView
             scene={scene}
             selection={present.selection}
+            highlight={highlighted}
             viewport={viewport}
             isTyping={draft !== null}
             onViewport={setViewport}
@@ -307,7 +325,11 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
             nodes={scene.nodes.filter(node => present.selection.includes(node.key))}
             onEdit={(change, merge) => editInPlace(change, present.sheetIndex, merge)}
             onDone={focusMap}
-          />
+          >
+            <div ref={highlightSection}>
+              <HighlightSection traits={traits} chosen={chosenHere} onChoose={setChosen} />
+            </div>
+          </Panel>
         )}
       </div>
       <footer className="bar">

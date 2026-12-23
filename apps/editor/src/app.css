@@ -453,6 +453,30 @@ p.problem {
   border: 1px solid var(--line);
 }
 
+.panel .trait {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  align-self: auto;
+  max-width: 100%;
+}
+
+.panel .trait span:first-child {
+  display: inline-flex;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel .trait[aria-pressed='true'] {
+  background: #dbe7fb;
+  border-color: var(--focus);
+}
+
+.panel p {
+  margin: 0;
+}
+
 .panel .icon {
   display: grid;
   width: 28px;

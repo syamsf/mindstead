@@ -1,4 +1,4 @@
-import { drawEdge, isWithin, type Place, type Rect, type Scene } from '@mindmap/core';
+import { drawEdge, FADED, isWithin, type Highlight, type Place, type Rect, type Scene } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { Shapes } from './Shapes.tsx';
 import { TopicNode } from './TopicNode.tsx';
@@ -10,6 +10,7 @@ const PIXELS_PER_LINE = 16; // for mice that report scrolling in lines
 interface Props {
   scene: Scene;
   selection: string[];
+  highlight: Highlight | null;
   viewport: Viewport;
   /** Whether a title is being typed, when Space is an ordinary character. */
   isTyping: boolean;
@@ -24,7 +25,7 @@ interface Props {
   onTick: (key: string) => void;
 }
 
-export function MapView({ scene, onFold, onTick, ...props }: Props) {
+export function MapView({ scene, highlight, onFold, onTick, ...props }: Props) {
   const { selection, viewport, onViewport } = props;
   const svg = useRef<SVGSVGElement>(null);
   const { picture, isSpaceHeld, handlers } = usePointer({ view: svg, scene, ...props });
@@ -62,7 +63,7 @@ export function MapView({ scene, onFold, onTick, ...props }: Props) {
   return (
     <svg ref={svg} className="map" data-space={isSpaceHeld} style={{ background: scene.background }} {...handlers}>
       <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        <SceneContent scene={scene} selected={selected} faded={faded} onFold={onFold} onTick={onTick} />
+        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} onFold={onFold} onTick={onTick} />
       </g>
       {picture && (
         <g className="drag" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
@@ -73,17 +74,17 @@ export function MapView({ scene, onFold, onTick, ...props }: Props) {
   );
 }
 
-interface ContentProps extends Pick<Props, 'scene' | 'onFold' | 'onTick'> {
+interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'onTick'> {
   selected: ReadonlySet<string>;
   faded: ReadonlySet<string>;
 }
 
 /** Separate so that panning and zooming do not redraw every topic. */
-const SceneContent = memo(function SceneContent({ scene, selected, faded, onFold, onTick }: ContentProps) {
+const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick }: ContentProps) {
   return (
     <>
       {scene.edges.map(edge => (
-        <g key={edge.key} className={faded.has(edge.key) ? 'faded' : undefined}>
+        <g key={edge.key} className={faded.has(edge.key) ? 'faded' : undefined} opacity={highlight?.faded.has(edge.key) ? FADED : undefined}>
           <Shapes shapes={[drawEdge(edge)]} />
         </g>
       ))}
@@ -94,6 +95,8 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, onFold
           background={scene.background}
           isSelected={selected.has(node.key)}
           isFaded={faded.has(node.key)}
+          isDimmed={highlight?.faded.has(node.key) ?? false}
+          isHolding={highlight?.holding.has(node.key) ?? false}
           onFold={onFold}
           onTick={onTick}
         />

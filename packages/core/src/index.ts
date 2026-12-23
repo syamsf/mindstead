@@ -15,6 +15,7 @@ export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
 export { dayAt, dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from './topic/content.ts';
 export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGroup } from './topic/markers.ts';
+export { FADED, highlight, traitsOn, type Highlight, type Trait } from './scene/highlight.ts';
 export { drawMarker } from './scene/icons.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';
 export { copyTopics, isSafeResourceName, pasteTopics, textToTopics, topicsToText, type Clip } from './edit/clip.ts';
