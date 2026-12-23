@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { expect, test } from 'vitest';
-import { openXmind, saveXmind, XmindError } from '../src/index.ts';
+import { openSheets, openXmind, saveXmind, XmindError } from '../src/index.ts';
 import { assertWithinLimits } from '../src/xmind/open.ts';
 import { buildXmind, fixture } from './helpers.ts';
 
@@ -133,4 +133,20 @@ test('reads UTF-8 file names that are not marked as such', () => {
 
 test('a file name in an unknown encoding does not stop a map from opening', () => {
   expect(Object.keys(openXmind(unmarkedName(new Uint8Array([0x61, 0xe9]))).entries)).toEqual(['aé']);
+});
+
+test('the sheets alone are read without unpacking the attachments', () => {
+  const file = buildXmind([{ rootTopic: { title: 'root' } }], { 'resources/a.bin': new Uint8Array(1000) });
+  expect(openSheets(file)).toEqual(openXmind(file).sheets);
+  // Damage in an attachment goes unnoticed, because nobody looked.
+  const damaged = zipSync({ 'content.json': strToU8('[{"rootTopic":{"title":"root"}}]'), a: strToU8('find me') }, { level: 0 });
+  const at = Buffer.from(damaged).indexOf('find me');
+  damaged[at] = 0;
+  expect(() => openXmind(damaged)).toThrow('damaged');
+  expect(openSheets(damaged)[0]!.rootTopic.title).toBe('root');
+});
+
+test('contents that are too large for a picture are refused before they are unpacked', () => {
+  const file = buildXmind([{ rootTopic: { title: 'x'.repeat(33 * 1024 ** 2) } }]);
+  expect(() => openSheets(file)).toThrow('not-xmind');
 });

@@ -1,5 +1,5 @@
 import { openXmind, saveXmind, type Workbook } from '@mindmap/core';
-import { contentOf, type Draft, type Drafts } from './drafts.ts';
+import { contentOf, fingerprintOf, newDraftId, type Draft, type Drafts } from './drafts.ts';
 import { folderOf, inFolder, nameOf } from './route.ts';
 import { ServerError, type Server } from './server.ts';
 
@@ -49,12 +49,14 @@ const OFFLINE_PAUSES = [2_000, 4_000, 8_000, 15_000, 30_000];
 const REFUSED_PAUSE = 30_000;
 /** Saving does not wait longer than this for the browser's own storage. */
 const DRAFT_PATIENCE = 2_000;
+/** The next page does not wait longer than this for a save that is still running. */
+const STOP_PATIENCE = 2_000;
 
 export function createSaver({ server, drafts, path, version, workbook, draft, onState }: Options): Saver {
   const id = draft?.id ?? newDraftId();
   let current = (draft?.workbook ?? workbook)!;
   let changed = draft?.changed ?? 0;
-  let sent = draft?.sent ?? null;
+  let sent = draft?.sent ?? [];
   /** The version the next save is meant to replace. */
   let base = draft?.base ?? version;
   /** What the map looks like at `base`, if known. */
@@ -68,9 +70,11 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
   let firstUnsaved: number | null = null;
   let failures = 0;
   let isFinished = false;
+  /** From then on, the draft may belong to another page. */
+  let isReleased = false;
 
   // With a save that was never answered, the server may have something else than `saved`.
-  const isDirty = () => current !== saved || sent !== null;
+  const isDirty = () => current !== saved || sent.length > 0;
   const waitsForPerson = () => state === 'conflict' || state === 'missing' || state === 'signed-out';
 
   function setState(next: SaveState) {
@@ -81,6 +85,7 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
 
   /** Brings the stored draft up to date. Resolves when it is. */
   const keepDraft = oneAtATime(async () => {
+    if (isReleased) return;
     try {
       if (isDirty()) {
         const next: Draft = { id, path, base, workbook: current, sent, changed };
@@ -115,20 +120,20 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
   }
 
   async function save(): Promise<void> {
-    if (sent !== null && (await server.versionOf(path)) === base) sent = null; // it never arrived
-    if (sent !== null) await compare();
+    // Even at the same version, an earlier save may still be on its way. It stays in `sent` until one is answered.
+    if (sent.length > 0 && (await server.versionOf(path)) !== base) await compare();
 
     const attempted = current;
-    if (saved && isDirty() && isSameMap(attempted, saved)) saved = attempted; // such as a finished title that was saved half-typed
+    if (saved && sent.length === 0 && isDirty() && isSameMap(attempted, saved)) saved = attempted; // such as a finished title that was saved half-typed
     if (isDirty()) {
       const bytes = saveXmind(attempted);
-      sent = contentOf(attempted);
+      sent = [...new Set([...sent, fingerprintOf(contentOf(attempted))])];
       firstUnsaved = null;
-      await Promise.race([keepDraft(), new Promise(resolve => setTimeout(resolve, DRAFT_PATIENCE))]);
+      await atMost(DRAFT_PATIENCE, keepDraft());
       try {
         base = await server.save(path, bytes, base);
         saved = attempted;
-        sent = null;
+        sent = []; // whatever is still on its way was meant for an older version, and will be turned away
       } catch (error) {
         if (!(error instanceof ServerError && error.problem === 'conflict')) throw error;
         await compare();
@@ -151,13 +156,13 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
    */
   async function compare(): Promise<void> {
     const found = await server.open(path);
-    const content = readContent(found.bytes);
+    const print = fingerprintIn(found.bytes);
     const now = current;
-    const isCurrent = content === contentOf(now);
-    if (content === null || (!isCurrent && content !== sent)) throw new ServerError('conflict');
+    const isCurrent = print === fingerprintOf(contentOf(now));
+    if (print === null || (!isCurrent && !sent.includes(print))) throw new ServerError('conflict');
     base = found.version;
     saved = isCurrent ? now : null;
-    sent = null;
+    sent = [];
   }
 
   function onFailure(error: unknown) {
@@ -249,8 +254,9 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
       if (isFinished) return;
       finish();
       const isKept = (async () => {
-        await running;
-        await keepDraft();
+        await atMost(STOP_PATIENCE, running);
+        await atMost(DRAFT_PATIENCE, keepDraft());
+        isReleased = true;
       })();
       drafts.release(id, isKept); // from then on, the next page may send it
     },
@@ -271,17 +277,16 @@ export async function addCopy(server: Pick<Server, 'create'>, path: string, work
 
 export const isSameMap = (a: Workbook, b: Workbook) => a.entries === b.entries && contentOf(a) === contentOf(b);
 
-function readContent(bytes: Uint8Array): string | null {
+function fingerprintIn(bytes: Uint8Array): string | null {
   try {
-    return contentOf(openXmind(bytes));
+    return fingerprintOf(contentOf(openXmind(bytes)));
   } catch {
     return null; // certainly not ours
   }
 }
 
-function newDraftId(): string {
-  return [...crypto.getRandomValues(new Uint32Array(4))].map(part => part.toString(36)).join('');
-}
+/** Waits for `task`, but no longer than this. */
+const atMost = (ms: number, task: Promise<void> | null) => Promise.race([task, new Promise(resolve => setTimeout(resolve, ms))]);
 
 /**
  * Runs `task` whenever asked, but never twice at once: calls that come while it runs share one more run

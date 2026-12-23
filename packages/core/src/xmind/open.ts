@@ -18,6 +18,7 @@ export class XmindError extends Error {
 
 const MAX_FILES = 10_000;
 const MAX_TOTAL_BYTES = 1024 ** 3;
+const MAX_SHEETS_BYTES = 32 * 1024 ** 2;
 
 interface FileInfo {
   name: string;
@@ -33,8 +34,28 @@ function isUnsafePath(name: string): boolean {
   return name.startsWith('/') || name.includes('\\') || name.split('/').includes('..');
 }
 
+/**
+ * Only the sheets, for pictures. However large the attachments are, this takes little memory, because they stay
+ * packed. Contents that are unusually large themselves are refused.
+ */
+export function openSheets(bytes: Uint8Array): Sheet[] {
+  const wanted = ['content.json', 'content.xml', 'manifest.json'];
+  const { files, checksums } = unzip(bytes, file => wanted.includes(file.name) && file.originalSize <= MAX_SHEETS_BYTES);
+  return parseSheets(checkedContent(files, checksums));
+}
+
 export function openXmind(bytes: Uint8Array): Workbook {
   const { files, checksums } = unzip(bytes);
+  const content = checkedContent(files, checksums);
+
+  const entries: Record<string, Uint8Array> = {};
+  for (const [name, data] of Object.entries(files)) {
+    if (name !== 'content.json' && !name.endsWith('/')) entries[name] = data;
+  }
+  return { sheets: parseSheets(content), entries };
+}
+
+function checkedContent(files: Unzipped, checksums: Map<string, number>): Uint8Array {
   const content = files['content.json'];
   if (!content) throw new XmindError(files['content.xml'] ? 'legacy' : 'not-xmind');
   if (isEncrypted(files['manifest.json'])) throw new XmindError('encrypted');
@@ -42,12 +63,7 @@ export function openXmind(bytes: Uint8Array): Workbook {
   for (const [name, data] of Object.entries(files)) {
     if (crc32(data) !== checksums.get(name)) throw new XmindError('damaged');
   }
-
-  const entries: Record<string, Uint8Array> = {};
-  for (const [name, data] of Object.entries(files)) {
-    if (name !== 'content.json' && !name.endsWith('/')) entries[name] = data;
-  }
-  return { sheets: parseSheets(content), entries };
+  return content;
 }
 
 function listFiles(bytes: Uint8Array): FileInfo[] {
@@ -70,20 +86,21 @@ export function isXmind(bytes: Uint8Array): boolean {
   }
 }
 
-function unzip(bytes: Uint8Array): { files: Unzipped; checksums: Map<string, number> } {
+function unzip(bytes: Uint8Array, isWanted: (file: FileInfo) => boolean = () => true): { files: Unzipped; checksums: Map<string, number> } {
   try {
     // This reads only the file list, so limits apply before anything is unpacked.
     const listed = listFiles(bytes);
     assertWithinLimits(listed);
     if (listed.some(file => isUnsafePath(file.name))) throw new XmindError('unsafe-path');
     const directory = readDirectory(bytes);
-    const unpacked = unzipSync(bytes);
+    const unpacked = unzipSync(bytes, { filter: isWanted });
     const files: Unzipped = {};
     const checksums = new Map<string, number>();
     for (const [i, { name }] of listed.entries()) {
       const { checksum, isUtf8 } = directory[i]!;
+      if (!unpacked[name]) continue;
       const realName = isUtf8 ? name : (decodeName(name) ?? name);
-      files[realName] = unpacked[name]!;
+      files[realName] = unpacked[name];
       checksums.set(realName, checksum);
     }
     return { files, checksums };

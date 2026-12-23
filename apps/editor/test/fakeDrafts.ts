@@ -23,9 +23,12 @@ export function fakeDrafts(drafts: Draft[] = []): FakeDrafts {
       await Promise.resolve();
       if ((stored.get(id)?.changed ?? 0) <= changed) stored.delete(id);
     },
-    async orphans() {
+    async claim(isWanted, path) {
       await Promise.all(leaving);
-      return [...stored.values()].filter(({ id }) => !own.has(id)).sort((a, b) => b.changed - a.changed);
+      if (!isWanted()) return [];
+      const claimed = [...stored.values()].filter(draft => !own.has(draft.id) && (path === undefined || draft.path === path));
+      for (const { id } of claimed) own.add(id);
+      return claimed.sort((a, b) => b.changed - a.changed);
     },
     release(id, after) {
       if (!after) return void own.delete(id);

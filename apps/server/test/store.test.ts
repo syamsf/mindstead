@@ -177,11 +177,11 @@ test('moves and renames maps, with their earlier versions', async () => {
 });
 
 test('joins the earlier versions of two maps that had the same name', async () => {
-  const { store, clock, filesIn } = await setUp({ 'A.xmind': mapOf('a'), 'B.xmind': mapOf('b') });
+  const { root, store, clock, filesIn } = await setUp({ 'A.xmind': mapOf('a'), 'B.xmind': mapOf('b') });
   await store.save('A.xmind', mapOf('a2'), (await store.read('A.xmind')).version);
   clock.now = new Date(clock.now.getTime() + 60_000);
   await store.save('B.xmind', mapOf('b2'), (await store.read('B.xmind')).version);
-  await store.trash('B.xmind');
+  unlinkSync(join(root, 'B.xmind')); // by another program
   await store.move('A.xmind', 'B.xmind');
   expect(filesIn('.mindmap/versions/B.xmind')).toHaveLength(2);
   expect(filesIn('.mindmap/versions/A.xmind')).toEqual([]);
@@ -312,4 +312,25 @@ test('pictures that nobody waits for any more are not drawn', async () => {
   const { store } = await setUp({ 'Plan.xmind': mapOf('one') });
   expect(await store.thumbnail('Plan.xmind', () => false)).toBeNull();
   expect(await store.thumbnail('Plan.xmind', () => true)).toContain('>one</text>');
+});
+
+test('one folder that cannot be entered does not hide the rest', async () => {
+  const { root, store } = await setUp({ 'Plan.xmind': mapOf('a'), 'Locked/x.xmind': mapOf('b') });
+  chmodSync(join(root, 'Locked'), 0o444);
+  expect(paths((await store.list()).maps)).toEqual(['Plan.xmind']);
+  chmodSync(join(root, 'Locked'), 0o755);
+});
+
+test('a new map does not inherit the safety copies of a deleted one', async () => {
+  const { clock, store, filesIn } = await setUp({ 'Work/Plan.xmind': mapOf('old') });
+  const change = async (title: string) => store.save('Work/Plan.xmind', mapOf(title), (await store.read('Work/Plan.xmind')).version);
+  await change('old 2');
+  await store.trash('Work/Plan.xmind');
+  expect(filesIn('.mindmap/trash/2026-12-23T10-00-00.000Z/.versions/Work/Plan.xmind')).toHaveLength(1);
+  clock.now = new Date('2026-12-23T10:20:00Z');
+  await store.create('Work/Plan.xmind', mapOf('new'));
+  await change('new 2');
+  expect(filesIn('.mindmap/versions/Work/Plan.xmind')).toEqual(['2026-12-23T10-20-00.000Z.xmind']);
+  await store.trash('Work');
+  expect(filesIn('.mindmap/versions')).toEqual([]);
 });

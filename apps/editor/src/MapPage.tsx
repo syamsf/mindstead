@@ -1,5 +1,5 @@
 import { openXmind, type Scene, type Sheet, type Workbook } from '@mindmap/core';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { BrowserMeasure } from './browserMeasure.ts';
 import { Dialog, useAction } from './Dialog.tsx';
 import { contentOf, type Draft, type Drafts } from './drafts.ts';
@@ -57,6 +57,11 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
   /** The saver in use, for code that has been waiting for something. */
   const saver = useRef<Saver | null>(null);
   const isGone = useRef(false);
+  /** The drafts that were claimed, and that neither the saver nor a copy has taken over yet. */
+  const held = useRef(new Set<string>());
+  const letGo = (ids: Iterable<string>) => {
+    for (const id of ids) if (held.current.delete(id)) drafts.release(id);
+  };
 
   useEffect(() => {
     document.title = name;
@@ -79,9 +84,11 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
 
   /** Loads the map, with changes left over from a closed tab. `isWanted` says whether to go on after each wait. */
   async function load(isWanted: () => boolean, note?: string) {
+    let left: Draft[] = [];
     try {
       // First the drafts, because the page before this one may still be saving.
-      const left = (await drafts.orphans().catch(() => [])).filter(draft => draft.path === path);
+      left = await drafts.claim(isWanted, path).catch(() => []);
+      for (const { id } of left) held.current.add(id);
       const found = await fetchMap().catch((error: unknown) => ({ error }));
       if (!isWanted()) return;
 
@@ -99,13 +106,14 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
 
       saver.current?.stop();
       saver.current = createSaver({ server, drafts, path, version, workbook, draft, onState: setState });
+      if (draft) held.current.delete(draft.id);
       setState(draft ? 'saving' : 'saved');
       setProblem(null);
       setMap(before => ({ id: (before?.id ?? 0) + 1, workbook: shown, sceneOf, saver: saver.current! }));
       const isRestored = onServer && draft?.base === version;
       setNotes([note, isRestored && 'Restored changes that had not been saved.'].filter(text => typeof text === 'string'));
 
-      for (const done of left) if (done !== draft && !others.includes(done)) void drafts.remove(done).catch(console.warn);
+      for (const done of left) if (done !== draft && !others.includes(done)) await drafts.remove(done).catch(console.warn);
       await keepAsCopies(others);
     } catch (error) {
       // If this was only about a newer version, the one that is open is still good.
@@ -113,6 +121,8 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       const isServer = error instanceof ServerError;
       if (isServer && error.problem === 'signed-out') onSignedOut();
       else setProblem({ text: explain(error, name), isFile: !isServer });
+    } finally {
+      letGo(left.map(({ id }) => id)); // the next try, or the next page, finds them again
     }
   }
 
@@ -145,6 +155,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       isGone.current = true;
       saver.current?.stop();
       saver.current = null;
+      letGo([...held.current]); // at once, because the next page is already looking
     };
   }, []);
 
@@ -233,16 +244,17 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
           text="Your last changes are not on the server, because they would replace the newer version there."
           name={name}
           choices={[
+            { label: 'Save mine as a copy', act: goToCopy },
             {
               label: 'Load the newer version',
               hint: 'Your changes since then are dropped.',
+              confirm: 'Drop my changes',
               act: async () => {
                 await fetchMap(); // nothing is dropped before there is something to load
                 await mine.drop();
                 await load(() => !isGone.current);
               },
             },
-            { label: 'Save mine as a copy', act: goToCopy },
           ]}
         />
       )}
@@ -252,11 +264,8 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
           text="What you see here is no longer on the server under this name."
           name={name}
           choices={[
-            {
-              label: 'Back to maps',
-              act: async () => navigate({ page: 'home', folder: folderOf(path) }),
-            },
             { label: 'Save mine as a copy', act: goToCopy },
+            { label: 'Back to maps', act: async () => navigate({ page: 'home', folder: folderOf(path) }) },
           ]}
         />
       )}
@@ -282,32 +291,59 @@ function isWaiting(found: unknown): boolean {
   return error instanceof ServerError && error.problem !== 'missing';
 }
 
+interface Answer {
+  label: string;
+  hint?: string;
+  /** If something is lost for good: the label of a second button that has to be pressed as well. */
+  confirm?: string;
+  act: () => Promise<void>;
+}
+
 interface ChoiceProps {
   title: string;
   text: string;
   /** Of the map, for messages. */
   name: string;
-  choices: { label: string; hint?: string; act: () => Promise<void> }[];
+  /** The first one loses nothing. */
+  choices: Answer[];
 }
 
-/** A question that has to be answered. The last answer is the one that loses nothing. */
+/** A question that has to be answered. It can appear while someone is typing, so no key may answer it by accident. */
 function Choice({ title, text, name, choices }: ChoiceProps) {
   const { isBusy, problem, run } = useAction(error => explain(error, name));
+  const [asked, setAsked] = useState<Answer | null>(null);
   return (
-    <Dialog title={title}>
-      <p>{text}</p>
+    <Dialog title={title} isSudden>
+      <p>{asked ? 'Your changes since then will be gone for good.' : text}</p>
       {problem && (
         <p className="problem" role="alert">
           {problem}
         </p>
       )}
       <div className="choices">
-        {choices.map(({ label, hint, act }, i) => (
-          <button key={label} type="button" className={i === choices.length - 1 ? 'primary' : undefined} disabled={isBusy} onClick={() => void run(act)}>
-            {label}
-            {hint && <small>{hint}</small>}
-          </button>
-        ))}
+        {asked ? (
+          <Fragment key="asked">
+            <button type="button" className="primary" disabled={isBusy} onClick={() => setAsked(null)}>
+              Back
+            </button>
+            <button type="button" disabled={isBusy} onClick={() => void run(asked.act)}>
+              {asked.confirm}
+            </button>
+          </Fragment>
+        ) : (
+          choices.map((answer, i) => (
+            <button
+              key={answer.label}
+              type="button"
+              className={i === 0 ? 'primary' : undefined}
+              disabled={isBusy}
+              onClick={() => (answer.confirm ? setAsked(answer) : void run(answer.act))}
+            >
+              {answer.label}
+              {answer.hint && <small>{answer.hint}</small>}
+            </button>
+          ))
+        )}
       </div>
     </Dialog>
   );

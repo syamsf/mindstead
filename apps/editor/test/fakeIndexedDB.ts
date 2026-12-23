@@ -26,6 +26,7 @@ export function fakeIndexedDB() {
         records.set(keyPath ? (value[keyPath] as string) : key!, copy);
         return request(undefined);
       },
+      count: (key: string) => request(records.has(key) ? 1 : 0),
       get: (key: string) => request(clone(records.get(key))),
       getAll: () => request(clone([...records.values()])),
       delete: (key: string) => request(void records.delete(key)),

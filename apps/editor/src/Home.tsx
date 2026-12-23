@@ -238,6 +238,12 @@ interface QuestionProps {
 
 function QuestionDialog({ question, library, folder, server, onSignedOut, onClose, onDone }: QuestionProps) {
   const nameIn = (data: FormData) => String(data.get('name')).trim();
+  /** The same, unless it has a slash, which would quietly mean another folder. */
+  const newNameIn = (data: FormData) => {
+    const name = nameIn(data);
+    if (name.includes('/')) throw new ServerError('refused', { reason: 'bad-path' });
+    return name;
+  };
 
   function dialog(title: string, confirm: string, act: (data: FormData) => Promise<unknown>, children: ReactNode, about = nameIn) {
     async function onConfirm(data: FormData) {
@@ -258,21 +264,21 @@ function QuestionDialog({ question, library, folder, server, onSignedOut, onClos
 
   if (question.about === 'new-map') {
     const create = async (data: FormData) => {
-      const name = nameIn(data);
+      const name = newNameIn(data);
       const { path } = await server.create(inFolder(folder, `${name}.xmind`), saveXmind(newWorkbook(name)));
       navigate({ page: 'map', path });
     };
     return dialog('New map', 'Create', create, <NameField />);
   }
   if (question.about === 'new-folder') {
-    return dialog('New folder', 'Create', data => server.createFolder(inFolder(folder, nameIn(data))), <NameField />);
+    return dialog('New folder', 'Create', data => server.createFolder(inFolder(folder, newNameIn(data))), <NameField />);
   }
 
   const { path, isMap } = question;
   const name = nameOf(path);
   const ending = isMap ? path.slice(path.lastIndexOf('.')) : '';
   if (question.about === 'rename') {
-    const rename = (data: FormData) => server.move(path, inFolder(folderOf(path), nameIn(data) + ending));
+    const rename = (data: FormData) => server.move(path, inFolder(folderOf(path), newNameIn(data) + ending));
     return dialog(`Rename ${name}`, 'Rename', rename, <NameField initial={name} />);
   }
   if (question.about === 'move') {

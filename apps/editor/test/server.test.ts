@@ -28,9 +28,12 @@ test('no answer means offline', async () => {
 });
 
 test('answers to HEAD have no body to explain them', async () => {
-  answer(404);
+  const ours = { 'X-Mindmap': '1' };
+  answer(404, undefined, ours);
   expect(await problem(server.versionOf('a.xmind'))).toBe('missing');
-  answer(401);
+  answer(404); // from a proxy whose server is away
+  expect(await problem(server.versionOf('a.xmind'))).toBe('refused');
+  answer(401, undefined, ours);
   expect(await problem(server.versionOf('a.xmind'))).toBe('signed-out');
   answer(200, undefined, { 'X-Map-Version': 'v1' });
   expect(await server.versionOf('a.xmind')).toBe('v1');
@@ -39,4 +42,31 @@ test('answers to HEAD have no body to explain them', async () => {
 test('says how long to wait', async () => {
   answer(429, { code: 'wait' }, { 'Retry-After': '8' });
   await expect(server.signIn('x')).rejects.toMatchObject({ problem: 'wait', seconds: 8 });
+});
+
+test('a slow download goes on as long as something arrives', async () => {
+  vi.useFakeTimers();
+  let isStalled = false;
+  vi.stubGlobal('fetch', async (_: string, { signal }: RequestInit) => {
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await new Promise<void>((resolve, reject) => {
+          signal!.addEventListener('abort', () => reject(signal!.reason));
+          if (!isStalled) setTimeout(resolve, 20_000);
+        });
+        if (sent++ === 5) controller.close();
+        else controller.enqueue(new Uint8Array([sent, sent]));
+      },
+    });
+    return new Response(body, { headers: { 'X-Map-Version': 'v1' } });
+  });
+  const opened = server.open('a.xmind');
+  await vi.advanceTimersByTimeAsync(130_000);
+  expect(await opened).toEqual({ bytes: new Uint8Array([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]), version: 'v1' });
+  isStalled = true;
+  const stalled = problem(server.open('a.xmind'));
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await stalled).toBe('offline');
+  vi.useRealTimers();
 });

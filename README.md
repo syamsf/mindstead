@@ -108,7 +108,7 @@ To back up, copy the folder `maps/`. There is no database.
 
 The hidden folder `maps/.mindmap/` holds:
 
-- `trash/<time>/`: deleted maps and folders. To bring one back, move it from there into `maps/`. The app never empties the trash.
+- `trash/<time>/`: deleted maps and folders, with their earlier versions in the hidden folder `.versions/` next to them. To bring one back, move it from there into `maps/`. The app never empties the trash.
 - `versions/<path of the map>/<time>.xmind`: up to 10 earlier versions of each map, at most one an hour. To go back to one, copy it over the map in `maps/`.
 
 The times are in UTC.

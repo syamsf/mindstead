@@ -51,12 +51,16 @@ export function Leftovers({ server, drafts, onSignedOut, onSent }: Props) {
   }
 
   async function look(isWanted: () => boolean) {
-    const found = await drafts.orphans().catch((error: unknown) => {
+    const found = await drafts.claim(isWanted).catch((error: unknown) => {
       console.warn('This browser cannot keep unsaved changes', error);
       return [];
     });
-    if (!isWanted()) return;
-    for (const [path, all] of Map.groupBy(found, draft => draft.path)) if (!known.current.has(path)) send(all);
+    if (!isWanted()) return found.forEach(({ id }) => drafts.release(id));
+    for (const [path, all] of Map.groupBy(found, draft => draft.path)) {
+      const leftover = known.current.get(path);
+      if (leftover) known.current.set(path, { ...leftover, older: [...leftover.older, ...all] });
+      else send(all);
+    }
   }
   const lookNow = useEffectEvent((isWanted: () => boolean) => void look(isWanted));
   useEffect(() => {
@@ -71,7 +75,10 @@ export function Leftovers({ server, drafts, onSignedOut, onSent }: Props) {
     return () => {
       isHere = false;
       document.removeEventListener('visibilitychange', onVisible);
-      for (const { saver } of known.current.values()) saver.stop();
+      for (const { saver, older } of known.current.values()) {
+        saver.stop();
+        for (const { id } of older) drafts.release(id);
+      }
       known.current.clear();
     };
   }, []);
@@ -81,7 +88,7 @@ export function Leftovers({ server, drafts, onSignedOut, onSent }: Props) {
   return (
     <ul className="leftovers" aria-label="Changes that are not on the server">
       {waiting.map(leftover => (
-        <Row key={leftover.path} leftover={leftover} onSignedOut={onSignedOut} onSaved={() => finish(leftover)} />
+        <Row key={leftover.path} leftover={leftover} onSignedOut={onSignedOut} onSaved={() => finish(known.current.get(leftover.path)!)} />
       ))}
     </ul>
   );

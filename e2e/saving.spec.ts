@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { openXmind } from '../packages/core/src/index.ts';
@@ -87,6 +87,7 @@ test('changed on disk: load the newer version', async ({ page, own }) => {
   await expect(question).toBeVisible();
   expect(onDisk(own)).toEqual(['theirs']);
   await question.getByRole('button', { name: 'Load the newer version' }).click();
+  await question.getByRole('button', { name: 'Drop my changes' }).click();
   await expect(topic(page, 'theirs')).toBeVisible();
   await expect(status(page)).toHaveText('Saved');
   await page.reload();
@@ -148,4 +149,48 @@ test('going back at once shows the change in the list', async ({ page, own }) =>
   await page.goForward();
   await expect(topic(page, 'quick')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('typing on when the question appears answers nothing', async ({ page, own }) => {
+  await openPlan(page, own);
+  writeFileSync(join(own.folder, 'Plan.xmind'), mapOf('theirs'));
+  await topic(page, 'a').click();
+  await page.keyboard.type('mine');
+  const question = page.getByRole('dialog', { name: 'This map was changed somewhere else' });
+  await expect(question).toBeVisible();
+  await page.keyboard.type(' and more ');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await expect(question.getByRole('button', { name: 'Load the newer version' })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(readdirSync(own.folder).filter(name => name.endsWith('.xmind'))).toEqual(['Plan.xmind']);
+  await expect(question).toBeVisible();
+  expect(await titles(page)).toEqual(['root', 'mine']);
+});
+
+test('two tabs that open together on leftover changes do not share them', async ({ page, own, context }) => {
+  await openPlan(page, own);
+  await own.stop();
+  await rename(page, 'a', 'left');
+  await expect(status(page)).toContainText('Offline');
+  await page.close();
+  await own.start();
+
+  const tabs = [await context.newPage(), await context.newPage()];
+  await Promise.all(tabs.map(tab => tab.goto(`${own.url}/map/Plan`)));
+  for (const tab of tabs) await expect(status(tab)).toHaveText('Saved');
+  await own.stop();
+  for (const [i, tab] of tabs.entries()) {
+    const title = (await titles(tab))[1]!;
+    await rename(tab, title, `work ${i}`);
+    await expect(status(tab)).toContainText('Offline');
+    await tab.close();
+  }
+  await own.start();
+  const later = await context.newPage();
+  await later.goto(`${own.url}/map/Plan`);
+  await expect(topic(later, 'work 1')).toBeVisible();
+  // One of them is in a copy by now, or was the base of the other's question.
+  const work = () => readdirSync(own.folder).filter(name => name.endsWith('.xmind')).map(name => onDisk(own, name.slice(0, -6))[0]);
+  await expect.poll(work).toContain('work 0');
 });

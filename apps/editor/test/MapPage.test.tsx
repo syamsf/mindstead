@@ -17,7 +17,7 @@ afterEach(() => {
 const path = 'Work/Plan.xmind';
 const mapOf = (...names: string[]): Workbook => ({ sheets: [{ title: 'S', rootTopic: t('root', ...names.map(name => t(name))) }], entries: {} });
 const bytesOf = (...names: string[]) => saveXmind(mapOf(...names));
-const draftOf = (base: string, changed: number, ...names: string[]): Draft => ({ id: names.join(), path, base, workbook: mapOf(...names), sent: null, changed });
+const draftOf = (base: string, changed: number, ...names: string[]): Draft => ({ id: names.join(), path, base, workbook: mapOf(...names), sent: [], changed });
 
 async function setUp(drafts = fakeDrafts(), server = fakeServer({ [path]: bytesOf('a') })) {
   const user = userEvent.setup({ advanceTimers: ms => void vi.advanceTimersByTime(ms) });
@@ -115,7 +115,12 @@ test('conflict: loads the newer version', async () => {
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
   expect(screen.getByRole('dialog')).toBeVisible();
+  expect(screen.getByRole('dialog')).toHaveFocus(); // and none of its buttons
   fireEvent.click(screen.getByRole('button', { name: /^Load the newer version/ }));
+  expect([...drafts.stored.keys()]).toHaveLength(1); // that was only the first of two steps
+  click('Back');
+  fireEvent.click(screen.getByRole('button', { name: /^Load the newer version/ }));
+  click('Drop my changes');
   await waitFor(() => expect(titles()).toEqual(['root', 'theirs']));
   expect([status(), onServer(), drafts.stored.size]).toEqual(['Saved', ['theirs'], 0]);
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -223,6 +228,7 @@ test('a draft of a map that is gone, or cannot be read any more, is still shown'
   expect(titles()).toEqual(['root', 'left']);
   expect(await screen.findByRole('dialog', { name: 'This map was changed somewhere else' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: /^Load the newer version/ }));
+  click('Drop my changes');
   expect(await screen.findByRole('alert')).toBeVisible();
   await pause();
   expect(broken.drafts.stored.size).toBe(1); // nothing is dropped before there is something to load

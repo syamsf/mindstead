@@ -8,8 +8,8 @@ export interface Draft {
   /** The version on the server that the changes were made to. */
   base: string;
   workbook: Workbook;
-  /** The content of a save that was sent and never answered, so it may or may not have arrived. */
-  sent: string | null;
+  /** Fingerprints of the saves that were sent and never answered. Any of them may have arrived, or still arrive. */
+  sent: string[];
   /** When, in milliseconds since 1970. Later drafts always have a higher number. */
   changed: number;
 }
@@ -19,14 +19,35 @@ export interface Drafts {
   put(draft: Draft): Promise<void>;
   /** Does nothing if there is a newer draft with this id by now. */
   remove(draft: Draft): Promise<void>;
-  /** The drafts of closed tabs, newest first. The others are looked after by their own tab. */
-  orphans(): Promise<Draft[]>;
-  /** Says that this page no longer looks after the draft, or will not once `after` is over. `orphans` waits for that. */
+  /**
+   * The drafts that closed tabs left, newest first, of all maps or of one. They belong to this page from now on,
+   * and no other tab gets them, until it closes or releases them. Takes none if `isWanted` says no by then.
+   */
+  claim(isWanted: () => boolean, path?: string): Promise<Draft[]>;
+  /** Says that this page no longer looks after the draft, or will not once `after` is over. `claim` waits for that. */
   release(id: string, after?: Promise<void>): void;
 }
 
 /** What the file `content.json` holds. Equal texts mean equal maps. */
 export const contentOf = (workbook: Workbook) => JSON.stringify(workbook.sheets);
+
+/** A short text that is different for different contents. Browsers offer real hashes only over https. */
+export function fingerprintOf(content: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < content.length; i++) {
+    const code = content.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return [content.length, a >>> 0, b >>> 0].map(part => part.toString(36)).join('-');
+}
+
+export function newDraftId(): string {
+  return [...crypto.getRandomValues(new Uint32Array(4))].map(part => part.toString(36)).join('');
+}
 
 const NAME = 'mindmap';
 /** How long other tabs have to say which drafts are theirs. */
@@ -88,6 +109,59 @@ export function openDrafts(): Drafts {
     });
   }
 
+  /**
+   * Each draft gets a new id in the same step in which it is found, so of several tabs only one can have it.
+   * It also shuts out a tab that was asleep and did not answer: what that one writes later is another draft.
+   */
+  async function claim(isWanted: () => boolean, path?: string): Promise<Draft[]> {
+    await Promise.all(leaving);
+    let seen: Stored[] = [];
+    await inOneStep(drafts => {
+      const request = drafts.getAll();
+      request.onsuccess = () => (seen = request.result as Stored[]);
+    });
+    const orphans = seen.filter(draft => !own.has(draft.id) && (path === undefined || draft.path === path));
+    if (orphans.length === 0) return [];
+    const taken = await draftsOfOpenTabs();
+    if (!isWanted()) return [];
+
+    const newIds = new Map(orphans.filter(({ id }) => !taken.has(id)).map(({ id }) => [id, newDraftId()]));
+    for (const id of newIds.values()) own.add(id); // before anyone can see them
+    const claimed: Draft[] = [];
+    try {
+      await inOneStep((drafts, files) => {
+        for (const [id, newId] of newIds) {
+          const request = drafts.get(id);
+          request.onsuccess = () => {
+            const stored = request.result as Stored | undefined;
+            if (!stored) return; // another tab was faster
+            const contents = files.get(id);
+            contents.onsuccess = () => {
+              const entries = contents.result as Workbook['entries'] | undefined;
+              if (!entries) return console.warn('A draft without its files is left alone', id);
+              const { content, ...draft } = stored;
+              drafts.put({ ...stored, id: newId });
+              files.put(entries, newId);
+              drafts.delete(id);
+              files.delete(id);
+              claimed.push({ ...draft, id: newId, workbook: { sheets: parseKeeping(content) as Sheet[], entries } });
+            };
+          };
+        }
+      });
+    } catch (error) {
+      for (const id of newIds.values()) own.delete(id);
+      throw error;
+    }
+    const isUseful = isWanted();
+    const kept = new Set(isUseful ? claimed.map(({ id }) => id) : []);
+    for (const id of newIds.values()) if (!kept.has(id)) own.delete(id);
+    if (!isUseful) return [];
+    for (const { id, workbook } of claimed) written.set(id, workbook.entries);
+    return claimed.sort((a, b) => b.changed - a.changed);
+  }
+  let lastClaim: Promise<unknown> = Promise.resolve();
+
   return {
     async put({ workbook, ...draft }) {
       own.add(draft.id);
@@ -95,7 +169,10 @@ export function openDrafts(): Drafts {
       const isNew = written.get(draft.id) !== workbook.entries;
       await inOneStep((drafts, files) => {
         drafts.put(stored);
-        if (isNew) files.put(workbook.entries, draft.id);
+        if (isNew) return void files.put(workbook.entries, draft.id);
+        // They may be gone, for instance when the person has cleared the browser's storage.
+        const count = files.count(draft.id);
+        count.onsuccess = () => count.result === 0 && files.put(workbook.entries, draft.id);
       });
       written.set(draft.id, workbook.entries);
     },
@@ -113,29 +190,10 @@ export function openDrafts(): Drafts {
       });
     },
 
-    async orphans() {
-      await Promise.all(leaving);
-      let stored: Stored[] = [];
-      const files = new Map<string, Workbook['entries']>();
-      const read = () =>
-        inOneStep((drafts, contents) => {
-          const request = drafts.getAll();
-          request.onsuccess = () => {
-            stored = request.result as Stored[];
-            for (const { id } of stored) {
-              const entries = contents.get(id);
-              entries.onsuccess = () => files.set(id, entries.result as Workbook['entries']);
-            }
-          };
-        });
-      await read();
-      if (stored.length === 0) return [];
-      const taken = await draftsOfOpenTabs();
-      await read(); // an open tab may have finished in the meantime
-      return stored
-        .filter(({ id }) => !own.has(id) && !taken.has(id))
-        .sort((a, b) => b.changed - a.changed)
-        .map(({ content, ...draft }) => ({ ...draft, workbook: { sheets: parseKeeping(content) as Sheet[], entries: files.get(draft.id) ?? {} } }));
+    claim(isWanted, path) {
+      const claimed = lastClaim.then(() => claim(isWanted, path));
+      lastClaim = claimed.catch(() => {});
+      return claimed;
     },
 
     release(id, after) {

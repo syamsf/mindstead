@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
 import type { Draft } from '../src/drafts.ts';
 import { createSaver, type SaveState } from '../src/saver.ts';
+import { ServerError } from '../src/server.ts';
 import { fakeDrafts } from './fakeDrafts.ts';
 import { fakeServer } from './fakeServer.ts';
 
@@ -256,7 +257,7 @@ test('a lost answer, then the tab closes: the next one recognizes its own save',
   saver.change(mapOf('three'));
   saver.stop();
   await wait(100);
-  const [draft] = await drafts.orphans();
+  const [draft] = await drafts.claim(() => true);
   expect(draft!.workbook).toEqual(mapOf('three'));
   const { saver: next, states } = open(draft);
   await next.flush();
@@ -270,7 +271,7 @@ test('a draft on the current version is sent at once', async () => {
   saver.stop();
   await wait(100);
   server.trouble = null;
-  const [draft] = await drafts.orphans();
+  const [draft] = await drafts.claim(() => true);
   expect(draft!.base).toBe(version);
   await open(draft).saver.flush();
   expect([onServer(), drafts.stored.size]).toEqual(['two', 0]);
@@ -284,7 +285,7 @@ test('a draft on an older version is a conflict', async () => {
   await wait(100);
   server.trouble = null;
   server.put(path, bytesOf('theirs'));
-  const { saver: next, states } = open((await drafts.orphans())[0]);
+  const { saver: next, states } = open((await drafts.claim(() => true))[0]);
   await next.flush();
   expect([states, onServer(), drafts.stored.size]).toEqual([['conflict'], 'theirs', 1]);
 });
@@ -352,5 +353,48 @@ test('after stopping, nothing more is sent', async () => {
   window.dispatchEvent(new Event('online'));
   await wait(0);
   expect([saves(), states.length]).toEqual(before);
-  expect(await drafts.orphans()).toHaveLength(1);
+  expect(await drafts.claim(() => true)).toHaveLength(1);
+});
+
+test('a save that arrives after the next try has begun is no conflict', async () => {
+  const { server, saver, onServer, states } = setUp();
+  const save = server.save.bind(server);
+  let isFirst = true;
+  let land = async () => {};
+  server.save = async (to, bytes, base) => {
+    if (isFirst) {
+      isFirst = false;
+      land = async () => void (await save(to, bytes, base));
+      throw new ServerError('offline'); // while the request is still on its way through a slow proxy
+    }
+    await land();
+    land = async () => {};
+    return save(to, bytes, base);
+  };
+  saver.change(mapOf('two'));
+  await wait(1000);
+  saver.change(mapOf('three'));
+  await wait(30_000);
+  expect(states).toEqual(['saving', 'offline', 'saving', 'saved']);
+  expect(onServer()).toBe('three');
+});
+
+test('stopping does not wait for a hanging save, and the next page recognizes it', async () => {
+  const { server, saver, drafts, open, onServer } = setUp();
+  let arrive = () => {};
+  server.beforeSave = () => new Promise<void>(resolve => (arrive = resolve));
+  saver.change(mapOf('two'));
+  await wait(1000);
+  saver.stop();
+  const next = drafts.claim(() => true);
+  await wait(3000);
+  const [draft] = await next;
+  expect(draft!.workbook).toEqual(mapOf('two'));
+  const { saver: later, states } = open(draft);
+  server.beforeSave = async () => {};
+  arrive(); // only now
+  await wait(5000);
+  later.change(mapOf('three'));
+  await wait(5000);
+  expect([states.includes('conflict'), onServer(), drafts.stored.size]).toEqual([false, 'three', 0]);
 });

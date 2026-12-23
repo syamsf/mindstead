@@ -13,7 +13,7 @@ const path = 'Work/Plan.xmind';
 const copy = 'Work/Plan (my changes).xmind';
 const mapOf = (name: string): Workbook => ({ sheets: [{ title: 'S', rootTopic: t('root', t(name)) }], entries: {} });
 const bytesOf = (name: string) => saveXmind(mapOf(name));
-const draftOf = (name: string, changed = 1, base = 'v1', at = path): Draft => ({ id: name, path: at, base, workbook: mapOf(name), sent: null, changed });
+const draftOf = (name: string, changed = 1, base = 'v1', at = path): Draft => ({ id: name, path: at, base, workbook: mapOf(name), sent: [], changed });
 const onServer = (server: FakeServer, at = path) => openXmind(server.maps.get(at)!.bytes).sheets[0]!.rootTopic.children!.attached![0]!.title;
 const pause = (ms = 100) => act(() => vi.advanceTimersByTimeAsync(ms));
 const list = () => screen.queryByRole('list', { name: 'Changes that are not on the server' });

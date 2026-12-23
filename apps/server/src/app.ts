@@ -147,6 +147,7 @@ export function createApp({ store, password, assets, now = () => new Date() }: O
         if (!url) throw new Refusal(400, 'bad-request');
         if (!isApi && files) return serveApp(req, res, url.pathname);
         res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Mindmap', '1'); // shows that the answer is ours, and not from a proxy
         await answer(req, res, url);
       } catch (error) {
         refuse(req, res, error);

@@ -62,9 +62,17 @@ export const downloadUrl = mapUrl;
 export const thumbnailUrl = ({ path, modified, size }: MapInfo) =>
   `/api/thumbnail?path=${encodeURIComponent(path)}&v=${modified}-${size}`;
 
+/** How long nothing may happen before the server counts as away. */
 const PATIENCE = 30_000;
+/** The browser does not say how an upload is going, so this allows for a slow connection: half a minute per megabyte. */
+const SLOWEST_UPLOAD = 1_000_000 / 30_000; // bytes per millisecond
 
-async function send(method: string, url: string, body?: Uint8Array | object, headers: Record<string, string> = {}): Promise<Response> {
+interface Options {
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+async function send(method: string, url: string, body?: Uint8Array | object, { headers, signal }: Options = {}): Promise<Response> {
   const isBinary = body instanceof Uint8Array;
   // Made outside the try, so that a mistake here cannot pass for a missing connection.
   const request: RequestInit = {
@@ -72,7 +80,7 @@ async function send(method: string, url: string, body?: Uint8Array | object, hea
     headers: { 'X-Mindmap': '1', ...headers },
     body: isBinary ? new Blob([body as Uint8Array<ArrayBuffer>]) : body && JSON.stringify(body),
     cache: 'no-store',
-    signal: AbortSignal.timeout(PATIENCE + (isBinary ? Math.ceil(body.length / 1000) : 0)), // a second more per megabyte
+    signal: signal ?? AbortSignal.timeout(PATIENCE + (isBinary ? Math.ceil(body.length / SLOWEST_UPLOAD) : 0)),
   };
   let response: Response;
   try {
@@ -89,8 +97,8 @@ async function problemIn(response: Response, method: string): Promise<ServerErro
   // These come from a proxy whose server is away.
   if (status === 502 || status === 503 || status === 504) return new ServerError('offline');
   const { code } = (await response.json().catch(() => ({}))) as { code?: unknown };
-  // Answers to HEAD have no body.
-  const known = method === 'HEAD' ? { 401: 'signed-out', 404: 'missing' }[status] : undefined;
+  // Answers to HEAD have no body. Without the header they come from a proxy, and say nothing about the map.
+  const known = method === 'HEAD' && response.headers.has('X-Mindmap') ? { 401: 'signed-out', 404: 'missing' }[status] : undefined;
   const reason = typeof code === 'string' ? code : (known ?? `error ${status}`);
   switch (reason) {
     case 'signed-out':
@@ -118,6 +126,37 @@ async function read<T>(reading: Promise<T>, isComplete: (value: T) => boolean): 
   return value;
 }
 
+/** Like `AbortSignal.timeout`, but starts again with each `renew`. */
+function createPatience() {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const renew = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(new DOMException('Nothing arrived any more', 'TimeoutError')), PATIENCE);
+  };
+  renew();
+  return { signal: controller.signal, renew, stop: () => clearTimeout(timer) };
+}
+
+/** The whole body. Calls `onProgress` whenever a part of it has arrived. */
+async function collect(response: Response, onProgress: () => void): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  const reader = response.body?.getReader();
+  for (let next = await reader?.read(); next && !next.done; next = await reader!.read()) {
+    onProgress();
+    parts.push(next.value);
+    length += next.value.length;
+  }
+  const whole = new Uint8Array(length);
+  let at = 0;
+  for (const part of parts) {
+    whole.set(part, at);
+    at += part.length;
+  }
+  return whole;
+}
+
 const isText = (value: unknown) => typeof value === 'string' && value !== '';
 const versionIn = (response: Response) => read(Promise.resolve(response.headers.get('X-Map-Version') ?? ''), isText);
 
@@ -133,13 +172,18 @@ export const server: Server = {
     return read(response.json() as Promise<Library>, value => Array.isArray(value?.maps) && Array.isArray(value.folders));
   },
   async open(path) {
-    const response = await send('GET', mapUrl(path));
-    const version = await versionIn(response);
-    return { bytes: new Uint8Array(await read(response.arrayBuffer(), () => true)), version };
+    const patience = createPatience();
+    try {
+      const response = await send('GET', mapUrl(path), undefined, { signal: patience.signal });
+      const version = await versionIn(response);
+      return { bytes: await read(collect(response, patience.renew), () => true), version };
+    } finally {
+      patience.stop();
+    }
   },
   versionOf: async path => versionIn(await send('HEAD', mapUrl(path))),
   async save(path, bytes, base) {
-    const response = await send('PUT', mapUrl(path), bytes, { 'X-Map-Version': base });
+    const response = await send('PUT', mapUrl(path), bytes, { headers: { 'X-Map-Version': base } });
     return (await read(response.json() as Promise<{ version: string }>, value => isText(value?.version))).version;
   },
   async create(path, bytes) {

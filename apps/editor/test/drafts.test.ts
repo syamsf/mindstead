@@ -13,15 +13,18 @@ beforeEach(() => {
 
 const entries = { 'resources/a.png': new Uint8Array([1, 2, 3]) };
 const mapOf = (title: string, files: Workbook['entries'] = entries): Workbook => ({ sheets: [{ rootTopic: { title } }], entries: files });
-const draft = (title: string, changed: number, own = id): Draft => ({ id: own, path: 'Plan.xmind', base: 'v1', workbook: mapOf(title), sent: null, changed });
+const draft = (title: string, changed: number, own = id): Draft => ({ id: own, path: 'Plan.xmind', base: 'v1', workbook: mapOf(title), sent: [], changed });
+const always = () => true;
+const titlesOf = (drafts: Draft[]) => drafts.map(({ workbook }) => workbook.sheets[0]!.rootTopic.title);
+const withoutId = ({ id: _, ...rest }: Draft) => rest;
 /** What a page opened later would find. */
-const found = () => openDrafts().orphans();
+const found = () => openDrafts().claim(always);
 
 test('a draft survives its tab, files included', async () => {
   const tab = openDrafts();
-  await tab.put({ ...draft('one', 1), sent: '[]' });
+  await tab.put({ ...draft('one', 1), sent: ['x'] });
   tab.release(id);
-  expect(await found()).toEqual([{ ...draft('one', 1), sent: '[]' }]);
+  expect((await found()).map(withoutId)).toEqual([withoutId({ ...draft('one', 1), sent: ['x'] })]);
 });
 
 test('unusual numbers survive too', async () => {
@@ -47,8 +50,10 @@ test('removing leaves a newer draft alone', async () => {
   await tab.remove(draft('one', 1));
   tab.release(id);
   const page = openDrafts();
-  expect((await page.orphans())[0]!.workbook).toEqual(mapOf('two'));
-  await page.remove(draft('two', 2));
+  const [claimed] = await page.claim(always);
+  expect(claimed!.workbook).toEqual(mapOf('two'));
+  await page.remove(claimed!);
+  page.release(claimed!.id);
   expect(await found()).toEqual([]);
 });
 
@@ -60,9 +65,8 @@ test('drafts of open tabs are left to them, and the rest come newest first', asy
     await closed.put(draft(title, changed, title));
     closed.release(title);
   }
-  const titles = (await found()).map(({ workbook }) => workbook.sheets[0]!.rootTopic.title);
-  expect(titles).toEqual(['new', 'middle', 'old']);
-  expect((await tab.orphans()).map(other => other.id)).not.toContain('open');
+  expect(titlesOf(await found())).toEqual(['new', 'middle', 'old']);
+  expect(await tab.claim(always)).toEqual([]);
 });
 
 test('the next page in the same tab waits until the last one has let go', async () => {
@@ -70,17 +74,17 @@ test('the next page in the same tab waits until the last one has let go', async 
   await tab.put(draft('one', 1));
   let finish = () => {};
   tab.release(id, new Promise<void>(resolve => (finish = resolve)));
-  const next = tab.orphans();
+  const next = tab.claim(always);
   let isFinished = false;
   setTimeout(() => ((isFinished = true), finish()), 300);
-  expect([await next, isFinished]).toEqual([[draft('one', 1)], true]);
+  expect([titlesOf(await next), isFinished]).toEqual([['one'], true]);
 });
 
 test('two questions at once both get an answer', async () => {
   const tab = openDrafts();
   await tab.put(draft('open', 1));
   const page = openDrafts();
-  expect(await Promise.all([page.orphans(), page.orphans()])).toEqual([[], []]);
+  expect(await Promise.all([page.claim(always), page.claim(always)])).toEqual([[], []]);
 });
 
 test('a draft that cannot be written is an error, and the next one can work', async () => {
@@ -91,4 +95,67 @@ test('a draft that cannot be written is an error, and the next one can work', as
   await tab.put(draft('two', 2));
   tab.release(id);
   expect((await found())[0]!.workbook).toEqual(mapOf('two'));
+});
+
+test('two tabs that open together do not get the same draft', async () => {
+  const closed = openDrafts();
+  await closed.put(draft('left', 1));
+  closed.release(id);
+  const results = await Promise.all([openDrafts().claim(always), openDrafts().claim(always), openDrafts().claim(always)]);
+  expect(results.flat()).toHaveLength(1);
+  expect(await found()).toEqual([]); // it has an owner now
+});
+
+test('what a tab claimed and never changed is found again after it closed', async () => {
+  const closed = openDrafts();
+  await closed.put(draft('left', 1));
+  closed.release(id);
+  const page = openDrafts();
+  const [claimed] = await page.claim(always);
+  page.release(claimed!.id);
+  const [again] = await found();
+  expect(again!.workbook).toEqual(mapOf('left'));
+});
+
+test('a page that is gone by then claims nothing', async () => {
+  const closed = openDrafts();
+  await closed.put(draft('left', 1));
+  closed.release(id);
+  const page = openDrafts();
+  let isHere = true;
+  const claiming = page.claim(() => isHere);
+  isHere = false;
+  expect(await claiming).toEqual([]);
+  expect(titlesOf(await page.claim(always))).toEqual(['left']);
+});
+
+test('claims only what belongs to the map', async () => {
+  const closed = openDrafts();
+  await closed.put(draft('left', 1));
+  closed.release(id);
+  const page = openDrafts();
+  expect(await page.claim(always, 'Other.xmind')).toEqual([]);
+  expect(await page.claim(always, 'Plan.xmind')).toHaveLength(1);
+});
+
+test('a tab that was asleep when another took its draft keeps its later work and its files', async () => {
+  const asleep = openDrafts();
+  await asleep.put(draft('before', 1));
+  asleep.release(id); // as good as not answering
+  const other = openDrafts();
+  const [claimed] = await other.claim(always);
+  await asleep.put(draft('after', 2));
+  await other.remove(claimed!);
+  asleep.release(id);
+  expect((await found()).map(({ workbook }) => workbook)).toEqual([mapOf('after')]);
+});
+
+test('files are written again when they are gone', async () => {
+  const tab = openDrafts();
+  await tab.put(draft('one', 1));
+  const other = openDrafts();
+  await other.remove(draft('one', 1));
+  await tab.put(draft('two', 2));
+  tab.release(id);
+  expect((await found())[0]!.workbook.entries).toEqual(entries);
 });

@@ -140,7 +140,7 @@ export async function openStore(root: string, now: () => Date = () => new Date()
             folders.push(path);
             await visit(path);
           } else if (entry.isFile() && isMapName(path)) {
-            const stats = await statOf(join(root, path));
+            const stats = await statOf(join(root, path)).catch(ignore('EACCES', 'EPERM')); // in a folder that shows names only
             if (stats) maps.push({ path, modified: Math.round(stats.mtimeMs), size: stats.size });
           }
         }
@@ -213,15 +213,18 @@ export async function openStore(root: string, now: () => Date = () => new Date()
       oneAtATime(async () => {
         const { place, stats } = await find(path);
         if (!stats.isDirectory() && !(stats.isFile() && isMapName(path))) throw new StoreError('missing');
-        const target = join(await newTrashFolder(), path);
+        const folder = await newTrashFolder();
+        const target = join(folder, path);
         await mkdir(dirname(target), { recursive: true });
         await rename(place, target);
+        // A new map with this name starts afresh. The old one is in the trash already, so trouble here is no failure.
+        await mergeInto(versionsOf(path), join(folder, '.versions', path)).catch(console.error);
       }),
 
     thumbnail: (path, isWanted = () => true) =>
       onePictureAtATime(async () => {
         if (!isWanted()) return null;
-        const picture = await paint((await read(path)).bytes);
+        const picture = await paint((await findMap(path)).place);
         if (picture === null) throw new StoreError('not-a-map');
         return picture;
       }),
@@ -255,9 +258,9 @@ function timeIn(name: string | undefined): number {
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
 
-function ignore(code: string): (error: unknown) => void {
+function ignore(...codes: string[]): (error: unknown) => undefined {
   return error => {
-    if (codeOf(error) !== code) throw error;
+    if (!codes.includes(codeOf(error) ?? '')) throw error;
   };
 }
 

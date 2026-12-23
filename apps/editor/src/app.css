@@ -518,6 +518,10 @@ dialog {
   box-shadow: 0 16px 48px rgb(29 35 41 / 22%);
 }
 
+dialog:focus {
+  outline: none;
+}
+
 dialog::backdrop {
   background: rgb(29 35 41 / 28%);
 }

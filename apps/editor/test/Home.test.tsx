@@ -166,3 +166,17 @@ test('times are easy to read', () => {
   expect(describeTime(new Date(2026, 11, 22, 23, 59).getTime(), now)).toBe('Yesterday');
   expect(describeTime(new Date(2026, 11, 3).getTime(), now)).toBe('3 Dec 2026');
 });
+
+test('a slash in a name is refused, since it would mean a folder', async () => {
+  const server = await startWithMaps('Work/x.xmind', 'Plan.xmind');
+  await choose('Plan', 'Rename');
+  await user.clear(screen.getByLabelText('Name'));
+  await user.type(screen.getByLabelText('Name'), 'Work/Plan{Enter}');
+  expect(await screen.findByRole('alert')).toHaveTextContent('/');
+  expect(server.maps.has('Plan.xmind')).toBe(true);
+  await user.click(button('Cancel'));
+  await user.click(button('New map'));
+  await user.type(screen.getByLabelText('Name'), '9/11 notes{Enter}');
+  expect(await screen.findByRole('alert')).toHaveTextContent('/');
+  expect(server.maps.size).toBe(2);
+});
