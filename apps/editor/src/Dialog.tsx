@@ -36,7 +36,7 @@ export function Dialog({ title, onCancel, children }: Props) {
 }
 
 /** Runs one action at a time and keeps its error message. */
-function useAction(describe: (error: unknown) => string) {
+export function useAction(describe: (error: unknown) => string) {
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   async function run(action: () => Promise<void>) {

@@ -34,9 +34,9 @@ interface Options {
   server: Pick<Server, 'open' | 'versionOf' | 'save' | 'create'>;
   drafts: Drafts;
   path: string;
-  /** What is on the server. */
+  /** What is on the server. The map is null if it could not be read, and then there has to be a draft. */
   version: string;
-  workbook: Workbook;
+  workbook: Workbook | null;
   /** Changes left over from another time, to be sent right away. They may belong to an older version. */
   draft?: Draft;
   onState: (state: SaveState) => void;
@@ -52,7 +52,7 @@ const DRAFT_PATIENCE = 2_000;
 
 export function createSaver({ server, drafts, path, version, workbook, draft, onState }: Options): Saver {
   const id = draft?.id ?? newDraftId();
-  let current = draft?.workbook ?? workbook;
+  let current = (draft?.workbook ?? workbook)!;
   let changed = draft?.changed ?? 0;
   let sent = draft?.sent ?? null;
   /** The version the next save is meant to replace. */
@@ -119,6 +119,7 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
     if (sent !== null) await compare();
 
     const attempted = current;
+    if (saved && isDirty() && isSameMap(attempted, saved)) saved = attempted; // such as a finished title that was saved half-typed
     if (isDirty()) {
       const bytes = saveXmind(attempted);
       sent = contentOf(attempted);
@@ -225,6 +226,7 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
     },
 
     async flush() {
+      if (isFinished) return;
       do await attempt();
       while (!isFinished && isDirty() && state === 'saving');
       await keepDraft();
@@ -236,15 +238,9 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
 
     async saveAsCopy() {
       await running;
-      const name = `${nameOf(path)} (my changes).xmind`;
-      const bytes = saveXmind(current);
-      const copy = await server.create(inFolder(folderOf(path), name), bytes).catch((error: unknown) => {
-        // The folder may be gone together with the map.
-        if (error instanceof ServerError && error.problem === 'missing') return server.create(name, bytes);
-        throw error;
-      });
+      const copy = await addCopy(server, path, current);
       await drop();
-      return copy.path;
+      return copy;
     },
 
     drop,
@@ -260,6 +256,20 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
     },
   };
 }
+
+/** Adds a map that cannot be saved at `path` next to it, and gives the new path. */
+export async function addCopy(server: Pick<Server, 'create'>, path: string, workbook: Workbook): Promise<string> {
+  const name = `${nameOf(path)} (my changes).xmind`;
+  const bytes = saveXmind(workbook);
+  const copy = await server.create(inFolder(folderOf(path), name), bytes).catch((error: unknown) => {
+    // The folder may be gone together with the map.
+    if (error instanceof ServerError && error.problem === 'missing') return server.create(name, bytes);
+    throw error;
+  });
+  return copy.path;
+}
+
+export const isSameMap = (a: Workbook, b: Workbook) => a.entries === b.entries && contentOf(a) === contentOf(b);
 
 function readContent(bytes: Uint8Array): string | null {
   try {

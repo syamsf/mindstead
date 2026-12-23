@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { built, dragTo, open, SAMPLE, thousandTopics } from './helpers.ts';
+import { built, dragTo, open, SAMPLE } from './helpers.ts';
 
 const filesIn = (path: string) => unzipSync(new Uint8Array(readFileSync(path)));
 const contentOf = (path: string) => JSON.parse(strFromU8(filesIn(path)['content.json']!));
@@ -90,13 +90,4 @@ test('the map can be dragged with Space and zoomed, and Fit brings it back', asy
 
   await page.getByRole('button', { name: 'Fit' }).click();
   await expect.poll(async () => Math.abs((await box()).x - before.x)).toBeLessThan(1);
-});
-
-test('1,000 topics open within 2 seconds', async ({ page }) => {
-  const file = built([{ rootTopic: thousandTopics() }]);
-  const start = Date.now();
-  await open(page, file);
-  await expect(page.locator('[data-key]')).toHaveCount(1000);
-  await expect(page.getByText('Topic.8.9.9', { exact: true })).toBeVisible();
-  expect(Date.now() - start).toBeLessThan(2000);
 });

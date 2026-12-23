@@ -3,6 +3,7 @@ import type { MeasureText, Topic } from '@mindmap/core';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
 import { App } from '../src/App.tsx';
 import { addressOf, type Route } from '../src/route.ts';
+import { fakeDrafts, type FakeDrafts } from './fakeDrafts.ts';
 import { fakeServer, type FakeServer } from './fakeServer.ts';
 
 const width: MeasureText = (text, font) => [...text].length * font.size * 0.6;
@@ -12,9 +13,9 @@ export const measure = Object.assign(width, { forget() {} });
 export function start(files: Record<string, Uint8Array> = {}, route: Route = { page: 'home', folder: '' }) {
   return startWith(fakeServer(files), route);
 }
-export function startWith(server: FakeServer, route: Route = { page: 'home', folder: '' }) {
+export function startWith(server: FakeServer, route: Route = { page: 'home', folder: '' }, drafts: FakeDrafts = fakeDrafts()) {
   history.replaceState(null, '', addressOf(route));
-  render(<App server={server} measure={measure} loadFonts={async () => {}} onFontsLoaded={() => () => {}} />);
+  render(<App server={server} drafts={drafts} measure={measure} loadFonts={async () => {}} onFontsLoaded={() => () => {}} />);
   return server;
 }
 /** Opens the app with this map, the only one on the server. */

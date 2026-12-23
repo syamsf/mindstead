@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test as base } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 
 export interface OwnServer {
   url: string;
@@ -44,3 +44,10 @@ export const test = base.extend<{ own: OwnServer }>({
     rmSync(folder, { recursive: true, force: true });
   },
 });
+
+export async function signIn(page: Page, own: { url: string; password: string }) {
+  await page.goto(own.url);
+  await page.getByLabel('Password').fill(own.password);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'New map' })).toBeVisible();
+}

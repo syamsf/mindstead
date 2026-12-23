@@ -1,15 +1,8 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { SAMPLE, topic } from './helpers.ts';
-import { test } from './server.ts';
+import { signIn, test } from './server.ts';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-async function signIn(page: Page, own: { url: string; password: string }) {
-  await page.goto(own.url);
-  await page.getByLabel('Password').fill(own.password);
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'New map' })).toBeVisible();
-}
 
 test('sign in, make a map, find it with its picture, sign out', async ({ page, own }) => {
   const outside: string[] = [];

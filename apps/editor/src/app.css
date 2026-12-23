@@ -586,3 +586,31 @@ dialog form p {
 .cannot-open h1 {
   font-size: 18px;
 }
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choices button {
+  padding: 9px 12px;
+  border: 1px solid #c3cad0;
+}
+
+.choices small {
+  display: block;
+  color: var(--quiet);
+}
+
+.save-state {
+  margin-right: 8px;
+  overflow: hidden;
+  color: var(--quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.save-state:not([data-state='saved'], [data-state='saving']) {
+  color: #7a1f17;
+}

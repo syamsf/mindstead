@@ -12,4 +12,10 @@ export function temporaryFolder(): string {
 }
 
 /** A small map whose central topic has this title. */
-export const mapOf = (title: string) => buildXmind([{ title: 'S', rootTopic: { title } }]);
+const maps = new Map<string, Uint8Array>();
+/** Always the same bytes for the same title, although files contain the time. */
+export function mapOf(title: string): Uint8Array {
+  const map = maps.get(title) ?? buildXmind([{ title: 'S', rootTopic: { title } }]);
+  maps.set(title, map);
+  return map;
+}

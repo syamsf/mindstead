@@ -174,6 +174,7 @@ test('a save that is cut off changes nothing', async () => {
   const { call, signIn, port, root, getCookie } = await setUp();
   await signIn();
   const version = (await call('HEAD', at('Plan.xmind'))).headers.get('x-map-version')!;
+  const before = readFileSync(join(root, 'Plan.xmind'));
   const bytes = mapOf('two');
   const request = rawRequest({ port, method: 'PUT', path: at('Plan.xmind'), headers: { cookie: getCookie(), 'X-Mindmap': '1', 'X-Map-Version': version, 'Content-Length': bytes.length } });
   request.on('error', () => {});
@@ -181,7 +182,7 @@ test('a save that is cut off changes nothing', async () => {
   await new Promise(resolve => setTimeout(resolve, 100));
   request.destroy();
   await new Promise(resolve => setTimeout(resolve, 100));
-  expect(readFileSync(join(root, 'Plan.xmind'))).toEqual(Buffer.from(mapOf('one')));
+  expect(readFileSync(join(root, 'Plan.xmind'))).toEqual(before);
   expect(readdirSync(root).sort()).toEqual(['.mindmap', 'Plan.xmind']);
 });
 

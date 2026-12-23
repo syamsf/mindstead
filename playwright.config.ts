@@ -15,6 +15,15 @@ export default defineConfig({
       name: 'chrome',
       use: { ...devices['Desktop Chrome'], channel: 'chrome', storageState: SIGNED_IN },
       dependencies: ['sign in'],
+      testIgnore: 'speed.spec.ts',
+    },
+    {
+      // Afterwards and one by one, so that nothing else slows them down.
+      name: 'speed',
+      testMatch: 'speed.spec.ts',
+      use: { ...devices['Desktop Chrome'], channel: 'chrome', storageState: SIGNED_IN },
+      dependencies: ['chrome'],
+      fullyParallel: false,
     },
   ],
   webServer: {

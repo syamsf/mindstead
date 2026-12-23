@@ -1,0 +1,126 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page } from '@playwright/test';
+import { openXmind } from '../packages/core/src/index.ts';
+import { built, t, titles, topic } from './helpers.ts';
+import { signIn, test, type OwnServer } from './server.ts';
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const mapOf = (...names: string[]) => built([{ title: 'Sheet', rootTopic: t('root', ...names.map(name => t(name))) }]).buffer;
+const onDisk = (own: OwnServer, name = 'Plan') =>
+  openXmind(readFileSync(join(own.folder, `${name}.xmind`))).sheets[0]!.rootTopic.children!.attached!.map(child => child.title);
+const status = (page: Page) => page.locator('.save-state');
+
+async function openPlan(page: Page, own: OwnServer) {
+  writeFileSync(join(own.folder, 'Plan.xmind'), mapOf('a'));
+  await signIn(page, own);
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await expect(topic(page, 'a')).toBeVisible();
+}
+async function rename(page: Page, from: string, to: string) {
+  await topic(page, from).click();
+  await page.keyboard.type(to);
+  await page.keyboard.press('Enter');
+}
+
+test('changes are saved without asking', async ({ page, own }) => {
+  await openPlan(page, own);
+  await rename(page, 'a', 'changed');
+  await expect(status(page)).toHaveText('Saving…');
+  await expect(status(page)).toHaveText('Saved');
+  expect(onDisk(own)).toEqual(['changed']);
+  await page.reload();
+  await expect(topic(page, 'changed')).toBeVisible();
+});
+
+test('a half-typed title is saved too', async ({ page, own }) => {
+  await openPlan(page, own);
+  await topic(page, 'a').click();
+  await page.keyboard.type('half a ti');
+  await expect(status(page)).toHaveText('Saved');
+  await expect.poll(() => onDisk(own)).toEqual(['half a ti']);
+  await page.close();
+  expect(onDisk(own)).toEqual(['half a ti']);
+});
+
+test('changes made while the server is away survive closing the tab', async ({ page, own, context }) => {
+  await openPlan(page, own);
+  await own.stop();
+  await rename(page, 'a', 'offline');
+  await expect(status(page)).toHaveText('Offline. Your changes are kept in this browser.');
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => page.isClosed()).toBe(true);
+  expect(onDisk(own)).toEqual(['a']);
+
+  await own.start();
+  const later = await context.newPage();
+  await later.goto(`${own.url}/map/Plan`);
+  await expect(topic(later, 'offline')).toBeVisible();
+  await expect(later.getByRole('status')).toContainText('Restored changes that had not been saved.');
+  await expect(status(later)).toHaveText('Saved');
+  expect(onDisk(own)).toEqual(['offline']);
+  await later.reload();
+  await expect(topic(later, 'offline')).toBeVisible();
+  await expect(later.getByRole('status')).toHaveCount(0);
+});
+
+test('a short break of the server heals by itself', async ({ page, own }) => {
+  await openPlan(page, own);
+  await own.stop();
+  await rename(page, 'a', 'one');
+  await expect(status(page)).toContainText('Offline');
+  await rename(page, 'one', 'two');
+  await own.start();
+  await expect(status(page)).toHaveText('Saved', { timeout: 15_000 });
+  expect(onDisk(own)).toEqual(['two']);
+});
+
+test('changed on disk: load the newer version', async ({ page, own }) => {
+  await openPlan(page, own);
+  writeFileSync(join(own.folder, 'Plan.xmind'), mapOf('theirs'));
+  await rename(page, 'a', 'mine');
+  const question = page.getByRole('dialog', { name: 'This map was changed somewhere else' });
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); // browsers let a second one through
+  await expect(question).toBeVisible();
+  expect(onDisk(own)).toEqual(['theirs']);
+  await question.getByRole('button', { name: 'Load the newer version' }).click();
+  await expect(topic(page, 'theirs')).toBeVisible();
+  await expect(status(page)).toHaveText('Saved');
+  await page.reload();
+  await expect(topic(page, 'theirs')).toBeVisible();
+  expect(await titles(page)).toEqual(['root', 'theirs']);
+});
+
+test('changed on disk: save mine as a copy and go on there', async ({ page, own }) => {
+  await openPlan(page, own);
+  writeFileSync(join(own.folder, 'Plan.xmind'), mapOf('theirs'));
+  await rename(page, 'a', 'mine');
+  await page.getByRole('button', { name: 'Save mine as a copy' }).click();
+  await expect(page.getByRole('heading', { name: 'Plan (my changes)' })).toBeVisible();
+  await rename(page, 'mine', 'still mine');
+  await expect(status(page)).toHaveText('Saving…');
+  await expect(status(page)).toHaveText('Saved');
+  expect(onDisk(own)).toEqual(['theirs']);
+  expect(onDisk(own, 'Plan (my changes)')).toEqual(['still mine']);
+});
+
+test('the password changes while a map is open', async ({ page, own }) => {
+  await openPlan(page, own);
+  await own.stop();
+  await own.start('another');
+  await rename(page, 'a', 'kept');
+  const dialog = page.getByRole('dialog', { name: 'Sign in again' });
+  await expect(dialog.getByLabel('Password')).toBeFocused();
+  await page.keyboard.type('own');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByLabel('Password').fill('another');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(status(page)).toHaveText('Saved');
+  expect(onDisk(own)).toEqual(['kept']);
+  expect(existsSync(join(own.folder, 'Plan (my changes).xmind'))).toBe(false);
+});

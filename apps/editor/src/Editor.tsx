@@ -39,15 +39,16 @@ interface Props {
   workbook: Workbook;
   sceneOf: (sheet: Sheet) => Scene;
   measure: MeasureText;
+  /** Gets the map after every change, and with every letter of a title that is still being typed. */
   onChange: (workbook: Workbook) => void;
-  /** The title being typed, if it differs from the topic's, or null. */
-  onTyping: (title: string | null) => void;
+  /** Shown next to the name. */
+  status: ReactNode;
   onHome: () => void;
   /** Messages shown between the top bar and the map. */
   notice: ReactNode;
 }
 
-export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, onHome, notice }: Props) {
+export function Editor({ name, workbook, sceneOf, measure, onChange, status, onHome, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   const [viewport, setViewport] = useState<Viewport>({ scale: 1, x: 0, y: 0 });
   /** Goes up whenever another sheet comes into view, which is when the map is fitted to the screen. */
@@ -74,9 +75,11 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, o
   const scene = sceneOf(sheet);
   const primary = scene.nodes.find(node => node.key === present.selection.at(-1)) ?? null;
 
-  useEffect(() => onChange(present.workbook), [present.workbook]);
   const typed = draft === (primary?.topic.title ?? '') ? null : draft;
-  useEffect(() => onTyping(typed), [typed]);
+  useEffect(() => {
+    const titled = typed !== null && primary && setTitle(sheet, primary.key, typed);
+    onChange(titled ? withEdit(present, titled).workbook : present.workbook);
+  }, [present.workbook, typed]);
 
   function screenSize() {
     const { width, height } = canvas.current!.getBoundingClientRect();
@@ -205,6 +208,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, o
         </button>
         <span className="divider" />
         <h1 className="title">{name}</h1>
+        {status}
         <Toolbar
           canUndo={history.done > 0}
           canRedo={history.done < history.steps.length}
