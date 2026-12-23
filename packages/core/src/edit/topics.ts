@@ -98,7 +98,7 @@ export function unfold(topic: Topic): Topic {
 }
 
 function newTopic(title: string): Topic {
-  return { id: newId(), class: 'topic', title };
+  return { id: newId(), title }; // XMind allows `class: 'topic'` on the central topic only
 }
 
 function nextTitle(parent: Topic, key: string): string {

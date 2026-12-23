@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { openMap, selected, shape, t, titles, topic } from './helpers.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { keyOf, openMap, selected, shape, t, thousandTopics, titles, topic } from './helpers.ts';
 
 const right = 'org.xmind.ui.logic.right';
 
@@ -64,4 +64,39 @@ test('typing in a topic that is out of view brings it back', async ({ page }) =>
   await page.keyboard.press('Enter');
   await expect(shape(page, 'here')).toBeInViewport({ ratio: 1 });
   expect(await page.locator('main').evaluate(main => [main.scrollLeft, main.scrollTop])).toEqual([0, 0]);
+});
+
+/** Milliseconds from a key press until its result has been painted, as the median of several. */
+async function timeOf(page: Page, keys: string[]): Promise<number> {
+  const times: number[] = [];
+  for (const key of keys) {
+    const time = page.evaluate(
+      () =>
+        new Promise<number>(resolve => {
+          const onKey = ({ timeStamp }: KeyboardEvent) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - timeStamp)));
+          window.addEventListener('keydown', onKey, { capture: true, once: true });
+          document.documentElement.dataset.ready = 'true';
+        }),
+    );
+    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true');
+    await page.evaluate(() => delete document.documentElement.dataset.ready);
+    await page.keyboard.press(key);
+    times.push(await time);
+  }
+  return times.toSorted((a, b) => a - b)[Math.floor(times.length / 2)]!;
+}
+
+test('with 1,000 topics, every key shows its result within 100 ms', async ({ page }) => {
+  await openMap(page, thousandTopics());
+  await topic(page, 'Topic.4').click();
+  const times: Record<string, number> = {};
+  times.move = await timeOf(page, Array.from({ length: 7 }, (_, i) => (i % 2 === 0 ? 'Alt+ArrowDown' : 'Alt+ArrowUp')));
+  expect(await keyOf(page, 'Topic.4')).toBe('r.5');
+  times.typing = await timeOf(page, [...'letters']);
+  await page.keyboard.press('Enter');
+  times.add = await timeOf(page, Array<string>(7).fill('Tab'));
+  await expect(page.getByRole('treeitem')).toHaveCount(1007);
+  console.log(times);
+  for (const time of Object.values(times)) expect(time).toBeLessThanOrEqual(100);
 });

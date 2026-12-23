@@ -46,7 +46,7 @@ test('adds a subtopic at the end', () => {
   const edit = addChild(sheet, 'r.0')!;
   expect(titles(edit.sheet, 'r.0')).toEqual(['a0', 'a1', 'Subtopic 3']);
   expect(edit.selection).toEqual(['r.0.2']);
-  expect(selected(edit)).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), class: 'topic', title: 'Subtopic 3' });
+  expect(selected(edit)).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), title: 'Subtopic 3' });
   expect(titles(addChild(sheet, 'r')!.sheet, 'r')).toEqual(['a', 'b', 'Main topic 3']);
   expect(titles(addChild(sheet, 'r.1')!.sheet, 'r.1')).toEqual(['Subtopic 1']);
   expect(titles(addChild(sheet, 'f0')!.sheet, 'f0')).toEqual(['f0', 'Subtopic 2']);
@@ -82,7 +82,7 @@ test('adds a parent in the same place', () => {
 test('adds a floating topic', () => {
   const edit = addFloating(sheet, { x: 5, y: -6 });
   expect(edit.selection).toEqual(['f1']);
-  expect(selected(edit)).toMatchObject({ title: 'Floating topic', class: 'topic', position: { x: 5, y: -6 } });
+  expect(selected(edit)).toMatchObject({ title: 'Floating topic', position: { x: 5, y: -6 } });
   expect(addFloating({ rootTopic: {} }, { x: 0, y: 0 }).selection).toEqual(['f0']);
 });
 

@@ -41,7 +41,7 @@ test('pastes copies under a topic', () => {
 });
 
 test('the central topic is copied without what only a center can have', () => {
-  const wb = workbook({ title: 'root', structureClass: 'org.xmind.ui.map.clockwise', children: { attached: [{ title: 'a' }], detached: [{ title: 'f' }] } });
+  const wb = workbook({ title: 'root', class: 'topic', structureClass: 'org.xmind.ui.map.clockwise', children: { attached: [{ title: 'a' }], detached: [{ title: 'f' }] } });
   expect(copyTopics(wb, 0, ['r']).topics).toEqual([{ title: 'root', children: { attached: [{ title: 'a' }] } }]);
 });
 
@@ -156,7 +156,7 @@ test('reads indented text', () => {
   expect(read('\t\ta\n\t\t\tb\n\tc')).toBe('a(b) + c');
   expect(read('  \n\n')).toBe('');
   expect(read('-5 degrees')).toBe('-5 degrees');
-  expect(textToTopics('a')[0]).toEqual({ id: expect.any(String), class: 'topic', title: 'a' });
+  expect(textToTopics('a')[0]).toEqual({ id: expect.any(String), title: 'a' });
   expect(textToTopics('x\n'.repeat(6000))).toHaveLength(5000);
 });
 

@@ -1,20 +1,94 @@
 /**
- * Opens and saves each sample through our own code, then asks XMind's official CLI whether
- * the copy is valid. The CLI rejects some genuine older files, so the rule is: no new errors.
+ * Saves each sample through our own code, once as it is and once after a series of edits,
+ * then asks XMind's official CLI whether the copies are valid. The CLI rejects some genuine
+ * older files, so the rule is: no new errors, and after edits no new kinds of error.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openXmind, saveXmind } from '../packages/core/src/index.ts';
+import {
+  addChild,
+  addFloating,
+  addParent,
+  addSheet,
+  addSibling,
+  copyTopics,
+  deleteTopics,
+  duplicateSheet,
+  moveTopics,
+  openXmind,
+  pasteTopics,
+  renameSheet,
+  saveXmind,
+  setFolded,
+  setTitle,
+  startHistory,
+  topicAt,
+  withEdit,
+  type Edit,
+  type Moment,
+  type Sheet,
+  type Topic,
+  type Workbook,
+} from '../packages/core/src/index.ts';
 
 const SAMPLES = ['xmind-2026', 'xmind-zen'];
 
-function countErrors(path: string): number {
-  const { stdout, stderr } = spawnSync('xmind', ['validate', path, '--quiet'], { encoding: 'utf8', timeout: 30_000 });
-  const count = /(\d+) errors?/.exec(stdout + stderr)?.[1];
-  if (count === undefined) throw new Error(`xmind validate gave no result for ${path}:\n${stdout}${stderr}`);
-  return Number(count);
+function errorsIn(path: string): string[] {
+  const { stdout, stderr } = spawnSync('xmind', ['validate', path], { encoding: 'utf8', timeout: 30_000 });
+  const lines = stdout.split('\n').filter(line => /^\s+✗/.test(line)); // the total has a mark too, but no indent
+  const count = /(\d+) errors?/.exec(stdout)?.[1];
+  if (count === undefined || Number(count) !== lines.length) {
+    throw new Error(`Cannot read what xmind validate says about ${path}:\n${stdout}${stderr}`);
+  }
+  return lines;
+}
+
+/** The same error in another place is the same kind. */
+const kindOf = (error: string) => error.replace(/\[\d+\]/g, '[]');
+
+/** A bit of everything the editor can do. Throws if an edit unexpectedly does nothing. */
+function edited(workbook: Workbook): Workbook {
+  let moment: Moment = startHistory(workbook).present;
+  const need = <T>(result: T | null, name: string): T => {
+    if (result === null) throw new Error(`The edit "${name}" did nothing`);
+    return result;
+  };
+  const edit = (name: string, change: (sheet: Sheet) => Edit | null) => {
+    moment = withEdit(moment, need(change(moment.workbook.sheets[moment.sheetIndex]!), name));
+  };
+  const sheet = () => moment.workbook.sheets[moment.sheetIndex]!;
+
+  edit('rename', s => setTitle(s, 'r.0', 'Renamed\nin two lines'));
+  edit('add a subtopic', s => addChild(s, 'r.0'));
+  edit('add a topic', s => addSibling(s, 'r.0', 'after'));
+  edit('add a parent', s => addParent(s, 'r.0.0'));
+  const summarized = summarizedKey(sheet().rootTopic, 'r');
+  if (summarized) edit('delete inside a summary', s => deleteTopics(s, [summarized]));
+  edit('move', s => moveTopics(s, ['r.0.1'], { parent: 'r.2', index: 0, joins: 'previous' }));
+  edit('float', s => moveTopics(s, ['r.1'], { floating: { x: 300, y: 500 } }));
+  edit('add a floating topic', s => addFloating(s, { x: -300, y: 500 }));
+  edit('collapse', s => setFolded(s, ['r.0'], true));
+  const clip = copyTopics(moment.workbook, moment.sheetIndex, ['r']);
+  const pasted = need(pasteTopics(moment.workbook, moment.sheetIndex, 'f0', clip), 'paste');
+  moment = { ...moment, workbook: pasted.workbook, selection: pasted.selection };
+  moment = need(duplicateSheet(moment, 0), 'duplicate a sheet');
+  moment = need(renameSheet(moment, 1, 'Second'), 'rename a sheet');
+  moment = addSheet(moment);
+  edit('add to the new sheet', s => addChild(s, 'r'));
+  return moment.workbook;
+}
+
+/** The first topic that a summary covers. */
+function summarizedKey(topic: Topic, key: string): string | null {
+  const range = /^\((\d+),\d+\)$/.exec(String((topic.summaries as { range?: string }[] | undefined)?.[0]?.range));
+  if (range) return `${key}.${range[1]}`;
+  for (const i of (topic.children?.attached ?? []).keys()) {
+    const found = summarizedKey(topicAt({ rootTopic: topic }, `r.${i}`)!, `${key}.${i}`);
+    if (found) return found;
+  }
+  return null;
 }
 
 if (spawnSync('xmind', ['--version']).error) {
@@ -24,13 +98,26 @@ if (spawnSync('xmind', ['--version']).error) {
 
 const folder = mkdtempSync(join(tmpdir(), 'mindmap-validate-'));
 let failed = false;
+function report(isOk: boolean, text: string) {
+  failed ||= !isOk;
+  console.log(`${isOk ? 'ok  ' : 'FAIL'} ${text}`);
+}
 for (const name of SAMPLES) {
   const original = join(import.meta.dirname, '../packages/core/test/fixtures', `${name}.xmind`);
-  const copy = join(folder, `${name}.xmind`);
-  writeFileSync(copy, saveXmind(openXmind(new Uint8Array(readFileSync(original)))));
-  const [before, after] = [countErrors(original), countErrors(copy)];
-  const ok = after <= before;
-  failed ||= !ok;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${before} errors before, ${after} after`);
+  const workbook = openXmind(new Uint8Array(readFileSync(original)));
+  const save = (suffix: string, contents: Workbook) => {
+    const path = join(folder, `${name}-${suffix}.xmind`);
+    writeFileSync(path, saveXmind(contents));
+    return errorsIn(path);
+  };
+  const before = errorsIn(original);
+  const copied = save('copy', workbook);
+  report(copied.length <= before.length, `${name}, saved: ${before.length} errors before, ${copied.length} after`);
+
+  const known = new Set(before.map(kindOf));
+  const fresh = save('edited', edited(workbook)).filter(error => !known.has(kindOf(error)));
+  report(fresh.length === 0, `${name}, edited: ${fresh.length} new kinds of error`);
+  for (const error of fresh) console.log(error);
 }
+console.log(`The files are in ${folder}`);
 process.exit(failed ? 1 : 0);

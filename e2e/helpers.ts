@@ -44,3 +44,10 @@ export async function dragTo(page: Page, from: { x: number; y: number }, to: { x
   await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2);
   await page.mouse.move(to.x, to.y);
 }
+
+/** 9 main topics with 10 subtopics each, which have 10 each: 1,000 with the central one. */
+export function thousandTopics(): T {
+  const many = (n: number, prefix: string, children: (title: string) => T[] = () => []) =>
+    Array.from({ length: n }, (_, i) => t(`${prefix}.${i}`, ...children(`${prefix}.${i}`)));
+  return t('Everything', ...many(9, 'Topic', a => many(10, a, b => many(10, b))));
+}

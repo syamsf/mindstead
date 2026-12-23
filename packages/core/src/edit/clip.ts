@@ -63,7 +63,7 @@ export function pasteTopics(
 
 /** The same topic without its layout and the topics floating around it. */
 function withoutCentralParts(central: Topic): Topic {
-  const { structureClass: _, children, ...topic } = central;
+  const { class: _class, structureClass: _structure, children, ...topic } = central;
   if (!children) return topic;
   const { detached: _detached, ...rest } = children;
   return Object.keys(rest).length > 0 ? { ...topic, children: rest } : topic;
@@ -186,7 +186,7 @@ export function textToTopics(text: string): Topic[] {
     const indent = [...space].reduce((width, character) => width + (character === '\t' ? 4 : 1), 0);
     while (open.length > 0 && open.at(-1)!.indent >= indent) open.pop();
 
-    const topic: Topic = { id: newId(), class: 'topic', title };
+    const topic: Topic = { id: newId(), title };
     const parent = open.at(-1);
     if (parent) {
       parent.children.push(topic);
