@@ -1,0 +1,295 @@
+import { openXmind, saveXmind, type Workbook } from '@mindmap/core';
+import { contentOf, type Draft, type Drafts } from './drafts.ts';
+import { folderOf, inFolder, nameOf } from './route.ts';
+import { ServerError, type Server } from './server.ts';
+
+/**
+ * - `saving`: there are changes, and they are being sent or will be in a moment
+ * - `offline` and `refused`: it did not work, and is tried again now and then
+ * - `signed-out`: waits for `retry`
+ * - `conflict` and `missing`: waits until the person decides
+ */
+export type SaveState = 'saved' | 'saving' | 'offline' | 'refused' | 'signed-out' | 'conflict' | 'missing';
+
+export interface Saver {
+  /** The map now looks like this. */
+  change(workbook: Workbook): void;
+  /** Tries now, for example after signing in. */
+  retry(): void;
+  /** Saves now, and resolves when everything is saved or cannot be for the time being. */
+  flush(): Promise<void>;
+  /** Whether nothing would be lost if the page closed now. */
+  isSafe(): boolean;
+  /** The version on the server, if this is exactly what the map looks like, otherwise null. */
+  cleanVersion(): string | null;
+  /** Adds the map under another name, and gives its path. This saver is finished then. */
+  saveAsCopy(): Promise<string>;
+  /** Gives up the changes. This saver is finished then. */
+  drop(): Promise<void>;
+  /** Sends nothing more. What is not saved stays in its draft. */
+  stop(): void;
+}
+
+interface Options {
+  server: Pick<Server, 'open' | 'versionOf' | 'save' | 'create'>;
+  drafts: Drafts;
+  path: string;
+  /** What is on the server. */
+  version: string;
+  workbook: Workbook;
+  /** Changes left over from another time, to be sent right away. They may belong to an older version. */
+  draft?: Draft;
+  onState: (state: SaveState) => void;
+}
+
+const PAUSE = 1_000;
+/** While changes keep coming. */
+const LONGEST_PAUSE = 10_000;
+const OFFLINE_PAUSES = [2_000, 4_000, 8_000, 15_000, 30_000];
+const REFUSED_PAUSE = 30_000;
+/** Saving does not wait longer than this for the browser's own storage. */
+const DRAFT_PATIENCE = 2_000;
+
+export function createSaver({ server, drafts, path, version, workbook, draft, onState }: Options): Saver {
+  const id = draft?.id ?? newDraftId();
+  let current = draft?.workbook ?? workbook;
+  let changed = draft?.changed ?? 0;
+  let sent = draft?.sent ?? null;
+  /** The version the next save is meant to replace. */
+  let base = draft?.base ?? version;
+  /** What the map looks like at `base`, if known. */
+  let saved: Workbook | null = draft && draft.base !== version ? null : workbook;
+  /** The draft that is in the browser's storage. */
+  let stored: Draft | null = draft ?? null;
+
+  let state: SaveState = 'saved';
+  let running: Promise<void> | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let firstUnsaved: number | null = null;
+  let failures = 0;
+  let isFinished = false;
+
+  // With a save that was never answered, the server may have something else than `saved`.
+  const isDirty = () => current !== saved || sent !== null;
+  const waitsForPerson = () => state === 'conflict' || state === 'missing' || state === 'signed-out';
+
+  function setState(next: SaveState) {
+    if (next === state) return;
+    state = next;
+    if (!isFinished) onState(next);
+  }
+
+  /** Brings the stored draft up to date. Resolves when it is. */
+  const keepDraft = oneAtATime(async () => {
+    try {
+      if (isDirty()) {
+        const next: Draft = { id, path, base, workbook: current, sent, changed };
+        await drafts.put(next);
+        stored = next;
+      } else if (stored) {
+        await drafts.remove(stored);
+        stored = null;
+      }
+    } catch (error) {
+      console.warn('This browser cannot keep unsaved changes', error); // so isSafe() stays false
+    }
+  });
+
+  function saveIn(pause: number) {
+    clearTimeout(timer);
+    if (!isFinished) timer = setTimeout(() => void attempt(), pause);
+  }
+  function saveSoon() {
+    firstUnsaved ??= Date.now();
+    saveIn(Math.max(0, Math.min(PAUSE, firstUnsaved + LONGEST_PAUSE - Date.now())));
+  }
+
+  function attempt(): Promise<void> {
+    if (running) return running;
+    if (isFinished || waitsForPerson() || !isDirty()) return Promise.resolve();
+    clearTimeout(timer);
+    running = save()
+      .catch(onFailure)
+      .finally(() => (running = null));
+    return running;
+  }
+
+  async function save(): Promise<void> {
+    if (sent !== null && (await server.versionOf(path)) === base) sent = null; // it never arrived
+    if (sent !== null) await compare();
+
+    const attempted = current;
+    if (isDirty()) {
+      const bytes = saveXmind(attempted);
+      sent = contentOf(attempted);
+      firstUnsaved = null;
+      await Promise.race([keepDraft(), new Promise(resolve => setTimeout(resolve, DRAFT_PATIENCE))]);
+      try {
+        base = await server.save(path, bytes, base);
+        saved = attempted;
+        sent = null;
+      } catch (error) {
+        if (!(error instanceof ServerError && error.problem === 'conflict')) throw error;
+        await compare();
+      }
+    }
+    failures = 0;
+    void keepDraft();
+    if (isDirty()) {
+      setState('saving');
+      saveSoon();
+    } else {
+      firstUnsaved = null;
+      setState('saved');
+    }
+  }
+
+  /**
+   * The server has another version than expected. It may be one of our own, whose answer was lost.
+   * If so, goes on from there, and otherwise throws the conflict.
+   */
+  async function compare(): Promise<void> {
+    const found = await server.open(path);
+    const content = readContent(found.bytes);
+    const now = current;
+    const isCurrent = content === contentOf(now);
+    if (content === null || (!isCurrent && content !== sent)) throw new ServerError('conflict');
+    base = found.version;
+    saved = isCurrent ? now : null;
+    sent = null;
+  }
+
+  function onFailure(error: unknown) {
+    const problem = error instanceof ServerError ? error.problem : 'refused';
+    if (!(error instanceof ServerError)) console.error(error);
+    switch (problem) {
+      case 'offline':
+        setState('offline');
+        saveIn(OFFLINE_PAUSES[Math.min(failures++, OFFLINE_PAUSES.length - 1)]!);
+        break;
+      case 'signed-out':
+      case 'conflict':
+      case 'missing':
+        setState(problem);
+        break;
+      default:
+        setState('refused');
+        saveIn(REFUSED_PAUSE);
+    }
+    void keepDraft();
+  }
+
+  const onOnline = () => state === 'offline' && void attempt();
+  window.addEventListener('online', onOnline);
+
+  function finish() {
+    isFinished = true;
+    clearTimeout(timer);
+    window.removeEventListener('online', onOnline);
+  }
+
+  async function drop() {
+    finish();
+    await running;
+    await keepDraft(); // so that nothing is written after the removal
+    if (stored) await drafts.remove(stored).catch(console.warn);
+    drafts.release(id);
+  }
+
+  if (draft) {
+    state = 'saving';
+    void keepDraft(); // this tab looks after it from now on
+    queueMicrotask(() => void attempt());
+  }
+
+  return {
+    change(next) {
+      if (next === current || isFinished) return;
+      current = next;
+      changed = Math.max(Date.now(), changed + 1);
+      void keepDraft();
+      if (running || waitsForPerson()) return; // whatever comes next will find the change
+      if (!isDirty()) {
+        clearTimeout(timer);
+        firstUnsaved = null;
+        setState('saved');
+      } else if (state === 'saved' || state === 'saving') {
+        setState('saving');
+        saveSoon();
+      } // otherwise the next try is already planned
+    },
+
+    retry() {
+      if (state === 'signed-out') setState('saving');
+      void attempt();
+    },
+
+    async flush() {
+      do await attempt();
+      while (!isFinished && isDirty() && state === 'saving');
+      await keepDraft();
+    },
+
+    isSafe: () => !isDirty() || stored?.workbook === current,
+
+    cleanVersion: () => (isDirty() ? null : base),
+
+    async saveAsCopy() {
+      await running;
+      const name = `${nameOf(path)} (my changes).xmind`;
+      const bytes = saveXmind(current);
+      const copy = await server.create(inFolder(folderOf(path), name), bytes).catch((error: unknown) => {
+        // The folder may be gone together with the map.
+        if (error instanceof ServerError && error.problem === 'missing') return server.create(name, bytes);
+        throw error;
+      });
+      await drop();
+      return copy.path;
+    },
+
+    drop,
+
+    stop() {
+      if (isFinished) return;
+      finish();
+      void (async () => {
+        await running;
+        await keepDraft();
+        drafts.release(id); // from here on, the home page may send it
+      })();
+    },
+  };
+}
+
+function readContent(bytes: Uint8Array): string | null {
+  try {
+    return contentOf(openXmind(bytes));
+  } catch {
+    return null; // certainly not ours
+  }
+}
+
+function newDraftId(): string {
+  return [...crypto.getRandomValues(new Uint32Array(4))].map(part => part.toString(36)).join('');
+}
+
+/**
+ * Runs `task` whenever asked, but never twice at once: calls that come while it runs share one more run
+ * after it. The promise resolves after a run that began after the call.
+ */
+function oneAtATime(task: () => Promise<void>): () => Promise<void> {
+  let current: Promise<void> | null = null;
+  let next: Promise<void> | null = null;
+  function start(): Promise<void> {
+    current = task().finally(() => (current = null));
+    return current;
+  }
+  return () => {
+    if (!current) return start();
+    next ??= current.then(() => {
+      next = null;
+      return start();
+    });
+    return next;
+  };
+}
