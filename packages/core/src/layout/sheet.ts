@@ -39,7 +39,7 @@ export function layoutSheet(sheet: Sheet, sizeOf: SizeOf): SheetLayout {
 
   for (const topic of detached(central)) {
     const size = sizeOf(topic);
-    const center = positionOf(topic) ?? { x: 0, y: lowestEdge(boxes) + FLOATING_GAP + size.h / 2 };
+    const center = positionOf(topic) ?? { x: 0, y: lowestEdge(boxes, sizeOf) + FLOATING_GAP + size.h / 2 };
     const box = centeredBox(center, size, center.x < 0 ? 'left' : 'right', 1);
     boxes.set(topic, box);
     columns.placeColumn(visibleChildren(topic), box, box.side, boxes);
@@ -114,9 +114,9 @@ function isUsable(coordinate: unknown): coordinate is number {
   return typeof coordinate === 'number' && Math.abs(coordinate) <= FARTHEST; // also false for NaN
 }
 
-function lowestEdge(boxes: Map<Topic, Box>): number {
+function lowestEdge(boxes: Map<Topic, Box>, sizeOf: SizeOf): number {
   let lowest = 0;
-  for (const box of boxes.values()) lowest = Math.max(lowest, box.y + box.h);
+  for (const [topic, box] of boxes) lowest = Math.max(lowest, box.y + box.h + (sizeOf(topic).below ?? 0));
   return lowest;
 }
 

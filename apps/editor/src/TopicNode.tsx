@@ -45,19 +45,21 @@ function looksTheSame(a: Props, b: Props): boolean {
     p.kind === q.kind &&
     p.hiddenCount === q.hiddenCount &&
     p.hasSubtopics === q.hasSubtopics &&
-    isShallowEqual(p.box, q.box) &&
-    isShallowEqual(p.style, q.style) &&
-    isShallowEqual(p.flags, q.flags) &&
-    isShallowEqual(p.size.lines, q.size.lines) &&
-    isShallowEqual({ ...p.size, lines: null }, { ...q.size, lines: null })
+    isEqual(p.box, q.box) &&
+    isEqual(p.style, q.style) &&
+    isEqual(p.flags, q.flags) &&
+    isEqual(p.size, q.size)
   );
 }
 
-function isShallowEqual(a: object, b: object): boolean {
+function isEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   const [entries, others] = [Object.entries(a), b as Record<string, unknown>];
-  return entries.length === Object.keys(b).length && entries.every(([key, value]) => value === others[key]);
+  return entries.length === Object.keys(b).length && entries.every(([key, value]) => isEqual(value, others[key]));
 }
 
+/** Sits on the outer side of a topic, where its subtopics are or would be. */
 function FoldButton({ node, background, onFold }: Pick<Props, 'node' | 'background' | 'onFold'>) {
   const { key, hiddenCount } = node;
   const isFolded = hiddenCount > 0;

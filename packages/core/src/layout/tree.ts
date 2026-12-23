@@ -13,7 +13,14 @@ export interface Box {
   depth: number;
 }
 
-export type SizeOf = (topic: Topic) => { w: number; h: number };
+/** `below` is room to keep free under the box. */
+export type SizeOf = (topic: Topic) => { w: number; h: number; below?: number };
+
+/** How far a topic reaches above and below the middle of its box, with everything beneath it in the tree. */
+interface Extent {
+  above: number;
+  below: number;
+}
 
 const LEVEL_GAP = { central: 64, other: 27 };
 const SIBLING_GAP = { central: 24, other: 10 };
@@ -26,10 +33,10 @@ export function centeredBox(center: { x: number; y: number }, size: { w: number;
   return { x: center.x - size.w / 2, y: center.y - size.h / 2, w: size.w, h: size.h, side, depth };
 }
 
-/** Lays out columns of topics growing to one side. Subtree heights are remembered, so reuse one per sheet. */
+/** Lays out columns of topics growing to one side. Their extents are remembered, so reuse one per sheet. */
 export class ColumnLayout {
   private readonly sizeOf: SizeOf;
-  private readonly heights = new Map<Topic, number>();
+  private readonly extents = new Map<Topic, Extent>();
 
   constructor(sizeOf: SizeOf) {
     this.sizeOf = sizeOf;
@@ -38,7 +45,10 @@ export class ColumnLayout {
   /** Height of a column of siblings whose parent is at `parentDepth`, including everything beneath them. */
   columnHeight(topics: Topic[], parentDepth: number): number {
     const gaps = Math.max(0, topics.length - 1) * gapFor(SIBLING_GAP, parentDepth);
-    return topics.reduce((sum, topic) => sum + this.subtreeHeight(topic, parentDepth + 1), gaps);
+    return topics.reduce((sum, topic) => {
+      const { above, below } = this.extentOf(topic, parentDepth + 1);
+      return sum + above + below;
+    }, gaps);
   }
 
   /** Places `topics` beside `parent`, top to bottom and vertically centered on it, with their subtrees. */
@@ -46,24 +56,26 @@ export class ColumnLayout {
     const depth = parent.depth + 1;
     let top = parent.y + parent.h / 2 - this.columnHeight(topics, parent.depth) / 2;
     for (const topic of topics) {
-      const height = this.subtreeHeight(topic, depth);
+      const { above, below } = this.extentOf(topic, depth);
       const size = this.sizeOf(topic);
       const gap = gapFor(LEVEL_GAP, parent.depth);
       const x = side === 'right' ? parent.x + parent.w + gap : parent.x - gap - size.w;
-      const box: Box = { x, y: top + (height - size.h) / 2, w: size.w, h: size.h, side, depth };
+      const box: Box = { x, y: top + above - size.h / 2, w: size.w, h: size.h, side, depth };
       boxes.set(topic, box);
       this.placeColumn(visibleChildren(topic), box, side, boxes);
-      top += height + gapFor(SIBLING_GAP, parent.depth);
+      top += above + below + gapFor(SIBLING_GAP, parent.depth);
     }
   }
 
-  private subtreeHeight(topic: Topic, depth: number): number {
-    let height = this.heights.get(topic);
-    if (height === undefined) {
-      height = Math.max(this.sizeOf(topic).h, this.columnHeight(visibleChildren(topic), depth));
-      this.heights.set(topic, height);
+  private extentOf(topic: Topic, depth: number): Extent {
+    let extent = this.extents.get(topic);
+    if (!extent) {
+      const { h, below = 0 } = this.sizeOf(topic);
+      const half = this.columnHeight(visibleChildren(topic), depth) / 2; // subtopics are centered on the box
+      extent = { above: Math.max(h / 2, half), below: Math.max(h / 2 + below, half) };
+      this.extents.set(topic, extent);
     }
-    return height;
+    return extent;
   }
 }
 

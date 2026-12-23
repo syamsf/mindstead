@@ -1,9 +1,10 @@
-import { readableOn } from '../style/color.ts';
+import { LIGHT_TEXT, mix, readableOn } from '../style/color.ts';
 import { FALLBACK_FONTS } from '../style/resolve.ts';
-import { FLAG_WIDTH } from '../text/measure.ts';
+import { CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT } from '../text/measure.ts';
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
-import { joinY } from './edge.ts';
+import { isOnCard, joinY } from './edge.ts';
+import { drawCheck, drawMarker } from './icons.ts';
 
 /** One shape of a drawing. Attributes have the names React uses, such as `strokeWidth`. */
 export interface Drawn {
@@ -25,9 +26,6 @@ export const BADGE_LINE = 1.5;
 /** Original line drawings on a 14 x 14 grid, with what each one means. */
 const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
   note: { hint: 'Has a note', path: 'M2 4h10M2 7h10M2 10h6' },
-  label: { hint: 'Has labels', path: 'M2 4h6l4 3-4 3H2z' },
-  marker: { hint: 'Has markers', path: 'M3 12V2h7l-2 2.5L10 7H3' },
-  task: { hint: 'Is a task', path: 'M2.5 2.5h9v9h-9zM4.5 7l2 2 3-4' },
   link: { hint: 'Has a link', path: 'M6 3H3v8h8V8M8 2.5h3.5V6M11.5 2.5L6.5 7.5' },
   attachment: { hint: 'Has an attached file', path: 'M10 5v5a3 3 0 0 1-6 0V4a2 2 0 0 1 4 0v5.5' },
   image: { hint: 'Has an image', path: 'M2 3h10v8H2zM2 10l3-3 2 2 2-2 3 3M9 5.2v.1' },
@@ -39,17 +37,34 @@ const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
   audio: { hint: 'Has an audio note', path: 'M5 6V4a2 2 0 0 1 4 0v2a2 2 0 0 1-4 0M3 6.500a4 4 0 0 0 8 0M7 10.500V13' },
 };
 
-/** A topic with everything on it, without the badge beside it. */
-export function drawTopic(node: SceneNode, _scene: Pick<Scene, 'background'>): Drawn[] {
-  return [...drawOutline(node), ...drawTitle(node), ...drawFlags(node)];
+type Surroundings = Pick<Scene, 'background'>;
+const isDark = ({ background }: Surroundings) => readableOn(background) === LIGHT_TEXT;
+
+/**
+ * A topic with everything on it, without the badge beside it. Its title is the first text.
+ * Small pictures leave out dates, because they are drawn where the time zone can be another one.
+ */
+export function drawTopic(node: SceneNode, scene: Surroundings, hasDates = true): Drawn[] {
+  return [
+    ...drawOutline(node, scene),
+    ...drawTitle(node),
+    ...drawIcons(node),
+    ...drawCard(node, scene, hasDates),
+    ...drawFlags(node),
+    ...drawLabels(node, scene),
+  ];
 }
 
-export function drawOutline({ box, style }: SceneNode): Drawn[] {
+export function drawOutline(node: SceneNode, scene: Surroundings): Drawn[] {
+  const { box, style } = node;
   const { x, y, w, h } = box;
-  const fill = style.fill ?? 'none';
-  const border: Drawn['attributes'] = style.borderWidth > 0 ? { stroke: style.borderColor, strokeWidth: style.borderWidth } : {};
-  const rect: Drawn = { tag: 'rect', attributes: { x, y, width: w, height: h, rx: style.shape === 'roundedRect' ? CORNER : 0, fill } };
-  switch (style.shape) {
+  const isCard = isOnCard(node);
+  const shape = isCard && style.shape === 'underline' ? 'roundedRect' : style.shape;
+  const fill = isCard ? cardFill(scene) : (style.fill ?? 'none');
+  let border: Drawn['attributes'] = style.borderWidth > 0 ? { stroke: style.borderColor, strokeWidth: style.borderWidth } : {};
+  if (isCard && (style.shape === 'underline' || style.borderWidth === 0)) border = { stroke: cardBorder(scene), strokeWidth: 1 };
+  const rect: Drawn = { tag: 'rect', attributes: { x, y, width: w, height: h, rx: shape === 'roundedRect' ? CORNER : 0, fill } };
+  switch (shape) {
     case 'underline': {
       const line: Drawn = { tag: 'path', attributes: { d: `M${x} ${y + h}H${x + w}`, fill: 'none', ...border } };
       return style.fill === null ? [line] : [rect, line];
@@ -61,11 +76,13 @@ export function drawOutline({ box, style }: SceneNode): Drawn[] {
   }
 }
 
-export function drawTitle({ box, size, style, flags }: SceneNode): Drawn[] {
-  const left = box.x + size.padX;
-  const right = box.x + box.w - size.padX - flags.length * FLAG_WIDTH;
-  const x = { left, center: (left + right) / 2, right }[style.align];
-  const first = box.y + box.h / 2 - ((size.lines.length - 1) * size.lineHeight) / 2 + style.fontSize * 0.36;
+const cardFill = (scene: Surroundings) => (isDark(scene) ? mix('#ffffff', scene.background, 0.1) : '#ffffff');
+const cardBorder = (scene: Surroundings) => (isDark(scene) ? mix('#ffffff', scene.background, 0.25) : '#dfe3e6');
+
+export function drawTitle({ box, size, style }: SceneNode): Drawn[] {
+  const left = box.x + size.title.x;
+  const x = { left, center: left + size.title.w / 2, right: left + size.title.w }[style.align];
+  const first = box.y + size.title.y + size.lineHeight / 2 + style.fontSize * 0.36;
   return [
     {
       tag: 'text',
@@ -84,9 +101,58 @@ export function drawTitle({ box, size, style, flags }: SceneNode): Drawn[] {
   ];
 }
 
+function drawIcons({ box, size }: SceneNode): Drawn[] {
+  return size.icons.flatMap(({ kind, id, x, y }) =>
+    kind === 'check' ? drawCheck(id === 'done', box.x + x, box.y + y) : drawMarker(id, box.x + x, box.y + y, ICON_SIZE),
+  );
+}
+
+/** One line of the app's own text, centered on `y`. */
+function note(text: string, x: number, y: number, fontSize: number, fill: string, textAnchor = 'start'): Drawn {
+  return { tag: 'text', attributes: { x, y: y + fontSize * 0.36, textAnchor, fontFamily: FALLBACK_FONTS, fontSize, fill }, text };
+}
+
+/** In a group, because the title is the only text directly on a topic. */
+const group = (children: Drawn[], hint?: string): Drawn => ({ tag: 'g', attributes: {}, ...(hint !== undefined && { hint }), children });
+
+function drawCard({ box, size, style }: SceneNode, scene: Surroundings, hasDates: boolean): Drawn[] {
+  if (!size.card) return [];
+  const { bar, percent, dates, days, daysWidth, y } = size.card;
+  const base = style.fill ?? cardFill(scene);
+  const shade = (strength: number) => mix(style.textColor, base, strength);
+  const place = { x: box.x + bar.x, y: box.y + bar.y, height: bar.h, rx: bar.h / 2 };
+  const left = box.x + bar.x;
+  const right = box.x + box.w - bar.x;
+  const middle = box.y + y;
+  const progress = Number.parseInt(percent) / 100;
+  const shapes: Drawn[] = [{ tag: 'rect', attributes: { ...place, width: bar.w, fill: shade(0.15) } }];
+  if (progress > 0) shapes.push({ tag: 'rect', attributes: { ...place, width: Math.max(bar.h, bar.w * progress), fill: shade(0.6) } });
+  shapes.push(note(percent, right, box.y + bar.y + bar.h / 2, CARD_FONT, shade(0.85), 'end'));
+  if (hasDates && dates !== null) shapes.push(note(dates, left, middle, CARD_FONT, shade(0.85)));
+  if (hasDates && days !== null) {
+    shapes.push(
+      { tag: 'rect', attributes: { x: right - daysWidth, y: middle - 8, width: daysWidth, height: 16, rx: 8, fill: shade(0.1) } },
+      note(days, right - daysWidth / 2, middle, CARD_FONT, shade(0.85), 'middle'),
+    );
+  }
+  return [group(shapes)];
+}
+
+function drawLabels({ box, size }: SceneNode, scene: Surroundings): Drawn[] {
+  const [border, color] = isDark(scene) ? [mix('#ffffff', scene.background, 0.35), mix('#ffffff', scene.background, 0.75)] : ['#c9d0d6', '#5b6670'];
+  return size.labels.map(({ label, text, rect }) => {
+    const [x, y] = [box.x + rect.x, box.y + rect.y];
+    const outline: Drawn = {
+      tag: 'rect',
+      attributes: { x: x + 0.5, y: y + 0.5, width: rect.w - 1, height: rect.h - 1, rx: 4, fill: scene.background, stroke: border, strokeWidth: 1 },
+    };
+    return group([outline, note(text, x + rect.w / 2, y + rect.h / 2, LABEL_FONT, color, 'middle')], label);
+  });
+}
+
 function drawFlags({ box, size, style, flags }: SceneNode): Drawn[] {
   const left = box.x + box.w - size.padX - flags.length * FLAG_WIDTH;
-  const top = box.y + box.h / 2 - 7;
+  const top = box.y + size.title.y + size.title.h / 2 - 7;
   return flags.map((flag, i): Drawn => ({
     tag: 'g',
     attributes: { transform: `translate(${left + i * FLAG_WIDTH + 4} ${top})`, opacity: 0.75 },
@@ -102,14 +168,15 @@ function drawFlags({ box, size, style, flags }: SceneNode): Drawn[] {
 }
 
 /** Where the badge of a topic goes, on its outer side, where its subtopics are or would be. */
-export function badgeBox({ box, style, hiddenCount }: Pick<SceneNode, 'box' | 'style' | 'hiddenCount'>): Rect {
+export function badgeBox(node: Pick<SceneNode, 'box' | 'size' | 'style' | 'hiddenCount'>): Rect {
+  const { box, hiddenCount } = node;
   const w = hiddenCount > 0 ? Math.max(28, 8 + 6.5 * `+${hiddenCount}`.length) : BADGE_HEIGHT;
   const x = box.side === 'right' ? box.x + box.w + BADGE_GAP : box.x - BADGE_GAP - w;
-  return { x, y: joinY({ box, style }) - BADGE_HEIGHT / 2, w, h: BADGE_HEIGHT };
+  return { x, y: joinY(node) - BADGE_HEIGHT / 2, w, h: BADGE_HEIGHT };
 }
 
 /** "+3" beside a collapsed topic. */
-export function drawBadge(node: SceneNode, scene: Pick<Scene, 'background'>, isFilled = false): Drawn[] {
+export function drawBadge(node: SceneNode, scene: Surroundings, isFilled = false): Drawn[] {
   if (node.hiddenCount === 0) return [];
   const { x, y, w, h } = badgeBox(node);
   const color = node.style.lineColor;
@@ -128,7 +195,7 @@ export function drawBadge(node: SceneNode, scene: Pick<Scene, 'background'>, isF
 }
 
 /** The button for collapsing a topic. Only the editor shows it. */
-export function drawCollapse(node: SceneNode, scene: Pick<Scene, 'background'>): Drawn[] {
+export function drawCollapse(node: SceneNode, scene: Surroundings): Drawn[] {
   const { x, y, w, h } = badgeBox(node);
   const minus = { d: `M${x + w / 2 - 4} ${y + h / 2}h8`, stroke: INK, strokeWidth: BADGE_LINE };
   return [badgeOutline(node, scene.background), { tag: 'path', attributes: minus }];

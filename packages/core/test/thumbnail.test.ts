@@ -7,13 +7,13 @@ const count = (svg: string, pattern: RegExp) => svg.match(pattern)?.length ?? 0;
 function expectSound(svg: string) {
   const open: string[] = [];
   for (const [, end, name, attributes, isAlone] of svg.matchAll(/<(\/?)([^\s>/]+)((?:\s[\w:-]+="[^"<]*")*)\s*(\/?)>/g)) {
-    expect(['svg', 'g', 'rect', 'ellipse', 'path', 'text', 'tspan', 'title']).toContain(name);
+    expect(['svg', 'g', 'rect', 'ellipse', 'path', 'text', 'tspan', 'title', 'circle']).toContain(name);
     if (end) expect(open.pop()).toBe(name);
     else if (!isAlone) open.push(name!);
     expect(attributes).not.toMatch(/NaN|undefined|null|Infinity/);
   }
   expect(open).toEqual([]);
-  expect(count(svg, /</g)).toBe(count(svg, /<\/?(svg|g|rect|ellipse|path|text|tspan|title)[\s>/]/g));
+  expect(count(svg, /</g)).toBe(count(svg, /<\/?(svg|g|rect|ellipse|path|text|tspan|title|circle)[\s>/]/g));
 }
 
 test.each([['xmind-2026', 41], ['xmind-zen', null]])('draws every topic of %s', (name, topics) => {
@@ -48,4 +48,14 @@ test('bars take the place of titles too small to read', () => {
   expect(svg).not.toContain('<text');
   expect(count(svg, /opacity="0.3"/g)).toBe(1000);
   expect(svg.length).toBeLessThan(300_000);
+});
+
+test('labels and markers appear, but no dates, which depend on the time zone', () => {
+  const plan = { provider: 'org.xmind.ui.task', content: { start: 1805043600000, duration: 86400000, progress: 0.4 } };
+  const svg = thumbnailSvg({ rootTopic: { title: 'r', labels: ['buy'], markers: [{ markerId: 'priority-1' }], extensions: [plan] } });
+  expectSound(svg);
+  expect(svg).toContain('>buy</text>');
+  expect(svg).toContain('>1</text>');
+  expect(svg).toContain('>40%</text>');
+  expect(svg).not.toMatch(/2027|1 day/);
 });

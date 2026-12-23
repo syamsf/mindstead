@@ -106,7 +106,12 @@ function outerX(from: SceneNode, to: SceneNode): number {
   return to.box.side === 'right' ? from.box.x + from.box.w : from.box.x;
 }
 
+/** Whether a planned task is drawn on a card of its own, because the topic has no fill. */
+export function isOnCard({ size, style }: Pick<SceneNode, 'size' | 'style'>): boolean {
+  return size.card !== null && style.fill === null;
+}
+
 /** Lines meet an underlined topic at its underline, and other shapes at the middle. */
-export function joinY({ box, style }: Pick<SceneNode, 'box' | 'style'>): number {
-  return style.shape === 'underline' ? box.y + box.h : box.y + box.h / 2;
+export function joinY({ box, size, style }: Pick<SceneNode, 'box' | 'size' | 'style'>): number {
+  return style.shape === 'underline' && !isOnCard({ size, style }) ? box.y + box.h : box.y + box.h / 2;
 }

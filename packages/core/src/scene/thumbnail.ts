@@ -1,8 +1,7 @@
 import type { MeasureText } from '../text/measure.ts';
-import { FLAG_WIDTH } from '../text/measure.ts';
 import type { Sheet } from '../xmind/types.ts';
 import { buildScene, type Rect, type SceneNode } from './build.ts';
-import { drawBadge, drawEdge, drawOutline, drawTitle, type Drawn } from './draw.ts';
+import { drawBadge, drawEdge, drawOutline, drawTopic, type Drawn } from './draw.ts';
 import { toMarkup } from './svg.ts';
 
 const WIDTH = 480;
@@ -27,9 +26,9 @@ export function thumbnailSvg(sheet: Sheet): string {
 
   const isReadable = (size: number) => size * scale >= SMALLEST_TEXT;
   const topics = scene.nodes.map(node => {
-    const title = isReadable(node.style.fontSize) ? drawTitle(node) : barFor(node);
+    const topic = isReadable(node.style.fontSize) ? drawTopic(node, scene, false) : [...drawOutline(node, scene), ...barFor(node)];
     const badge = isReadable(11) ? drawBadge(node, scene) : [];
-    return `<g data-topic="">${toMarkup([...drawOutline(node), ...title, ...badge], DECIMALS)}</g>`;
+    return `<g data-topic="">${toMarkup([...topic, ...badge], DECIMALS)}</g>`;
   });
   const place = [view.x, view.y, view.w, view.h].map(value => Math.round(value * 10) / 10);
   const background: Drawn = { tag: 'rect', attributes: { x: view.x, y: view.y, width: view.w, height: view.h, fill: scene.background } };
@@ -39,14 +38,14 @@ export function thumbnailSvg(sheet: Sheet): string {
   );
 }
 
-function barFor({ box, size, style, flags }: SceneNode): Drawn[] {
+function barFor({ box, size, style }: SceneNode): Drawn[] {
   if (size.lines.every(line => line.trim() === '')) return [];
-  const height = (size.lines.length - 1) * size.lineHeight + style.fontSize * 0.5;
-  const width = Math.max(0, box.w - 2 * size.padX - flags.length * FLAG_WIDTH);
+  const { x, y, w, h } = size.title;
+  const height = h - size.lineHeight + style.fontSize * 0.5;
   return [
     {
       tag: 'rect',
-      attributes: { x: box.x + size.padX, y: box.y + (box.h - height) / 2, width, height, fill: style.textColor, opacity: 0.3 },
+      attributes: { x: box.x + x, y: box.y + y + (h - height) / 2, width: w, height, fill: style.textColor, opacity: 0.3 },
     },
   ];
 }

@@ -6,9 +6,6 @@ export type TopicKind = 'central' | 'main' | 'sub' | 'floating';
 /** Contents a topic has that are not drawn in full yet, in display order. */
 export type ContentFlag =
   | 'note'
-  | 'label'
-  | 'marker'
-  | 'task'
   | 'link'
   | 'attachment'
   | 'image'
@@ -44,9 +41,6 @@ export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
 
   const present: Record<ContentFlag, boolean> = {
     note: hasNote(topic.notes),
-    label: Array.isArray(topic.labels) && topic.labels.length > 0,
-    marker: objectsIn(topic.markers).length > 0,
-    task: hasExtension('org.xmind.ui.task'),
     link: href !== '' && !isAttachment,
     attachment: isAttachment,
     image: image !== null && image.isMathJaxImage !== true,

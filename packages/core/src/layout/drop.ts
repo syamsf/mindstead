@@ -82,11 +82,11 @@ function dropInto(node: SceneNode): Drop {
   return { to: { parent: node.key, index: rawChildren(node.topic).length, joins: 'previous' }, into: node.key };
 }
 
-function dropBeside({ key, box, reversed }: SceneNode, place: 'above' | 'below'): Drop {
+function dropBeside({ key, box, size, reversed }: SceneNode, place: 'above' | 'below'): Drop {
   const isAfter = (place === 'below') !== reversed;
   return {
     to: { parent: parentKey(key)!, index: indexIn(key) + (isAfter ? 1 : 0), joins: isAfter ? 'previous' : 'next' },
-    line: { x1: box.x, x2: box.x + box.w, y: place === 'above' ? box.y - LINE_GAP : box.y + box.h + LINE_GAP },
+    line: { x1: box.x, x2: box.x + box.w, y: place === 'above' ? box.y - LINE_GAP : box.y + box.h + size.below + LINE_GAP },
   };
 }
 

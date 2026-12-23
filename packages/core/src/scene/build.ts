@@ -1,19 +1,14 @@
 import { layoutSheet } from '../layout/sheet.ts';
 import { visibleChildren, type Box } from '../layout/tree.ts';
 import { resolveStyle, sheetBackground, type TopicStyle } from '../style/resolve.ts';
-import { measureTopic, type MeasureText, type TopicSize } from '../text/measure.ts';
+import { measureTopic, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
 import { rawChildren } from '../topic/path.ts';
 import { attached, contentFlags, countDescendants, detached, isFolded, type ContentFlag, type TopicKind } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { BADGE_LINE, badgeBox } from './draw.ts';
 import { edgePath } from './edge.ts';
 
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+export type { Rect };
 
 export interface SceneNode {
   /** Where the topic is in the file, see topic/path.ts. */
@@ -114,6 +109,7 @@ function boundsOf(nodes: SceneNode[]): Rect {
   for (const node of nodes) {
     include(node.box, node.style.borderWidth);
     if (node.hiddenCount > 0) include(badgeBox(node), BADGE_LINE);
+    for (const { rect } of node.size.labels) include({ ...rect, x: node.box.x + rect.x, y: node.box.y + rect.y }, 1);
   }
   return { x: left, y: top, w: right - left, h: bottom - top };
 }

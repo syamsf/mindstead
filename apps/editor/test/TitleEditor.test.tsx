@@ -1,7 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
-import { openMap, selected, t, titles, topic } from './helpers.tsx';
+import { buildScene, type Topic } from '@mindmap/core';
+import { fieldBox } from '../src/TitleEditor.tsx';
+import { measure, openMap, selected, t, titles, topic } from './helpers.tsx';
 
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('Topic text');
 const undo = '{Control>}z{/Control}';
@@ -102,4 +104,37 @@ test('keys pressed for an input method are left to it', async () => {
   fireEvent.keyDown(field(), { key: 'Enter', isComposing: true });
   fireEvent.keyDown(field(), { key: 'Enter', keyCode: 229 }); // Safari, just after composing
   expect(titles()).toEqual(['root', 'a', 'a0', 'b']);
+});
+
+const RICH: Topic = {
+  title: 'a title',
+  labels: ['one', 'two'],
+  markers: [{ markerId: 'priority-1' }, { markerId: 'flag-red' }],
+  extensions: [{ provider: 'org.xmind.ui.task', content: { start: 0, duration: 86400000, progress: 0.5 } }],
+  href: 'https://example.com',
+};
+
+test.each(['org.xmind.ui.logic.right', 'org.xmind.ui.logic.left'])('the text stays exactly where the title is, with %s', structureClass => {
+  for (const content of [RICH, { title: 'a title' }]) {
+    const { nodes } = buildScene({ rootTopic: { ...t('root', content), structureClass } }, measure);
+    const node = nodes[1]!;
+    const { x, y, w, h, pad } = fieldBox(node, measure, 'a title');
+    const { title } = node.size;
+    expect(x + pad.left).toBeCloseTo(node.box.x + title.x);
+    expect(y + pad.top).toBeCloseTo(node.box.y + title.y);
+    expect(w - pad.left - pad.right).toBeCloseTo(title.w);
+    expect(h - pad.top - pad.bottom).toBeCloseTo(title.h);
+    // Nothing else on the topic is covered.
+    for (const icon of node.size.icons) expect(node.box.x + icon.x + 16).toBeLessThanOrEqual(x);
+    if (node.size.card) expect(y + h).toBeLessThanOrEqual(node.box.y + node.size.card.bar.y);
+  }
+});
+
+test('the field grows with the text the way the topic will', () => {
+  const { nodes } = buildScene({ rootTopic: { ...t('root', RICH), structureClass: 'org.xmind.ui.logic.right' } }, measure);
+  const long = 'a much longer title than the one before it';
+  const after = buildScene({ rootTopic: { ...t('root', { ...RICH, title: long }), structureClass: 'org.xmind.ui.logic.right' } }, measure).nodes[1]!;
+  const { x, w, pad } = fieldBox(nodes[1]!, measure, long);
+  expect(w - pad.left - pad.right).toBeCloseTo(after.size.title.w);
+  expect(x + pad.left).toBeCloseTo(nodes[1]!.box.x + after.size.title.x);
 });

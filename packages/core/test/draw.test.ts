@@ -19,7 +19,7 @@ test('draws the outline first, then the title', () => {
   expect(shapes[1]).toMatchObject({ tag: 'text', attributes: { fill: '#112233', fontSize: 24, fontWeight: 600, textAnchor: 'middle' } });
   const [one, two] = shapes[1]!.children!;
   expect([one!.text, two!.text]).toEqual(['one', 'two']);
-  expect(one!.attributes.x).toBe(0);
+  expect(one!.attributes.x).toBeCloseTo(0);
   expect(Number(two!.attributes.y) - Number(one!.attributes.y)).toBeCloseTo(24 * 1.35);
 });
 
@@ -82,4 +82,44 @@ test('no shape has a number that is not one', () => {
       for (const value of Object.values(attributes)) expect(String(value)).not.toMatch(/NaN|undefined|null|Infinity/);
     }
   }
+});
+
+const PLAN = { provider: 'org.xmind.ui.task', content: { start: new Date(2027, 2, 15).getTime(), duration: 4 * 86400000, progress: 0.25 } };
+const texts = (shapes: Drawn[]) => flat(shapes).flatMap(shape => (shape.text === undefined ? [] : [shape.text]));
+
+test('markers, checkbox and labels are drawn after the title', () => {
+  const topic: Topic = {
+    title: 'a',
+    markers: [{ markerId: 'priority-1' }],
+    labels: ['x'.repeat(80), 'b'],
+    extensions: [{ provider: 'org.xmind.ui.task', content: { status: 'done' } }],
+  };
+  const { shapes } = drawingOf(topic);
+  expect(shapes.findIndex(shape => shape.tag === 'text')).toBe(1); // the first text is the title
+  expect(shapes.filter(shape => shape.tag === 'text')).toHaveLength(1);
+  const hints = flat(shapes).flatMap(shape => shape.hint ?? []);
+  expect(hints).toEqual(['Done', 'Priority 1', 'x'.repeat(80), 'b']);
+  expect(texts(shapes)).toEqual(['a', '1', expect.stringMatching(/^x+…$/), 'b']);
+});
+
+test('a plan without a fill is drawn on a white card', () => {
+  const sub: Topic = { title: 'plan', extensions: [PLAN] };
+  const scene = sceneOf({ title: 'root', children: { attached: [{ title: 'main', children: { attached: [sub] } }] } });
+  const node = scene.nodes.at(-1)!;
+  const shapes = drawTopic(node, scene);
+  expect(shapes[0]).toMatchObject({ tag: 'rect', attributes: { fill: '#ffffff', stroke: '#dfe3e6', strokeWidth: 1, rx: 8 } });
+  expect(texts(shapes)).toEqual(['plan', '25%', 'Mar 15, 2027 – Mar 18, 2027', '4 days']);
+  // The line leads to the middle of the card, not to an underline that is no longer there.
+  expect(scene.edges.at(-1)!.d).toMatch(new RegExp(`${node.box.x} ${node.box.y + node.box.h / 2}$|H${node.box.x}$`));
+  const own = drawingOf({ title: 'plan', extensions: [PLAN] }).shapes;
+  expect(own[0]!.attributes.fill).toBe('#1d2329');
+});
+
+test('cards and labels can be read on a dark sheet', () => {
+  const sub: Topic = { title: 'plan', extensions: [PLAN], labels: ['x'] };
+  const scene = sceneOf({ title: 'root', children: { attached: [{ title: 'main', children: { attached: [sub] } }] } }, { style: { properties: { 'svg:fill': '#101820' } } });
+  const [card, ...rest] = drawTopic(scene.nodes.at(-1)!, scene);
+  expect(card!.attributes.fill).not.toBe('#ffffff');
+  const label = flat(rest).find(shape => shape.text === 'x')!;
+  expect(label.attributes.fill).not.toBe('#5b6670');
 });

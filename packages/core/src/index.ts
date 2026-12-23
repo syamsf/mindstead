@@ -7,7 +7,7 @@ export { buildScene, type Rect, type Scene, type SceneEdge, type SceneNode } fro
 export { drawBadge, drawCollapse, drawEdge, drawTopic, type Drawn } from './scene/draw.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
 export type { LineShape, Shape, TopicStyle } from './style/resolve.ts';
-export { FLAG_WIDTH, measureTopic, type FontSpec, type MeasureText, type TopicSize } from './text/measure.ts';
+export { measureTopic, type FontSpec, type MeasureText, type TopicSize } from './text/measure.ts';
 export type { ContentFlag, TopicKind } from './topic/tree.ts';
 export { isWithin, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';

@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
-import { openXmind, type Topic } from '../src/index.ts';
+import { buildScene, openXmind, type Rect, type Topic } from '../src/index.ts';
 import { layoutSheet, type SheetLayout } from '../src/layout/sheet.ts';
 import type { Box, SizeOf } from '../src/layout/tree.ts';
 import { fixture } from './helpers.ts';
@@ -151,7 +151,7 @@ const randomStructure = fc.constantFrom(
   'org.xmind.ui.logic.left',
 );
 
-function firstOverlap(boxes: Box[]): [Box, Box] | null {
+function firstOverlap<T extends Rect>(boxes: T[]): [T, T] | null {
   for (const [i, a] of boxes.entries()) {
     for (const b of boxes.slice(i + 1)) {
       if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) return [a, b];
@@ -171,4 +171,54 @@ test('topics never overlap', () => {
     { numRuns: 200 },
   );
   expect(largest).toBeGreaterThan(10); // the generator must produce real trees, not just single topics
+});
+
+const START = new Date(2027, 2, 15).getTime();
+const { tree: randomTopic } = fc.letrec<{ tree: Topic }>(tie => ({
+  tree: fc.record({
+    title: fc.string({ maxLength: 40 }),
+    labels: fc.array(fc.string({ minLength: 1, maxLength: 60 }), { maxLength: 6 }),
+    markers: fc.subarray(['priority-1', 'flag-red', 'xyz'].map(markerId => ({ markerId }))),
+    extensions: fc.constantFrom([], [{ status: 'todo' }], [{ start: START, duration: 86400000, progress: 0.3 }]).map(contents =>
+      contents.map(content => ({ provider: 'org.xmind.ui.task', content })),
+    ),
+    style: fc.constantFrom('underline', 'ellipse', 'roundedRect').map(shape => ({ properties: { 'shape-class': shape } })),
+    children: fc.record({ attached: fc.array(tie('tree'), { maxLength: 4, depthIdentifier: 'content' }) }),
+  }, { noNullPrototype: true }) as fc.Arbitrary<Topic>,
+}));
+
+test('nothing on a topic overlaps anything else', () => {
+  let labels = 0;
+  fc.assert(
+    fc.property(randomTopic, randomStructure, (root, structureClass) => {
+      const { nodes, bounds } = buildScene({ rootTopic: { ...root, structureClass } }, (text, font) => text.length * font.size * 0.6);
+      const outside: Rect[] = [];
+      for (const { box, size } of nodes) {
+        const icons = size.icons.map(({ x, y }) => ({ x, y, w: 16, h: 16 }));
+        const inside: Rect[] = [size.title, ...icons, ...(size.card ? [size.card.bar] : [])];
+        for (const { x, y, w, h } of inside) {
+          expect(Math.min(x, y, box.w - (x + w), box.h - (y + h))).toBeGreaterThanOrEqual(-1e-6);
+        }
+        expect(firstOverlap(inside)).toBeNull();
+        // Rounding errors in sums are not overlaps.
+        const shrunk = ({ x, y, w, h }: Rect) => ({ x: x + 1e-6, y: y + 1e-6, w: w - 2e-6, h: h - 2e-6 });
+        outside.push(shrunk(box), ...size.labels.map(({ rect }) => shrunk({ ...rect, x: box.x + rect.x, y: box.y + rect.y })));
+        labels += size.labels.length;
+      }
+      expect(firstOverlap(outside)).toBeNull();
+      for (const { x, y, w, h } of outside) {
+        expect(Math.min(x - bounds.x, y - bounds.y, bounds.x + bounds.w - (x + w), bounds.y + bounds.h - (y + h))).toBeGreaterThanOrEqual(0);
+      }
+    }),
+    { numRuns: 150 },
+  );
+  expect(labels).toBeGreaterThan(100);
+});
+
+test('lines still meet the middle of a topic that has labels', () => {
+  const l = layoutSheet(
+    { rootTopic: { title: 'root', structureClass: 'org.xmind.ui.logic.right', children: { attached: [{ title: 'a', children: { attached: mains('b') } }] } } },
+    topic => ({ w: 100, h: 30, below: topic.title === 'a' ? 60 : 0 }),
+  );
+  expect(centerOf(l, 'a').y).toBe(centerOf(l, 'b').y);
 });

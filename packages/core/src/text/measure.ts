@@ -1,4 +1,5 @@
-import type { TopicStyle } from '../style/resolve.ts';
+import { FALLBACK_FONTS, type TopicStyle } from '../style/resolve.ts';
+import { dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from '../topic/content.ts';
 import type { TopicKind } from '../topic/tree.ts';
 import type { Topic } from '../xmind/types.ts';
 
@@ -12,6 +13,14 @@ export interface FontSpec {
 /** Width in pixels of one line of text. Supplied by the caller, since only a browser can measure fonts. */
 export type MeasureText = (text: string, font: FontSpec) => number;
 
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The size of a topic's box, and where things go. All positions count from the box's top left corner. */
 export interface TopicSize {
   w: number;
   h: number;
@@ -19,10 +28,63 @@ export interface TopicSize {
   lineHeight: number;
   padX: number;
   padY: number;
+  /** Where the lines of text go. */
+  title: Rect;
+  /** Before the title, each ICON_SIZE wide. */
+  icons: Icon[];
+  card: Card | null;
+  /** Beneath the box. */
+  labels: Label[];
+  /** How much room the labels take beneath the box. */
+  below: number;
+}
+
+/** A checkbox, with the id 'todo' or 'done', or a marker. */
+export interface Icon {
+  kind: 'check' | 'marker';
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** How far a planned task is, beneath the title. */
+export interface Card {
+  bar: Rect;
+  percent: string;
+  dates: string | null;
+  days: string | null;
+  /** The middle of the line with the dates. */
+  y: number;
+  daysWidth: number;
+}
+
+export interface Label {
+  label: string;
+  /** The label as shown, which is cut if it is very long. */
+  text: string;
+  rect: Rect;
 }
 
 /** Horizontal room one content flag icon takes. */
 export const FLAG_WIDTH = 18;
+
+export const ICON_SIZE = 16;
+const ICON_GAP = 4;
+
+export const LABEL_FONT = 11;
+const LABEL_HEIGHT = 18;
+const LABEL_PADDING = 7;
+const LABEL_GAP = 4;
+const LABELS_TOP = 5;
+const MAX_LABEL_WIDTH = 200;
+
+export const CARD_FONT = 10;
+const CARD_WIDTH = 180;
+const CARD_PADDING = { x: 10, y: 8 };
+const PERCENT_WIDTH = 34;
+const BAR_HEIGHT = 4;
+/** From the title to the bar's row, and from there to the row with the dates. */
+const [BAR_ROW, DATES_ROW] = [22, 22];
 
 const MAX_TEXT_WIDTH = 320;
 const MIN_WIDTH = 40;
@@ -96,23 +158,112 @@ export function measureTopic(
     italic: style.italic,
   };
   const widthOf = (s: string) => measure(s, font);
-  const title = typeof topic.title === 'string' ? topic.title : '';
-  const lines = wrapText(title, maxTextWidth(topic), widthOf);
+  const text = typeof topic.title === 'string' ? topic.title : '';
+  const lines = wrapText(text, maxTextWidth(topic), widthOf);
   const lineHeight = style.fontSize * LINE_HEIGHT;
-  const pad = PADDING[kind];
-  const contentW = Math.max(MIN_WIDTH - 2 * pad.x, ...lines.map(widthOf)) + flagCount * FLAG_WIDTH;
-  const contentH = Math.max(MIN_HEIGHT - 2 * pad.y, lines.length * lineHeight);
+  const task = taskOf(topic);
+  const card = task?.kind === 'plan' ? contentsOf(task, measure) : null;
+  const labels = labelsOf(topic).map(label => tagFor(label, measure));
+  const ids: Pick<Icon, 'kind' | 'id'>[] = markersOf(topic).map(id => ({ kind: 'marker', id }));
+  if (task?.kind === 'check') ids.unshift({ kind: 'check', id: task.isDone ? 'done' : 'todo' });
+
+  const pad = card ? { x: Math.max(PADDING[kind].x, CARD_PADDING.x), y: Math.max(PADDING[kind].y, CARD_PADDING.y) } : PADDING[kind];
+  const iconsW = ids.length * (ICON_SIZE + ICON_GAP);
+  const flagsW = flagCount * FLAG_WIDTH;
+  const titleW = Math.max(MIN_WIDTH - 2 * pad.x, ...lines.map(widthOf));
+  // Wide enough for the widest label, which then never reaches into the next column.
+  const widest = Math.max(card?.width ?? 0, ...labels.map(({ rect }) => rect.w - 2 * pad.x));
+  const contentW = Math.max(iconsW + titleW + flagsW, widest);
+
+  const titleH = lines.length * lineHeight;
+  const rowH = Math.max(titleH, ids.length > 0 ? ICON_SIZE : 0);
+  const cardH = card ? BAR_ROW + (card.dates === null ? 0 : DATES_ROW) : 0;
+  const contentH = Math.max(MIN_HEIGHT - 2 * pad.y, rowH + cardH);
   const inset = style.shape === 'ellipse' ? ELLIPSE_INSET : 0;
   const padX = pad.x + inset * contentW;
   const padY = pad.y + inset * contentH;
+  const w = contentW + 2 * padX;
+  const h = contentH + 2 * padY;
+
+  const top = padY + (contentH - rowH - cardH) / 2;
+  const title = { x: padX + iconsW, y: top + (rowH - titleH) / 2, w: contentW - iconsW - flagsW, h: titleH };
+  const iconY = top + (rowH - ICON_SIZE) / 2;
+  const barY = top + rowH + BAR_ROW - 8;
   return {
-    w: contentW + 2 * padX,
-    h: contentH + 2 * padY,
+    w,
+    h,
     lines,
     lineHeight,
     padX,
     padY,
+    title,
+    icons: ids.map((icon, i) => ({ ...icon, x: padX + i * (ICON_SIZE + ICON_GAP), y: iconY })),
+    card: card && {
+      bar: { x: padX, y: barY - BAR_HEIGHT / 2, w: contentW - PERCENT_WIDTH, h: BAR_HEIGHT },
+      percent: card.percent,
+      dates: card.dates,
+      days: card.days,
+      daysWidth: card.daysWidth,
+      y: barY + DATES_ROW - 3,
+    },
+    ...inRows(labels, w, h),
   };
+}
+
+const appFont = (size: number): FontSpec => ({ family: FALLBACK_FONTS, size, weight: 400, italic: false });
+
+function contentsOf({ progress, start, due }: Extract<Task, { kind: 'plan' }>, measure: MeasureText) {
+  const count = start !== null && due !== null ? dayCount(start, due) : null;
+  const days = count === null ? null : `${count} ${count === 1 ? 'day' : 'days'}`;
+  const dates = datesOf(start, due);
+  const widthOf = (text: string) => measure(text, appFont(CARD_FONT));
+  const daysWidth = days === null ? 0 : widthOf(days) + 12;
+  const width = Math.max(CARD_WIDTH - 2 * CARD_PADDING.x, dates === null ? 0 : widthOf(dates) + 10 + daysWidth);
+  return { percent: `${Math.round(progress * 100)}%`, dates, days, daysWidth, width };
+}
+
+function datesOf(start: Day | null, due: Day | null): string | null {
+  if (start === null) return due === null ? null : `Until ${formatDay(due)}`;
+  if (due === null) return `From ${formatDay(start)}`;
+  return start === due ? formatDay(start) : `${formatDay(start)} – ${formatDay(due)}`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** '2027-03-15' -> 'Mar 15, 2027' */
+export function formatDay(day: Day): string {
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+  return `${MONTHS[month - 1]} ${date}, ${year}`;
+}
+
+function tagFor(label: string, measure: MeasureText): Label {
+  const widthOf = (text: string) => measure(text, appFont(LABEL_FONT));
+  const line = label.replace(/\s+/g, ' ').trim();
+  let text = line.length > MAX_LABEL_WIDTH ? '' : line;
+  if (text === '' || widthOf(text) > MAX_LABEL_WIDTH) {
+    text = '';
+    for (const { segment } of graphemes.segment(line.slice(0, MAX_LABEL_WIDTH))) {
+      if (widthOf(`${text}${segment}…`) > MAX_LABEL_WIDTH) break;
+      text += segment;
+    }
+    text += '…';
+  }
+  return { label, text, rect: { x: 0, y: 0, w: widthOf(text) + 2 * LABEL_PADDING, h: LABEL_HEIGHT } };
+}
+
+/** Puts labels beneath a box, side by side as long as they fit within its width. */
+function inRows(labels: Label[], w: number, h: number): Pick<TopicSize, 'labels' | 'below'> {
+  let [x, y] = [0, h + LABELS_TOP];
+  const placed = labels.map(tag => {
+    if (x > 0 && x + tag.rect.w > w) {
+      x = 0;
+      y += LABEL_HEIGHT + LABEL_GAP;
+    }
+    const rect = { ...tag.rect, x, y };
+    x += tag.rect.w + LABEL_GAP;
+    return { ...tag, rect };
+  });
+  return { labels: placed, below: labels.length > 0 ? y + LABEL_HEIGHT - h : 0 };
 }
 
 function maxTextWidth(topic: Topic): number {

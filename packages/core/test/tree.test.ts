@@ -32,8 +32,9 @@ test('flags contents that are not drawn yet', () => {
   const sheet = openXmind(fixture('xmind-2026')).sheets[0]!;
   const byTitle = (title: string) => find(sheet.rootTopic, t => t.title === title)!;
   expect(contentFlags(byTitle('note'), sheet)).toEqual(['note']);
-  expect(contentFlags(byTitle('label'), sheet)).toEqual(['label']);
-  expect(contentFlags(byTitle('marker'), sheet)).toEqual(['marker']);
+  // Labels, markers and tasks are drawn in full.
+  expect(contentFlags(byTitle('label'), sheet)).toEqual([]);
+  expect(contentFlags(byTitle('marker'), sheet)).toEqual([]);
   expect(contentFlags(byTitle('0.jpeg'), sheet)).toEqual(['image']);
   expect(contentFlags(byTitle('to url'), sheet)).toEqual(['link']);
   expect(contentFlags(byTitle('c'), sheet)).toEqual(['summary']);
@@ -45,7 +46,7 @@ test('flags contents missing from the sample', () => {
   const sheet = { rootTopic: {} };
   const task = { provider: 'org.xmind.ui.task', content: { status: 'todo' } };
   expect(contentFlags({ href: 'xap:resources/a.txt' }, sheet)).toEqual(['attachment']);
-  expect(contentFlags({ extensions: [task] }, sheet)).toEqual(['task']);
+  expect(contentFlags({ extensions: [task] }, sheet)).toEqual([]);
   expect(contentFlags({ extensions: [{ provider: 'org.xmind.ui.audionotes' }] }, sheet)).toEqual(['audio']);
   expect(contentFlags({ boundaries: [{ range: 'master' }] }, sheet)).toEqual(['boundary']);
   expect(contentFlags({ children: { callout: [{ title: 'x' }] } }, sheet)).toEqual(['callout']);

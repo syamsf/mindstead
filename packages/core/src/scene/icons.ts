@@ -273,3 +273,15 @@ export function drawMarker(id: string, x: number, y: number, size: number): Draw
     },
   ];
 }
+
+/** The checkbox of a simple task. */
+export function drawCheck(isDone: boolean, x: number, y: number): Drawn {
+  const green = COLORS.green!;
+  const box: Attributes = { x: 1.5, y: 1.5, width: 13, height: 13, rx: 3.5, fill: isDone ? green : WHITE, stroke: isDone ? green : '#5b6670', strokeWidth: 1.5 };
+  return {
+    tag: 'g',
+    attributes: { transform: `translate(${x} ${y})` },
+    hint: isDone ? 'Done' : 'To do',
+    children: [{ tag: 'rect', attributes: box }, ...(isDone ? [line('M4.800 8.300l2.200 2.200l4.200-4.700', WHITE, 1.7)] : [])],
+  };
+}

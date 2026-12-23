@@ -1,4 +1,4 @@
-import { FLAG_WIDTH, measureTopic, type MeasureText, type Rect, type SceneNode, type TopicSize } from '@mindmap/core';
+import { measureTopic, type MeasureText, type Rect, type SceneNode, type TopicSize } from '@mindmap/core';
 import { useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import { commandFor, IS_MAC, type Command } from './keyboard.ts';
 import type { Viewport } from './viewport.ts';
@@ -20,6 +20,9 @@ interface Props {
   /** Copy, cut and paste while no title is being typed. */
   onClipboard: (event: ClipboardEvent) => void;
 }
+
+/** Between the text and icons or a card beside it, in pixels of the map. */
+const CLEAR = 2;
 
 /** On a touch screen the keyboard should come up for typing only, not for every selected topic. */
 const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?.('(pointer: coarse)').matches;
@@ -87,28 +90,52 @@ export function TitleEditor({ ref, node, viewport, measure, background, draft, o
   );
 }
 
-/** Where the field is on the map: over its topic, and growing with the text the way the topic will. */
-export function fieldBox(node: SceneNode, measure: MeasureText, title: string): Rect & { size: TopicSize } {
+interface FieldBox extends Rect {
+  size: TopicSize;
+  /** From the field's edges to the text. */
+  pad: { top: number; right: number; bottom: number; left: number };
+}
+
+/**
+ * Where the field is on the map: over its topic, and growing with the text the way the topic will.
+ * It leaves out the sides that have icons or a card, so that they stay in view.
+ */
+export function fieldBox(node: SceneNode, measure: MeasureText, title: string): FieldBox {
   const size = measureTopic({ ...node.topic, title }, node.kind, node.style, node.flags.length, measure);
   const { box } = node;
   const w = Math.max(box.w, size.w);
   const h = Math.max(box.h, size.h);
   const isCentered = node.kind === 'central' || node.kind === 'floating';
   const x = isCentered ? box.x + (box.w - w) / 2 : box.side === 'left' ? box.x + box.w - w : box.x;
-  return { x, y: box.y + (box.h - h) / 2, w, h, size };
+  const y = box.y + (box.h - h) / 2;
+
+  // A topic keeps its place while its title gets shorter, so there can be more room than the text needs.
+  const text = { ...size.title, y: size.title.y + (h - size.h) / 2, w: size.title.w + w - size.w };
+  const pad = {
+    top: text.y,
+    right: node.flags.length > 0 ? CLEAR : w - text.x - text.w,
+    bottom: size.card ? CLEAR : h - text.y - text.h,
+    left: size.icons.length > 0 ? CLEAR : text.x,
+  };
+  return {
+    x: x + text.x - pad.left,
+    y: y + text.y - pad.top,
+    w: text.w + pad.left + pad.right,
+    h: text.h + pad.top + pad.bottom,
+    size,
+    pad,
+  };
 }
 
 function fieldStyle(node: SceneNode, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
-  const { style, flags } = node;
-  const { x, y, w, h, size } = fieldBox(node, measure, draft ?? '');
-  const padY = (h - size.lines.length * size.lineHeight) / 2;
-  // One pixel less than the topic has, so that rounding never wraps a line that just fits.
-  const padX = size.padX - 1;
+  const { style } = node;
+  const { x, y, w, h, size, pad } = fieldBox(node, measure, draft ?? '');
   return {
     width: w,
     height: h,
     transform: `translate(${x * viewport.scale + viewport.x}px, ${y * viewport.scale + viewport.y}px) scale(${viewport.scale})`,
-    padding: `${padY}px ${padX + flags.length * FLAG_WIDTH}px ${padY}px ${padX}px`,
+    // One pixel less than the topic has, so that rounding never wraps a line that just fits.
+    padding: `${pad.top}px ${pad.right - 1}px ${pad.bottom}px ${pad.left - 1}px`,
     color: style.textColor,
     background: style.fill ?? background,
     fontFamily: style.fontFamily,
