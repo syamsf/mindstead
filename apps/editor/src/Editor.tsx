@@ -9,7 +9,6 @@ import {
   redo,
   setFolded,
   setTitle,
-  sheetTitle,
   startHistory,
   topicAt,
   undo,
@@ -28,6 +27,7 @@ import { editFor, isEditCommand, isSelectCommand, selectionFor } from './command
 import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
+import { SheetTabs } from './SheetTabs.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { fit, reveal, type Viewport } from './viewport.ts';
 
@@ -245,19 +245,16 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
         />
       </main>
       <footer className="bar">
-        <div role="tablist" aria-label="Sheets" className="tabs">
-          {present.workbook.sheets.map((other, i) => (
-            <button
-              key={i}
-              type="button"
-              role="tab"
-              aria-selected={i === present.sheetIndex}
-              onClick={() => update(look(latest.current, { sheetIndex: i }))}
-            >
-              {sheetTitle(other, i)}
-            </button>
-          ))}
-        </div>
+        <SheetTabs
+          sheets={present.workbook.sheets}
+          current={present.sheetIndex}
+          onShow={sheetIndex => update(look(latest.current, { sheetIndex }))}
+          onEdit={change => {
+            const after = change(latest.current.present);
+            if (after) update(record(latest.current, after));
+          }}
+          onDone={focusMap}
+        />
         <span className="grow" />
         <span className="quiet">{countTopics(scene)}</span>
         <span className="quiet zoom">{Math.round(viewport.scale * 100)}%</span>
