@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync, type Unzipped } from 'fflate';
+import { isObject } from './guards.ts';
 import type { Sheet, Workbook } from './types.ts';
 
 export type XmindErrorCode = 'not-xmind' | 'legacy' | 'encrypted' | 'damaged' | 'too-large' | 'unsafe-path';
@@ -86,8 +87,4 @@ function parseSheets(content: Uint8Array): Sheet[] {
 
 function isSheet(value: unknown): value is Sheet {
   return isObject(value) && isObject(value.rootTopic);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
