@@ -10,7 +10,7 @@
     "dev": "npm run dev -w @mindmap/editor",
     "build": "npm run build -w @mindmap/editor",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p apps/editor && tsc --noEmit -p e2e",
+    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p apps/server && tsc --noEmit -p apps/editor && tsc --noEmit -p e2e",
     "test:e2e": "playwright test",
     "validate": "node scripts/validate-with-xmind.ts"
   },

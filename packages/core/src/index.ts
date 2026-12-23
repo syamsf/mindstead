@@ -1,4 +1,4 @@
-export { openXmind, XmindError, type XmindErrorCode } from './xmind/open.ts';
+export { isXmind, openXmind, XmindError, type XmindErrorCode } from './xmind/open.ts';
 export { parseKeeping } from './xmind/numbers.ts';
 export { newWorkbook } from './xmind/create.ts';
 export { saveXmind } from './xmind/save.ts';

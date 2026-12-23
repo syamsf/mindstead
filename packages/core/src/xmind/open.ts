@@ -50,16 +50,30 @@ export function openXmind(bytes: Uint8Array): Workbook {
   return { sheets: parseSheets(content), entries };
 }
 
+function listFiles(bytes: Uint8Array): FileInfo[] {
+  const listed: FileInfo[] = [];
+  unzipSync(bytes, {
+    filter(file) {
+      listed.push({ name: file.name, originalSize: file.originalSize });
+      return false;
+    },
+  });
+  return listed;
+}
+
+/** Whether this is a complete .xmind file, as far as can be told without unpacking it. */
+export function isXmind(bytes: Uint8Array): boolean {
+  try {
+    return listFiles(bytes).some(file => file.name === 'content.json');
+  } catch {
+    return false;
+  }
+}
+
 function unzip(bytes: Uint8Array): { files: Unzipped; checksums: Map<string, number> } {
   try {
-    // First pass reads only the file list, so limits apply before anything is unpacked.
-    const listed: FileInfo[] = [];
-    unzipSync(bytes, {
-      filter(file) {
-        listed.push({ name: file.name, originalSize: file.originalSize });
-        return false;
-      },
-    });
+    // This reads only the file list, so limits apply before anything is unpacked.
+    const listed = listFiles(bytes);
     assertWithinLimits(listed);
     if (listed.some(file => isUnsafePath(file.name))) throw new XmindError('unsafe-path');
     const directory = readDirectory(bytes);

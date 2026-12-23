@@ -1,0 +1,289 @@
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import { openXmind } from '@mindmap/core';
+import { fixture } from '../../../packages/core/test/helpers.ts';
+import { openStore, StoreError } from '../src/store.ts';
+import { mapOf, temporaryFolder } from './helpers.ts';
+
+async function setUp(files: Record<string, Uint8Array | string> = {}) {
+  const root = temporaryFolder();
+  for (const [path, contents] of Object.entries(files)) {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), contents);
+  }
+  const clock = { now: new Date('2026-12-23T10:00:00Z') };
+  const store = await openStore(root, () => clock.now);
+  const titleIn = (path: string) => openXmind(new Uint8Array(readFileSync(join(root, path)))).sheets[0]!.rootTopic.title;
+  const filesIn = (path: string) => (existsSync(join(root, path)) ? readdirSync(join(root, path)).sort() : []);
+  const leftovers = () => readdirSync(root, { recursive: true }).filter(name => String(name).endsWith('.mindmap-tmp'));
+  return { root, clock, store, titleIn, filesIn, leftovers };
+}
+const code = (expected: string) => expect.objectContaining({ code: expected });
+const paths = (list: { path: string }[]) => list.map(map => map.path).sort();
+
+test('lists maps and folders, and nothing else', async () => {
+  const { root, store } = await setUp({
+    'Plan.xmind': mapOf('a'),
+    'Work/Deep/OLD.XMIND': mapOf('b'),
+    'Work/notes.txt': 'x',
+    '.hidden.xmind': mapOf('c'),
+    '.git/x.xmind': mapOf('d'),
+    'outside.txt': 'x',
+  });
+  mkdirSync(join(root, 'Empty'));
+  symlinkSync(join(root, 'Work'), join(root, 'Linked'));
+  symlinkSync(join(root, 'Plan.xmind'), join(root, 'Linked.xmind'));
+  utimesSync(join(root, 'Plan.xmind'), 1000, 1000);
+  const { folders, maps } = await store.list();
+  expect(folders.sort()).toEqual(['Empty', 'Work', 'Work/Deep']);
+  expect(paths(maps)).toEqual(['Plan.xmind', 'Work/Deep/OLD.XMIND']);
+  expect(maps.find(map => map.path === 'Plan.xmind')).toEqual({ path: 'Plan.xmind', modified: 1_000_000, size: mapOf('a').length });
+});
+
+test('a file added by hand appears', async () => {
+  const { root, store } = await setUp();
+  writeFileSync(join(root, 'New.xmind'), mapOf('a'));
+  expect(paths((await store.list()).maps)).toEqual(['New.xmind']);
+});
+
+test('reads and saves', async () => {
+  const { root, store, titleIn, leftovers } = await setUp({ 'Work/Plan.xmind': mapOf('one') });
+  chmodSync(join(root, 'Work/Plan.xmind'), 0o640);
+  const { bytes, version } = await store.read('Work/Plan.xmind');
+  expect(bytes).toEqual(mapOf('one'));
+  const next = await store.save('Work/Plan.xmind', mapOf('two'), version);
+  expect(next).not.toBe(version);
+  expect(titleIn('Work/Plan.xmind')).toBe('two');
+  expect((await store.read('Work/Plan.xmind')).version).toBe(next);
+  expect(statSync(join(root, 'Work/Plan.xmind')).mode & 0o777).toBe(0o640);
+  expect(leftovers()).toEqual([]);
+});
+
+test('a version depends on the contents only', async () => {
+  const { root, store } = await setUp({ 'Plan.xmind': mapOf('one') });
+  const { version } = await store.read('Plan.xmind');
+  utimesSync(join(root, 'Plan.xmind'), 5, 5);
+  expect((await store.read('Plan.xmind')).version).toBe(version);
+});
+
+test('never overwrites a file that changed or brings back one that is gone', async () => {
+  const { root, store, titleIn, filesIn, leftovers } = await setUp({ 'Plan.xmind': mapOf('one') });
+  const { version } = await store.read('Plan.xmind');
+  writeFileSync(join(root, 'Plan.xmind'), mapOf('other'));
+  await expect(store.save('Plan.xmind', mapOf('mine'), version)).rejects.toEqual(code('conflict'));
+  expect(titleIn('Plan.xmind')).toBe('other');
+  unlinkSync(join(root, 'Plan.xmind'));
+  await expect(store.save('Plan.xmind', mapOf('mine'), version)).rejects.toEqual(code('missing'));
+  expect(filesIn('.')).toEqual(['.mindmap']);
+  expect(leftovers()).toEqual([]);
+});
+
+test('never replaces a map with something else', async () => {
+  const { store, titleIn } = await setUp({ 'Plan.xmind': mapOf('one') });
+  const { version } = await store.read('Plan.xmind');
+  for (const bytes of [new Uint8Array(), new Uint8Array([1, 2, 3]), mapOf('two').subarray(0, -30), fixture('xmind-8')]) {
+    await expect(store.save('Plan.xmind', bytes, version)).rejects.toEqual(code('not-a-map'));
+    await expect(store.create('Other.xmind', bytes)).rejects.toEqual(code('not-a-map'));
+  }
+  expect(titleIn('Plan.xmind')).toBe('one');
+});
+
+test('of two saves at once, one is a conflict', async () => {
+  const { store } = await setUp({ 'Plan.xmind': mapOf('one') });
+  const { version } = await store.read('Plan.xmind');
+  const results = await Promise.allSettled(['a', 'b'].map(title => store.save('Plan.xmind', mapOf(title), version)));
+  expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+  expect(results.find(result => result.status === 'rejected')!.reason).toEqual(code('conflict'));
+});
+
+test('keeps an earlier version at most once an hour', async () => {
+  const { store, clock, filesIn, titleIn } = await setUp({ 'Plan.xmind': mapOf('0') });
+  const start = clock.now.getTime();
+  let { version } = await store.read('Plan.xmind');
+  for (const [i, minutes] of [0, 30, 61, 200].entries()) {
+    clock.now = new Date(start + minutes * 60_000);
+    version = await store.save('Plan.xmind', mapOf(String(i + 1)), version);
+  }
+  const copies = filesIn('.mindmap/versions/Plan.xmind');
+  expect(copies.map(name => titleIn(`.mindmap/versions/Plan.xmind/${name}`))).toEqual(['0', '2', '3']);
+  expect(copies[0]).toBe('2026-12-23T10-00-00.000Z.xmind');
+});
+
+test('keeps the newest 10 earlier versions', async () => {
+  const { store, clock, filesIn, titleIn } = await setUp({ 'Plan.xmind': mapOf('0') });
+  let { version } = await store.read('Plan.xmind');
+  for (let i = 1; i <= 15; i++) {
+    clock.now = new Date(clock.now.getTime() + 3_600_000);
+    version = await store.save('Plan.xmind', mapOf(String(i)), version);
+  }
+  const copies = filesIn('.mindmap/versions/Plan.xmind');
+  expect(copies.map(name => titleIn(`.mindmap/versions/Plan.xmind/${name}`))).toEqual(
+    Array.from({ length: 10 }, (_, i) => String(i + 5)),
+  );
+});
+
+test('a taken name gets a number', async () => {
+  const { store, titleIn } = await setUp();
+  const made = [];
+  for (const title of ['a', 'b', 'c']) made.push((await store.create('Plan.xmind', mapOf(title))).path);
+  expect(made).toEqual(['Plan.xmind', 'Plan 2.xmind', 'Plan 3.xmind']);
+  expect(titleIn('Plan 2.xmind')).toBe('b');
+  expect([await store.duplicate('Plan 2.xmind'), await store.duplicate('Plan 2.xmind')]).toEqual(['Plan 2 copy.xmind', 'Plan 2 copy 2.xmind']);
+  expect(titleIn('Plan 2 copy 2.xmind')).toBe('b');
+});
+
+test('many maps made at once all get a name', async () => {
+  const { store } = await setUp();
+  const made = await Promise.all(Array.from({ length: 20 }, (_, i) => store.create('Plan.xmind', mapOf(String(i)))));
+  expect(new Set(made.map(map => map.path)).size).toBe(20);
+  expect((await store.list()).maps).toHaveLength(20);
+  expect((await store.read(made[7]!.path)).version).toBe(made[7]!.version);
+});
+
+test('makes folders', async () => {
+  const { store } = await setUp();
+  await store.createFolder('Work');
+  await store.createFolder('Work/Deep');
+  expect((await store.list()).folders.sort()).toEqual(['Work', 'Work/Deep']);
+  await expect(store.createFolder('Work')).rejects.toEqual(code('exists'));
+  await expect(store.createFolder('No/Deep')).rejects.toEqual(code('missing'));
+  await expect(store.createFolder('Work.xmind')).rejects.toEqual(code('bad-path'));
+  await expect(store.create('No/Plan.xmind', mapOf('a'))).rejects.toEqual(code('missing'));
+});
+
+test('moves and renames maps, with their earlier versions', async () => {
+  const { store, clock, filesIn, titleIn } = await setUp({ 'Plan.xmind': mapOf('one'), 'Taken.xmind': mapOf('t') });
+  await store.save('Plan.xmind', mapOf('two'), (await store.read('Plan.xmind')).version);
+  await store.save('Taken.xmind', mapOf('t2'), (await store.read('Taken.xmind')).version);
+  await store.createFolder('Work');
+  await expect(store.move('Plan.xmind', 'Taken.xmind')).rejects.toEqual(code('exists'));
+  await expect(store.move('Plan.xmind', 'Plan.txt')).rejects.toEqual(code('bad-path'));
+  await expect(store.move('Plan.xmind', 'No/Plan.xmind')).rejects.toEqual(code('missing'));
+  await expect(store.move('Gone.xmind', 'x.xmind')).rejects.toEqual(code('missing'));
+  await store.move('Plan.xmind', 'Work/plan.xmind');
+  expect(titleIn('Work/plan.xmind')).toBe('two');
+  expect(filesIn('.mindmap/versions/Work/plan.xmind')).toHaveLength(1);
+  await store.move('Work/plan.xmind', 'Work/Plan.xmind');
+  expect(filesIn('.mindmap/versions/Work/Plan.xmind')).toHaveLength(1);
+
+  // The versions of a map that once had this name are kept too.
+  await store.trash('Taken.xmind');
+  clock.now = new Date(clock.now.getTime() + 60_000);
+  await store.create('Taken.xmind', mapOf('again'));
+  await store.move('Taken.xmind', 'Work/Plan 2.xmind');
+  await store.move('Work/Plan.xmind', 'Taken.xmind');
+  expect(titleIn('Taken.xmind')).toBe('two');
+});
+
+test('joins the earlier versions of two maps that had the same name', async () => {
+  const { store, clock, filesIn } = await setUp({ 'A.xmind': mapOf('a'), 'B.xmind': mapOf('b') });
+  await store.save('A.xmind', mapOf('a2'), (await store.read('A.xmind')).version);
+  clock.now = new Date(clock.now.getTime() + 60_000);
+  await store.save('B.xmind', mapOf('b2'), (await store.read('B.xmind')).version);
+  await store.trash('B.xmind');
+  await store.move('A.xmind', 'B.xmind');
+  expect(filesIn('.mindmap/versions/B.xmind')).toHaveLength(2);
+  expect(filesIn('.mindmap/versions/A.xmind')).toEqual([]);
+});
+
+test('moves folders with everything in them', async () => {
+  const { store, titleIn, filesIn } = await setUp({ 'Work/Deep/Plan.xmind': mapOf('one'), 'Home/x.txt': 'x' });
+  await store.save('Work/Deep/Plan.xmind', mapOf('two'), (await store.read('Work/Deep/Plan.xmind')).version);
+  await expect(store.move('Work', 'Work/Deep/Work')).rejects.toEqual(code('bad-path'));
+  await expect(store.move('Work', 'Home')).rejects.toEqual(code('exists'));
+  await expect(store.move('Work', 'Work.xmind')).rejects.toEqual(code('bad-path'));
+  await store.move('Work', 'Home/Job');
+  expect(titleIn('Home/Job/Deep/Plan.xmind')).toBe('two');
+  expect(filesIn('.mindmap/versions/Home/Job/Deep/Plan.xmind')).toHaveLength(1);
+});
+
+test('deleting moves to the trash, twice if needed', async () => {
+  const { store, titleIn, filesIn } = await setUp({ 'Work/Plan.xmind': mapOf('one') });
+  await store.trash('Work/Plan.xmind');
+  await store.create('Work/Plan.xmind', mapOf('two'));
+  await store.trash('Work');
+  expect(await store.list()).toEqual({ folders: [], maps: [] });
+  const times = filesIn('.mindmap/trash');
+  expect(times).toEqual(['2026-12-23T10-00-00.000Z', '2026-12-23T10-00-00.000Z 2']);
+  expect(times.map(time => titleIn(`.mindmap/trash/${time}/Work/Plan.xmind`))).toEqual(['one', 'two']);
+});
+
+test('nothing outside the folder can be reached', async () => {
+  const { root, store } = await setUp({ 'Plan.xmind': mapOf('one'), '.mindmap/x.xmind': mapOf('x') });
+  const outside = temporaryFolder();
+  writeFileSync(join(outside, 'x.xmind'), mapOf('secret'));
+  symlinkSync(outside, join(root, 'Linked'));
+  symlinkSync(join(outside, 'x.xmind'), join(root, 'Linked.xmind'));
+  const escape = join('..', outside.split('/').at(-1)!, 'x.xmind');
+  const bad = ['../x.xmind', escape, '/etc/x.xmind', join(outside, 'x.xmind'), 'a/../../x.xmind', '.mindmap/x.xmind', 'Linked/x.xmind', 'Linked.xmind'];
+  const refused = expect.objectContaining({ code: expect.stringMatching(/^(bad-path|missing|exists)$/) });
+  for (const path of bad) {
+    for (const attempt of [
+      () => store.read(path),
+      () => store.save(path, mapOf('evil'), 'x'),
+      () => store.duplicate(path),
+      () => store.move(path, 'Mine.xmind'),
+      () => store.move('Plan.xmind', path),
+      () => store.trash(path),
+      () => store.thumbnail(path),
+      () => store.createFolder(path.replace('.xmind', '')),
+    ]) {
+      await expect(attempt()).rejects.toEqual(refused);
+    }
+    if (path !== 'Linked.xmind') await expect(store.create(path, mapOf('evil'))).rejects.toEqual(refused);
+  }
+  await store.create('Linked.xmind', mapOf('beside'));
+  expect(readdirSync(outside)).toEqual(['x.xmind']);
+  expect(readFileSync(join(outside, 'x.xmind'))).toEqual(Buffer.from(mapOf('secret')));
+});
+
+test('a failed save leaves everything as it was', async () => {
+  const { root, store, titleIn, leftovers } = await setUp({ 'Work/Plan.xmind': mapOf('one') });
+  const { version } = await store.read('Work/Plan.xmind');
+  chmodSync(join(root, 'Work'), 0o555);
+  try {
+    const error = await store.save('Work/Plan.xmind', mapOf('two'), version).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(StoreError);
+  } finally {
+    chmodSync(join(root, 'Work'), 0o755);
+  }
+  // Fails after the new file was already written.
+  chmodSync(join(root, '.mindmap'), 0o555);
+  try {
+    await expect(store.save('Work/Plan.xmind', mapOf('two'), version)).rejects.toThrow();
+  } finally {
+    chmodSync(join(root, '.mindmap'), 0o755);
+  }
+  expect(titleIn('Work/Plan.xmind')).toBe('one');
+  expect(leftovers()).toEqual([]);
+  await store.save('Work/Plan.xmind', mapOf('two'), version); // and the store goes on working
+});
+
+test('removes what a crash left behind, and nothing else', async () => {
+  const { root } = await setUp({ 'Work/.0123456789abcdef.mindmap-tmp': 'half', 'Work/mine.mindmap-tmp': 'keep' });
+  expect(readdirSync(join(root, 'Work'))).toEqual(['mine.mindmap-tmp']);
+});
+
+test('says at the start when the folder cannot be used', async () => {
+  const root = temporaryFolder();
+  await expect(openStore(join(root, 'none'))).rejects.toThrow();
+  chmodSync(root, 0o555);
+  await expect(openStore(root)).rejects.toThrow();
+});
+
+test('draws pictures', async () => {
+  const { store } = await setUp({ 'Plan.xmind': mapOf('one'), 'old.xmind': fixture('xmind-8'), 'bad.xmind': 'x' });
+  expect(await store.thumbnail('Plan.xmind')).toContain('>one</text>');
+  await expect(store.thumbnail('old.xmind')).rejects.toEqual(code('not-a-map'));
+  await expect(store.thumbnail('bad.xmind')).rejects.toEqual(code('not-a-map'));
+});
+
+test('a file that cannot be read can still be fetched, renamed and deleted', async () => {
+  const { store } = await setUp({ 'old.xmind': fixture('xmind-8') });
+  expect((await store.read('old.xmind')).bytes).toEqual(fixture('xmind-8'));
+  await store.move('old.xmind', 'older.xmind');
+  expect(await store.duplicate('older.xmind')).toBe('older copy.xmind');
+  await store.trash('older.xmind');
+});
