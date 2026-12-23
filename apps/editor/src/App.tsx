@@ -1,5 +1,5 @@
 import { openXmind, saveXmind, type Scene, type Sheet, type Workbook } from '@mindmap/core';
-import { useEffect, useEffectEvent, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { BrowserMeasure } from './browserMeasure.ts';
 import { Editor } from './Editor.tsx';
 import { describeProblem, download, readFile, withoutExtension } from './files.ts';
@@ -30,7 +30,13 @@ export function App({ measure, loadFonts, onFontsLoaded }: Props) {
   const [saved, setSaved] = useState<Workbook | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastRequest = useRef(0);
-  const hasUnsavedChanges = map !== null && current !== saved;
+  const [typed, setTyped] = useState<string | null>(null);
+  const hasUnsavedChanges = map !== null && (current !== saved || typed !== null);
+  /** What would be lost right now, for code that has been waiting for something. */
+  const unsaved = useRef<{ map: string; current: Workbook | null; typed: string | null } | null>(null);
+  useLayoutEffect(() => {
+    unsaved.current = hasUnsavedChanges ? { map: map.name, current, typed } : null;
+  });
 
   useEffect(() => {
     if (!hasUnsavedChanges) return;
@@ -47,7 +53,8 @@ export function App({ measure, loadFonts, onFontsLoaded }: Props) {
 
   async function open(file: File | undefined) {
     if (!file) return;
-    if (hasUnsavedChanges && !confirm(`Open ${file.name}? Your changes to ${map.name} have not been saved.`)) return;
+    const agreed = unsaved.current;
+    if (agreed && !confirmLoss(file.name, agreed.map)) return;
     const request = ++lastRequest.current;
     try {
       const workbook = openXmind(await readFile(file));
@@ -55,6 +62,9 @@ export function App({ measure, loadFonts, onFontsLoaded }: Props) {
       if (request !== lastRequest.current) return; // another file was chosen in the meantime
       const sceneOf = createScenes(measure);
       workbook.sheets.forEach(sceneOf); // so that contents that cannot be drawn are a problem now, not later
+      const now = unsaved.current; // there may have been changes while the file was loading
+      const isNew = now && (now.current !== agreed?.current || now.typed !== agreed.typed);
+      if (isNew && !confirmLoss(file.name, now.map)) return;
       setMap({ id: request, name: withoutExtension(file.name), workbook, sceneOf });
       setCurrent(workbook);
       setSaved(workbook);
@@ -118,6 +128,7 @@ export function App({ measure, loadFonts, onFontsLoaded }: Props) {
           sceneOf={map.sceneOf}
           measure={measure}
           onChange={setCurrent}
+          onTyping={setTyped}
           fileActions={fileActions}
           notice={notice}
         />
@@ -135,4 +146,8 @@ export function App({ measure, loadFonts, onFontsLoaded }: Props) {
       )}
     </div>
   );
+}
+
+function confirmLoss(file: string, map: string): boolean {
+  return confirm(`Open ${file}? Your changes to ${map} have not been saved.`);
 }

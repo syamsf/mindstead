@@ -135,12 +135,8 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
   // The map can also move beneath a pointer that is standing still.
   useLayoutEffect(() => redraw(), [viewport]);
 
-  function dropFor({ keys, key, from }: Gesture, at: Point): Drop | null {
-    const drop = dropAt(scene, keys, at);
-    const box = scene.nodes.find(node => node.key === key)?.box;
-    if (!drop || !box || !('floating' in drop.to)) return drop;
-    // It lands where its outline is, wherever it was taken hold of.
-    return { to: { floating: { x: box.x + box.w / 2 + at.x - from.x, y: box.y + box.h / 2 + at.y - from.y } } };
+  function dropFor({ keys, from }: Gesture, at: Point): Drop | null {
+    return dropAt(scene, keys, at, { x: at.x - from.x, y: at.y - from.y });
   }
 
   function scrollNearEdges(current: Gesture) {

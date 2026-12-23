@@ -1,5 +1,5 @@
 import { FLAG_WIDTH, measureTopic, type MeasureText, type Rect, type SceneNode, type TopicSize } from '@mindmap/core';
-import type { ClipboardEvent, CSSProperties, KeyboardEvent, Ref } from 'react';
+import { useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import { commandFor, IS_MAC, type Command } from './keyboard.ts';
 import type { Viewport } from './viewport.ts';
 
@@ -33,6 +33,9 @@ export function TitleEditor({ ref, node, viewport, measure, background, draft, o
   const isTyping = draft !== null;
   const clipboard = isTyping ? undefined : onClipboard;
 
+  /** Whether an input method started this title, so that giving up on it is giving up on the title. */
+  const isStartedByMethod = useRef(false);
+
   function onKeyDown(event: KeyboardEvent) {
     // 229 marks keys an input method is using, also where isComposing is already false.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -65,8 +68,17 @@ export function TitleEditor({ ref, node, viewport, measure, background, draft, o
       onCopy={clipboard}
       onCut={clipboard}
       onPaste={clipboard}
-      onCompositionStart={event => onDraft(event.currentTarget.value)}
-      onInput={event => onDraft(event.currentTarget.value)}
+      onCompositionStart={event => {
+        isStartedByMethod.current = !isTyping;
+        onDraft(event.currentTarget.value);
+      }}
+      onCompositionEnd={event => {
+        if (isStartedByMethod.current && event.currentTarget.value === '') onCancel();
+        isStartedByMethod.current = false;
+      }}
+      onInput={event => {
+        if (isTyping || event.currentTarget.value !== '') onDraft(event.currentTarget.value);
+      }}
       onBlur={event => {
         // When the whole window loses the focus, the field is still the active element.
         if (document.activeElement !== event.currentTarget) onCommit();

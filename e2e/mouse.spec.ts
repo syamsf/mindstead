@@ -51,6 +51,36 @@ test('the middle button moves the map and leaves the selection alone', async ({ 
   expect(await selected(page)).toEqual(['b']);
 });
 
+test('the middle button never pastes, though Linux uses it for that', async ({ page }) => {
+  const elsewhere = await page.context().newPage();
+  await elsewhere.setContent('<p>PRIMARY TEXT</p>');
+  await elsewhere.getByText('PRIMARY').click({ clickCount: 3 });
+  await openColumn(page);
+  await page.bringToFront();
+  const all = await titles(page);
+  await page.mouse.click(EMPTY.x, EMPTY.y, { button: 'middle' });
+  await page.mouse.move(EMPTY.x, EMPTY.y);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(EMPTY.x + 60, EMPTY.y - 30, { steps: 3 });
+  await page.mouse.up({ button: 'middle' });
+  await page.waitForTimeout(200); // a paste would arrive a little later
+  expect(await titles(page)).toEqual(all);
+});
+
+test('floating topics dragged together keep their places among each other', async ({ page }) => {
+  const floating = (title: string, x: number, y: number) => ({ title, position: { x, y } });
+  await openMap(page, { title: 'root', children: { detached: [floating('A', -300, -200), floating('B', 200, -150), floating('C', 250, 200)] } });
+  const places = () => Promise.all(['A', 'B', 'C'].map(title => centerOf(page, title)));
+  const before = await places();
+  await topic(page, 'A').click();
+  await topic(page, 'B').click({ modifiers: ['Shift'] });
+  await topic(page, 'C').click({ modifiers: ['Shift'] });
+  await dragTo(page, before[2]!, { x: before[2]!.x + 20, y: before[2]!.y + 10 });
+  await page.mouse.up();
+  const after = await places();
+  expect(after.map((p, i) => [Math.round(p.x - before[i]!.x), Math.round(p.y - before[i]!.y)])).toEqual([[20, 10], [20, 10], [20, 10]]);
+});
+
 test('drops a topic into another', async ({ page }) => {
   await openColumn(page);
   await dragAndUndo(page, 'a', await centerOf(page, 'c'), async () => {

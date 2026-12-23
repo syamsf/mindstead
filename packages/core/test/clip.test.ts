@@ -174,3 +174,16 @@ test('copies a real branch between real files', () => {
   expect((next.sheets as Sheet[])[0]).toBe(to.sheets[0]);
   expect(Object.keys(next.entries).length).toBeGreaterThan(Object.keys(to.entries).length);
 });
+
+test('long runs of spaces do not take long', () => {
+  const spaces = ' '.repeat(40_000);
+  const start = performance.now();
+  expect(textToTopics(`a${spaces}b${spaces}`)[0]!.title).toBe(`a${spaces}b`);
+  expect(topicsToText([{ title: `a${spaces}b` }])).toBe(`a${spaces}b`);
+  expect(performance.now() - start).toBeLessThan(200);
+});
+
+test('every kind of line end separates topics', () => {
+  expect(textToTopics('one\nfirst\u2028second\u2029third\r\nfour').map(topic => topic.title)).toEqual(['one', 'first', 'second', 'third', 'four']);
+  expect(topicsToText([{ title: 'one \r\n two\u2028three' }])).toBe('one two three');
+});

@@ -8,10 +8,8 @@ import { unfold, type Edit } from './topics.ts';
 export type Place =
   /** `joins` is the neighbor to share a side with, where an unbalanced map changes sides. */
   | { parent: string; index: number; joins: 'previous' | 'next' }
-  /** A new floating topic, by its center as seen from the center of the central topic. */
-  | { floating: { x: number; y: number } };
-
-const FLOATING_STEP = 50;
+  /** Floating, each topic by its key at its own center, as seen from the center of the central topic. Others stay. */
+  | { floating: Record<string, { x: number; y: number }> };
 
 export function deleteTopics(sheet: Sheet, keys: string[]): Edit | null {
   const doomed = movable(sheet, keys);
@@ -20,7 +18,7 @@ export function deleteTopics(sheet: Sheet, keys: string[]): Edit | null {
 
   const last = doomed.at(-1)!;
   const selected = topicAt(sheet, neighborOf(sheet, last, key => doomed.some(gone => isWithin(key, gone))))!;
-  return { sheet: withoutDeadRelationships(sheet, next), selection: keysOf(next, new Set([successorOf(selected)])) };
+  return { sheet: next, selection: keysOf(next, new Set([successorOf(selected)])) };
 }
 
 export function moveTopics(sheet: Sheet, keys: string[], to: Place): Edit | null {
@@ -29,14 +27,16 @@ export function moveTopics(sheet: Sheet, keys: string[], to: Place): Edit | null
   const topics = moving.map(key => topicAt(sheet, key)!);
 
   if ('floating' in to) {
-    const placed = topics.map((topic, i) => ({ ...topic, position: { x: to.floating.x, y: to.floating.y + i * FLOATING_STEP } }));
-    const isAlreadyThere = moving.every((key, i) => {
-      const old = topics[i]!.position;
-      return parentKey(key) === null && old?.x === placed[i]!.position.x && old.y === placed[i]!.position.y;
-    });
-    if (isAlreadyThere) return null;
-    const { sheet: next } = rebuild(sheet, new Set(topics), { floating: new Map(topics.map((topic, i) => [topic, placed[i]!])) });
-    return { sheet: next, selection: keysOf(next, new Set(placed)) };
+    const placed = new Map<Topic, Topic>();
+    for (const [i, key] of moving.entries()) {
+      const position = to.floating[key];
+      const topic = topics[i]!;
+      const old = parentKey(key) === null ? topic.position : undefined;
+      if (position && (old?.x !== position.x || old.y !== position.y)) placed.set(topic, { ...topic, position });
+    }
+    if (placed.size === 0) return null;
+    const { sheet: next, successorOf } = rebuild(sheet, new Set(placed.keys()), { floating: placed });
+    return { sheet: next, selection: keysOf(next, new Set(topics.map(topic => placed.get(topic) ?? successorOf(topic)))) };
   }
 
   const parent = topicAt(sheet, to.parent);
@@ -142,7 +142,7 @@ function rebuild(sheet: Sheet, removed: Set<unknown>, insertion?: Insertion) {
 
   const rootTopic = rebuildFloating(rebuildTopic(sheet.rootTopic));
   successors.set(sheet.rootTopic, rootTopic);
-  return { sheet: { ...sheet, rootTopic }, successorOf: (topic: Topic) => successors.get(topic) ?? topic };
+  return { sheet: withoutDeadRelationships(sheet, { ...sheet, rootTopic }), successorOf: (topic: Topic) => successors.get(topic) ?? topic };
 }
 
 function isSameArrangement(before: Sheet, after: Sheet, key: string): boolean {
@@ -168,20 +168,22 @@ function keysOf(sheet: Sheet, topics: Set<Topic>): string[] {
   return keys;
 }
 
-/** Drops relationships that ended on a topic that `after` no longer has. Ones broken before stay. */
+/** Drops relationships that ended on something `after` no longer has. Ones broken before stay. */
 function withoutDeadRelationships(before: Sheet, after: Sheet): Sheet {
   if (!Array.isArray(after.relationships)) return after;
-  const left = topicIds(after.rootTopic);
-  const gone = new Set([...topicIds(before.rootTopic)].filter(id => !left.has(id)));
+  const left = idsIn(after.rootTopic);
+  const gone = new Set([...idsIn(before.rootTopic)].filter(id => !left.has(id)));
   const relationships = after.relationships.filter(r => !isObject(r) || !(gone.has(r.end1Id) || gone.has(r.end2Id)));
   return relationships.length === after.relationships.length ? after : { ...after, relationships };
 }
 
-/** Ids of a topic and all topics beneath it, including summaries and callouts. */
-function topicIds(topic: Topic, ids = new Set<unknown>()): Set<unknown> {
-  if (topic.id !== undefined) ids.add(topic.id);
+/** Everything a relationship can end on: a topic, all topics beneath it, and their boundaries and summaries. */
+function idsIn(topic: Topic, ids = new Set<unknown>()): Set<unknown> {
+  for (const { id } of [topic, ...objectsIn(topic.boundaries), ...objectsIn(topic.summaries)]) {
+    if (id !== undefined) ids.add(id);
+  }
   for (const list of Object.values(topic.children ?? {})) {
-    for (const child of objectsIn(list)) topicIds(child, ids);
+    for (const child of objectsIn(list)) idsIn(child, ids);
   }
   return ids;
 }

@@ -166,11 +166,19 @@ export function topicsToText(topics: Topic[]): string {
   const lines: string[] = [];
   function write(topic: Topic, level: number) {
     const title = typeof topic.title === 'string' ? topic.title : '';
-    lines.push('\t'.repeat(level) + title.replace(/\s*[\r\n]+\s*/g, ' '));
+    lines.push('\t'.repeat(level) + onOneLine(title));
     for (const child of attached(topic)) write(child, level + 1);
   }
   for (const topic of topics) write(topic, 0);
   return lines.join('\n');
+}
+
+/** Line ends, including the ones word processors put within a paragraph. */
+const LINE_END = /\r\n|[\r\n\u2028\u2029]/;
+
+function onOneLine(title: string): string {
+  const lines = title.split(LINE_END);
+  return lines.length === 1 ? title : lines.map(line => line.trim()).filter(Boolean).join(' ');
 }
 
 /** Topics from text in which deeper lines are indented further, by tabs or spaces. */
@@ -179,8 +187,10 @@ export function textToTopics(text: string): Topic[] {
   /** The topics the next line can go beneath, outermost first. */
   const open: { indent: number; children: Topic[]; topic: Topic }[] = [];
   let count = 0;
-  for (const line of text.slice(0, MAX_TEXT).split(/\r\n|\r|\n/)) {
-    const [, space = '', title = ''] = /^(\s*)(?:[-*•]\s+)?(.*?)\s*$/.exec(line) ?? [];
+  for (const line of text.slice(0, MAX_TEXT).split(LINE_END)) {
+    // The title is not part of the pattern: matching up to its trailing spaces would be very slow for long lines.
+    const [start, space] = /^(\s*)(?:[-*•]\s+)?/.exec(line) as unknown as [string, string];
+    const title = line.slice(start.length).trimEnd();
     if (title === '') continue;
     if (++count > MAX_TOPICS) break;
     const indent = [...space].reduce((width, character) => width + (character === '\t' ? 4 : 1), 0);

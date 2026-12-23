@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { buildScene, openXmind, type MeasureText, type Topic } from '../src/index.ts';
-import { dropAt } from '../src/layout/drop.ts';
+import { dropAt as dropAfterMove } from '../src/layout/drop.ts';
 import { isWithin } from '../src/topic/path.ts';
 import { fixture } from './helpers.ts';
 
@@ -21,6 +21,7 @@ const scene = (structureClass: string) =>
     measure,
   );
 type Scene = ReturnType<typeof scene>;
+const dropAt = (s: Scene, keys: string[], point: { x: number; y: number }, moved = { x: 0, y: 0 }) => dropAfterMove(s, keys, point, moved);
 const node = (s: Scene, title: string) => s.nodes.find(n => n.topic.title === title)!;
 /** A point in a topic's box; 0,0 is the top left corner and 1,1 the bottom right. */
 const at = (s: Scene, title: string, fx: number, fy: number) => {
@@ -66,9 +67,15 @@ test('where the order runs upwards, above means later in the file', () => {
 });
 
 test('far from everything means floating', () => {
-  const point = { x: 5000, y: -4000 };
-  expect(dropAt(logic, ['r.0'], point)).toEqual({ to: { floating: point } });
-  expect(dropAt(logic, ['f0'], { x: 20, y: 600 })).toEqual({ to: { floating: { x: 20, y: 600 } } });
+  const moved = { x: 5000, y: -4000 };
+  const landing = (title: string) => {
+    const { x, y } = at(logic, title, 0.5, 0.5);
+    return { x: x + 5000, y: y - 4000 };
+  };
+  // Each topic lands where its outline is, so they keep their places among each other.
+  expect(dropAt(logic, ['r.0', 'r.1', 'f0'], landing('b'), moved)).toEqual({
+    to: { floating: { 'r.0': landing('a'), 'r.1': landing('b'), f0: { x: 5000, y: -3400 } } },
+  });
   const { box } = node(logic, 'floating');
   const under = box.y + box.h;
   expect(dropAt(logic, ['r.0'], { x: 0, y: under + 59 })).toHaveProperty('into');
@@ -98,6 +105,11 @@ test('on the dragged branch itself nothing happens, but a floating topic can be 
   expect(dropAt(logic, ['r.0'], at(logic, 'a', 0.9, 0.9))).toBeNull();
   expect(dropAt(logic, ['r.0'], at(logic, 'a1', 0.5, 0.5))).toBeNull();
   const close = buildScene({ rootTopic: { title: 'root', children: { detached: [{ title: 'floating', position: { x: 0, y: 60 } }] } } }, measure);
-  const point = at(close, 'floating', 0.6, 0.6);
-  expect(dropAt(close, ['f0'], point)).toEqual({ to: { floating: point } });
+  expect(dropAt(close, ['f0'], at(close, 'floating', 0.6, 0.6), { x: 5, y: 3 })).toEqual({ to: { floating: { f0: { x: 5, y: 63 } } } });
+});
+
+test('nudging a floating topic leaves selected topics in the tree alone', () => {
+  const nudge = dropAt(logic, ['r.0', 'f0'], at(logic, 'floating', 0.5, 0.5), { x: 5, y: 0 });
+  expect(nudge).toEqual({ to: { floating: { f0: { x: 5, y: 600 } } } });
+  expect(dropAt(logic, ['r.0', 'f0'], at(logic, 'a', 0.5, 0.5), { x: 5, y: 0 })).toBeNull();
 });

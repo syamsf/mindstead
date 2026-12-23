@@ -20,12 +20,15 @@ export interface Drop {
 const REACH = 60;
 const LINE_GAP = 4;
 
-/** Null where a drop would change nothing. */
-export function dropAt(scene: Scene, dragged: string[], point: Point): Drop | null {
+/** For a pointer at `point` that has moved by `moved`. Null where a drop would change nothing. */
+export function dropAt(scene: Scene, dragged: string[], point: Point, moved: Point): Drop | null {
   if (dragged.length === 0 || dragged.includes('r')) return null;
   const isDragged = (node: SceneNode) => dragged.some(key => isWithin(node.key, key));
   const over = scene.nodes.find(node => distanceTo(node, point) === 0 && isDragged(node));
-  if (over) return over.kind === 'floating' ? { to: { floating: point } } : null;
+  if (over) {
+    // Still above where it was: a floating topic is being nudged, and one in the tree stays there.
+    return over.key.startsWith('f') ? floatingAt(scene, dragged.filter(key => /^f\d+$/.test(key)), moved) : null;
+  }
   const targets = scene.nodes.filter(node => !isDragged(node));
   let nearest: SceneNode | undefined;
   let distance = Infinity;
@@ -33,9 +36,17 @@ export function dropAt(scene: Scene, dragged: string[], point: Point): Drop | nu
     const d = distanceTo(node, point);
     if (d < distance) [nearest, distance] = [node, d];
   }
-  if (!nearest || distance > REACH) return { to: { floating: point } };
+  if (!nearest || distance > REACH) return floatingAt(scene, dragged, moved);
   const place = placeAt(nearest, point);
   return place === 'into' ? dropInto(nearest) : dropBeside(nearest, place);
+}
+
+/** Each topic lands where its outline is shown, which also keeps their places among each other. */
+function floatingAt(scene: Scene, keys: string[], moved: Point): Drop | null {
+  const places = scene.nodes.flatMap(({ key, box }) =>
+    keys.includes(key) ? [[key, { x: box.x + box.w / 2 + moved.x, y: box.y + box.h / 2 + moved.y }]] : [],
+  );
+  return places.length > 0 ? { to: { floating: Object.fromEntries(places) } } : null;
 }
 
 function distanceTo({ box }: SceneNode, { x, y }: Point): number {

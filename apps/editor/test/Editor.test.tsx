@@ -171,3 +171,45 @@ test('of two files opened quickly, the last one is shown', async () => {
   });
   expect(titles()).toEqual(['second']);
 });
+
+test('a title still being typed counts as an unsaved change', async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  await openMap(t('root', t('a')));
+  await user.click(topic('a'));
+  await user.keyboard('{F2}');
+  expect(leavingIsStopped()).toBe(false);
+  await user.keyboard('long title');
+  expect(leavingIsStopped()).toBe(true);
+  const file = new File([new Uint8Array(buildXmind([{ rootTopic: t('other') }]))], 'other.xmind');
+  fireEvent.drop(screen.getByRole('main'), { dataTransfer: { files: [file] } });
+  expect(confirm).toHaveBeenCalledOnce();
+  await user.keyboard('{Enter}');
+  expect(titles()).toEqual(['root', 'along title']);
+});
+
+test('asks again when something is changed while the next file loads', async () => {
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  await openMap(t('root'));
+  const other = new File([new Uint8Array(buildXmind([{ rootTopic: t('other') }]))], 'other.xmind');
+  let arrive = () => {};
+  vi.spyOn(files, 'readFile').mockImplementation(async file => {
+    await new Promise<void>(resolve => (arrive = resolve));
+    return new Uint8Array(await file.arrayBuffer());
+  });
+  const drop = () => fireEvent.drop(screen.getByRole('main'), { dataTransfer: { files: [other] } });
+  drop();
+  expect(confirm).not.toHaveBeenCalled();
+  await user.keyboard('{Tab}');
+  arrive();
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+  await act(async () => {});
+  expect(titles()).toEqual(['root', 'Main topic 1']);
+
+  confirm.mockReturnValue(true);
+  drop();
+  arrive();
+  await waitFor(() => expect(titles()).toEqual(['other']));
+  expect(confirm).toHaveBeenCalledTimes(2); // agreed once, and nothing changed since
+});

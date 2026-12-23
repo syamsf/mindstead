@@ -67,7 +67,7 @@ function edited(workbook: Workbook): Workbook {
   const summarized = summarizedKey(sheet().rootTopic, 'r');
   if (summarized) edit('delete inside a summary', s => deleteTopics(s, [summarized]));
   edit('move', s => moveTopics(s, ['r.0.1'], { parent: 'r.2', index: 0, joins: 'previous' }));
-  edit('float', s => moveTopics(s, ['r.1'], { floating: { x: 300, y: 500 } }));
+  edit('float', s => moveTopics(s, ['r.1'], { floating: { 'r.1': { x: 300, y: 500 } } }));
   edit('add a floating topic', s => addFloating(s, { x: -300, y: 500 }));
   edit('collapse', s => setFolded(s, ['r.0'], true));
   const clip = copyTopics(moment.workbook, moment.sheetIndex, ['r']);

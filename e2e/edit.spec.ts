@@ -33,6 +33,16 @@ test('the first characters can come from an input method', async ({ page }) => {
   expect(await titles(page)).toEqual(['root', '👨‍👩‍👧 ok']);
 });
 
+test('giving up on an input method leaves the title alone', async ({ page }) => {
+  await openMap(page, t('root', t('main'), t('other')));
+  await topic(page, 'main').click();
+  const cdp = await page.context().newCDPSession(page);
+  for (const text of ['c', '']) await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  await topic(page, 'other').click();
+  expect(await titles(page)).toEqual(['root', 'main', 'other']);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
 test('while typing, the field lies over its topic', async ({ page }) => {
   await openMap(page, { ...t('root', t('a main topic'), t('second')), structureClass: right });
   const field = page.getByLabel('Topic text');

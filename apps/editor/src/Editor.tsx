@@ -38,13 +38,15 @@ interface Props {
   sceneOf: (sheet: Sheet) => Scene;
   measure: MeasureText;
   onChange: (workbook: Workbook) => void;
+  /** The title being typed, if it differs from the topic's, or null. */
+  onTyping: (title: string | null) => void;
   /** Buttons for the file itself, at the end of the top bar. */
   fileActions: ReactNode;
   /** Messages shown between the top bar and the map. */
   notice: ReactNode;
 }
 
-export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions, notice }: Props) {
+export function Editor({ name, workbook, sceneOf, measure, onChange, onTyping, fileActions, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   const [viewport, setViewport] = useState<Viewport>({ scale: 1, x: 0, y: 0 });
   /** Goes up whenever another sheet comes into view, which is when the map is fitted to the screen. */
@@ -72,6 +74,8 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
   const primary = scene.nodes.find(node => node.key === present.selection.at(-1)) ?? null;
 
   useEffect(() => onChange(present.workbook), [present.workbook]);
+  const typed = draft === (primary?.topic.title ?? '') ? null : draft;
+  useEffect(() => onTyping(typed), [typed]);
 
   function screenSize() {
     const { width, height } = canvas.current!.getBoundingClientRect();
@@ -180,6 +184,11 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
     focusMap();
   }
 
+  function onMouseUp(event: MouseEvent) {
+    // On Linux the middle button would paste the last selected text, from any program, into the focused field.
+    if (event.button === 1 && !isOwnField(event.target)) event.preventDefault();
+  }
+
   // Topics are only drawn again when this changes, so it reaches the current state through refs.
   const foldNow = useRef<(key: string, isFolded: boolean) => void>(null);
   useLayoutEffect(() => {
@@ -188,7 +197,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
   const fold = useCallback((key: string, isFolded: boolean) => foldNow.current!(key, isFolded), []);
 
   return (
-    <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown}>
+    <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
       <header className="bar">
         <h1 className="title">{name}</h1>
         <Toolbar

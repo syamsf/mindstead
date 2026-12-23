@@ -73,6 +73,26 @@ test('a summary that loses all its topics takes its relationships along', () => 
   expect(left).toEqual([]);
 });
 
+test('no change leaves a relationship without its end', () => {
+  const s: Sheet = deepFreeze({
+    rootTopic: {
+      title: 'root',
+      summaries: [{ id: 's', range: '(0,0)', topicId: 'sum' }],
+      boundaries: [{ id: 'box', range: '(0,0)' }],
+      children: { attached: [t('a'), t('b')], summary: [t('sum')] },
+    },
+    relationships: [
+      { id: 'r1', end1Id: 'sum', end2Id: 'b' },
+      { id: 'r2', end1Id: 'b', end2Id: 'box' },
+      { id: 'r3', end1Id: 'a', end2Id: 'b' },
+    ],
+  });
+  expect(relationships(moveTopics(s, ['r.0'], into('r.1', 0)))).toEqual(['r3']);
+  expect(relationships(moveTopics(s, ['r.0'], { floating: { 'r.0': { x: 0, y: 0 } } }))).toEqual(['r3']);
+  expect(relationships(deleteTopics(s, ['r.0']))).toEqual([]);
+  expect(relationships(moveTopics(s, ['r.1'], into('r', 0, 'next')))).toEqual(['r1', 'r2', 'r3']);
+});
+
 test('links to a deleted topic are kept', () => {
   const s: Sheet = { rootTopic: t('root', t('a'), { ...t('b'), href: 'xmind:#a' }) };
   expect(topicAt(deleteTopics(s, ['r.0'])!.sheet, 'r.0')!.href).toBe('xmind:#a');
@@ -100,7 +120,8 @@ test('impossible and empty moves give null', () => {
   expect(moveTopics(sheet, ['r.0.1'], into('r.0', 2))).toBeNull();
   expect(moveTopics(sheet, ['r'], into('r.0', 0))).toBeNull();
   expect(moveTopics(sheet, ['r.0'], into('r.9', 0))).toBeNull();
-  expect(moveTopics(sheet, ['f0'], { floating: { x: 1, y: 2 } })).toBeNull();
+  expect(moveTopics(sheet, ['f0'], { floating: { f0: { x: 1, y: 2 } } })).toBeNull();
+  expect(moveTopics(sheet, ['f0'], { floating: {} })).toBeNull();
 });
 
 test('moving into a collapsed topic expands it', () => {
@@ -110,13 +131,16 @@ test('moving into a collapsed topic expands it', () => {
 });
 
 test('to and from floating', () => {
-  const out = moveTopics(sheet, ['r.0.1', 'r.2'], { floating: { x: 100, y: 50 } })!;
+  const out = moveTopics(sheet, ['r.0.1', 'r.2'], { floating: { 'r.0.1': { x: 100, y: 50 }, 'r.2': { x: -7, y: 300 } } })!;
   expect(draw(out.sheet)).toBe('root(a(a0(a00) a2) b(b0)) + f(f0) + g + a1 + c');
   expect(out.selection).toEqual(['f2', 'f3']);
-  expect(out.selection.map(key => topicAt(out.sheet, key)!.position)).toEqual([{ x: 100, y: 50 }, { x: 100, y: 100 }]);
+  expect(out.selection.map(key => topicAt(out.sheet, key)!.position)).toEqual([{ x: 100, y: 50 }, { x: -7, y: 300 }]);
 
-  const nudged = moveTopics(sheet, ['f0'], { floating: { x: 9, y: 9 } })!;
+  const nudged = moveTopics(sheet, ['f0'], { floating: { f0: { x: 9, y: 9 } } })!;
   expect(nudged.selection).toEqual(['f0']);
+  const partly = moveTopics(sheet, ['r.0', 'f0'], { floating: { f0: { x: 9, y: 9 } } })!;
+  expect(draw(partly.sheet)).toBe(draw(sheet));
+  expect(partly.selection).toEqual(['r.0', 'f0']);
   expect(topicAt(nudged.sheet, 'f0')).toEqual({ ...topicAt(sheet, 'f0'), position: { x: 9, y: 9 } });
 
   const back = moveTopics(sheet, ['f1'], into('r.2', 0))!;
@@ -140,7 +164,7 @@ test('an unbalanced map keeps every other topic on its side', () => {
   expect(right(moveTopics(unbalanced('2'), ['r.1'], into('r', 2, 'next')))).toBe('1'); // b dropped above c
   expect(right(moveTopics(unbalanced('2'), ['r.3'], into('r', 0, 'next')))).toBe('3');
   expect(right(moveTopics(unbalanced('2'), ['r.0.0'], into('r', 4, 'previous')))).toBe('2');
-  expect(right(moveTopics(unbalanced('2'), ['r.0'], { floating: { x: 0, y: 0 } }))).toBe('1');
+  expect(right(moveTopics(unbalanced('2'), ['r.0'], { floating: { 'r.0': { x: 0, y: 0 } } }))).toBe('1');
   expect(right(shiftTopic(unbalanced('2'), 'r.1', 1))).toBe('2');
 });
 
