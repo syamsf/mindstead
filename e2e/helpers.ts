@@ -68,3 +68,11 @@ export function thousandTopics(): T {
     Array.from({ length: n }, (_, i) => t(`${prefix}.${i}`, ...children(`${prefix}.${i}`)));
   return t('Everything', ...many(9, 'Topic', a => many(10, a, b => many(10, b))));
 }
+
+/** Closes the tab once the page would let a person go without a warning. Playwright itself skips that warning. */
+export async function closeTab(page: Page) {
+  const wouldAsk = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  await expect.poll(wouldAsk).toBe(false);
+  await page.close();
+}

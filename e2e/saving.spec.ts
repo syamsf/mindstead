@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { openXmind } from '../packages/core/src/index.ts';
-import { built, t, titles, topic } from './helpers.ts';
+import { built, closeTab, t, titles, topic } from './helpers.ts';
 import { signIn, test, type OwnServer } from './server.ts';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -40,7 +40,7 @@ test('a half-typed title is saved too', async ({ page, own }) => {
   await page.keyboard.type('half a ti');
   await expect(status(page)).toHaveText('Saved');
   await expect.poll(() => onDisk(own)).toEqual(['half a ti']);
-  await page.close();
+  await closeTab(page);
   expect(onDisk(own)).toEqual(['half a ti']);
 });
 
@@ -49,8 +49,7 @@ test('changes made while the server is away survive closing the tab', async ({ p
   await own.stop();
   await rename(page, 'a', 'offline');
   await expect(status(page)).toHaveText('Offline. Your changes are kept in this browser.');
-  await page.close({ runBeforeUnload: true });
-  await expect.poll(() => page.isClosed()).toBe(true);
+  await closeTab(page);
   expect(onDisk(own)).toEqual(['a']);
 
   await own.start();
@@ -131,7 +130,7 @@ test('leftover changes are sent from the home page alone', async ({ page, own, c
   await own.stop();
   await rename(page, 'a', 'left behind');
   await expect(status(page)).toContainText('Offline');
-  await page.close();
+  await closeTab(page);
   await own.start();
   const home = await context.newPage();
   await home.goto(own.url);
@@ -173,7 +172,7 @@ test('two tabs that open together on leftover changes do not share them', async 
   await own.stop();
   await rename(page, 'a', 'left');
   await expect(status(page)).toContainText('Offline');
-  await page.close();
+  await closeTab(page);
   await own.start();
 
   const tabs = [await context.newPage(), await context.newPage()];
@@ -184,7 +183,7 @@ test('two tabs that open together on leftover changes do not share them', async 
     const title = (await titles(tab))[1]!;
     await rename(tab, title, `work ${i}`);
     await expect(status(tab)).toContainText('Offline');
-    await tab.close();
+    await closeTab(tab);
   }
   await own.start();
   const later = await context.newPage();

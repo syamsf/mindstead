@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { openXmind } from '../packages/core/src/index.ts';
-import { built, t, topic } from './helpers.ts';
+import { built, closeTab, t, topic } from './helpers.ts';
 import { signIn, test as base, type OwnServer } from './server.ts';
 
 interface Middle {
@@ -76,7 +76,7 @@ test('nor when the tab closes right after', async ({ page, own, middle, context 
   await expect.poll(() => middle.lost).toBeGreaterThan(0);
   await rename(page, 'b', 'two');
   await expect(status(page)).toContainText('Offline');
-  await page.close();
+  await closeTab(page);
   expect(onDisk(own)).toEqual(['one', 'b']);
 
   middle.losesAnswers = false;
