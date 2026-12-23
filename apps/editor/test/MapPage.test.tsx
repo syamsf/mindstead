@@ -154,7 +154,8 @@ test('a map that was deleted can be saved as a copy or left', async () => {
   expect(await screen.findByRole('button', { name: 'New map' })).toBeVisible();
   expect(server.maps.has(path)).toBe(false);
   await pause();
-  expect(await drafts.orphans()).toHaveLength(1); // nothing is thrown away
+  expect(screen.getByRole('button', { name: 'Save as a copy' })).toBeVisible();
+  expect(drafts.stored.size).toBe(1); // nothing is thrown away
 });
 
 test('signed out while editing: signs in over the map and goes on', async () => {

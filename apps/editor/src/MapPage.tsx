@@ -80,10 +80,9 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
   /** Loads the map, with changes left over from a closed tab. `isWanted` says whether to go on after each wait. */
   async function load(isWanted: () => boolean, note?: string) {
     try {
-      const [left, found] = await Promise.all([
-        drafts.orphans().catch(() => []).then(all => all.filter(draft => draft.path === path)),
-        fetchMap().catch((error: unknown) => ({ error })),
-      ]);
+      // First the drafts, because the page before this one may still be saving.
+      const left = (await drafts.orphans().catch(() => [])).filter(draft => draft.path === path);
+      const found = await fetchMap().catch((error: unknown) => ({ error }));
       if (!isWanted()) return;
 
       const onServer = 'error' in found ? null : found;

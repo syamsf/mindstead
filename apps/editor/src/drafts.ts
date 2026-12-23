@@ -21,8 +21,8 @@ export interface Drafts {
   remove(draft: Draft): Promise<void>;
   /** The drafts of closed tabs, newest first. The others are looked after by their own tab. */
   orphans(): Promise<Draft[]>;
-  /** Says that this tab no longer looks after the draft. */
-  release(id: string): void;
+  /** Says that this page no longer looks after the draft, or will not once `after` is over. `orphans` waits for that. */
+  release(id: string, after?: Promise<void>): void;
 }
 
 /** What the file `content.json` holds. Equal texts mean equal maps. */
@@ -36,6 +36,7 @@ type Stored = Omit<Draft, 'workbook'> & { content: string };
 
 export function openDrafts(): Drafts {
   const own = new Set<string>();
+  const leaving = new Set<Promise<void>>();
   /** The files last written for each draft. They rarely change and can be large, so they are written once. */
   const written = new Map<string, Workbook['entries']>();
 
@@ -113,6 +114,7 @@ export function openDrafts(): Drafts {
     },
 
     async orphans() {
+      await Promise.all(leaving);
       let stored: Stored[] = [];
       const files = new Map<string, Workbook['entries']>();
       const read = () =>
@@ -136,9 +138,14 @@ export function openDrafts(): Drafts {
         .map(({ content, ...draft }) => ({ ...draft, workbook: { sheets: parseKeeping(content) as Sheet[], entries: files.get(draft.id) ?? {} } }));
     },
 
-    release(id) {
-      own.delete(id);
-      written.delete(id);
+    release(id, after) {
+      const letGo = () => {
+        own.delete(id);
+        written.delete(id);
+      };
+      if (!after) return letGo();
+      const done = after.then(letGo).finally(() => leaving.delete(done));
+      leaving.add(done);
     },
   };
 }

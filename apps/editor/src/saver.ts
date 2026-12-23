@@ -248,11 +248,11 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
     stop() {
       if (isFinished) return;
       finish();
-      void (async () => {
+      const isKept = (async () => {
         await running;
         await keepDraft();
-        drafts.release(id); // from here on, the home page may send it
       })();
+      drafts.release(id, isKept); // from then on, the next page may send it
     },
   };
 }

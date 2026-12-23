@@ -233,6 +233,16 @@ button.primary:hover:enabled {
   white-space: pre-line;
 }
 
+.leftovers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leftovers span:first-child {
+  flex: 1;
+}
+
 .problem {
   color: #7a1f17;
   background: #fdeceb;

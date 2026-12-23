@@ -9,6 +9,7 @@ export interface FakeDrafts extends Drafts {
 export function fakeDrafts(drafts: Draft[] = []): FakeDrafts {
   const stored = new Map(drafts.map(draft => [draft.id, draft]));
   const own = new Set<string>();
+  const leaving = new Set<Promise<void>>();
   const fake: FakeDrafts = {
     stored,
     isBroken: false,
@@ -22,8 +23,18 @@ export function fakeDrafts(drafts: Draft[] = []): FakeDrafts {
       await Promise.resolve();
       if ((stored.get(id)?.changed ?? 0) <= changed) stored.delete(id);
     },
-    orphans: async () => [...stored.values()].filter(({ id }) => !own.has(id)).sort((a, b) => b.changed - a.changed),
-    release: id => void own.delete(id),
+    async orphans() {
+      await Promise.all(leaving);
+      return [...stored.values()].filter(({ id }) => !own.has(id)).sort((a, b) => b.changed - a.changed);
+    },
+    release(id, after) {
+      if (!after) return void own.delete(id);
+      const done = after.then(() => {
+        own.delete(id);
+        leaving.delete(done);
+      });
+      leaving.add(done);
+    },
   };
   return fake;
 }

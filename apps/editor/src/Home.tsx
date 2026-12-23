@@ -1,7 +1,9 @@
 import { newWorkbook, openXmind, saveXmind } from '@mindmap/core';
 import { Fragment, useEffect, useEffectEvent, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { FormDialog, NameField } from './Dialog.tsx';
+import type { Drafts } from './drafts.ts';
 import { explain, readFile } from './files.ts';
+import { Leftovers } from './Leftovers.tsx';
 import { AppLink, MapCard } from './MapCard.tsx';
 import { Menu, type MenuItem } from './Menu.tsx';
 import { folderOf, inFolder, nameOf, navigate } from './route.ts';
@@ -9,6 +11,7 @@ import { downloadUrl, ServerError, type Library, type MapInfo, type Server } fro
 
 interface Props {
   server: Server;
+  drafts: Drafts;
   /** The folder being looked at, or '' for the top. */
   folder: string;
   onSignedOut: () => void;
@@ -19,7 +22,7 @@ type Question =
   | { about: 'new-folder' }
   | { about: 'rename' | 'move' | 'delete'; path: string; isMap: boolean };
 
-export function Home({ server, folder, onSignedOut }: Props) {
+export function Home({ server, drafts, folder, onSignedOut }: Props) {
   const [library, setLibrary] = useState<Library | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
@@ -148,6 +151,7 @@ export function Home({ server, folder, onSignedOut }: Props) {
         </button>
         <Menu label="More" items={[{ label: 'Sign out', action: () => void run('Signing out', () => server.signOut()) }]} />
       </header>
+      <Leftovers server={server} drafts={drafts} onSignedOut={onSignedOut} onSent={() => void load()} />
       {problem && (
         <div className="message problem" role="alert">
           <span>{problem}</span>

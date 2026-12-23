@@ -124,3 +124,28 @@ test('the password changes while a map is open', async ({ page, own }) => {
   expect(onDisk(own)).toEqual(['kept']);
   expect(existsSync(join(own.folder, 'Plan (my changes).xmind'))).toBe(false);
 });
+
+test('leftover changes are sent from the home page alone', async ({ page, own, context }) => {
+  await openPlan(page, own);
+  await own.stop();
+  await rename(page, 'a', 'left behind');
+  await expect(status(page)).toContainText('Offline');
+  await page.close();
+  await own.start();
+  const home = await context.newPage();
+  await home.goto(own.url);
+  await expect.poll(() => onDisk(own)).toEqual(['left behind']);
+  await expect(home.getByRole('link', { name: 'Plan' })).toBeVisible();
+  await expect(home.getByRole('list', { name: 'Changes that are not on the server' })).toHaveCount(0);
+});
+
+test('going back at once shows the change in the list', async ({ page, own }) => {
+  await openPlan(page, own);
+  await rename(page, 'a', 'quick');
+  await page.goBack(); // not with the button, which would wait
+  await expect(page.getByRole('link', { name: 'Plan' })).toBeVisible();
+  await expect.poll(() => onDisk(own)).toEqual(['quick']);
+  await page.goForward();
+  await expect(topic(page, 'quick')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

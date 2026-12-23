@@ -65,6 +65,17 @@ test('drafts of open tabs are left to them, and the rest come newest first', asy
   expect((await tab.orphans()).map(other => other.id)).not.toContain('open');
 });
 
+test('the next page in the same tab waits until the last one has let go', async () => {
+  const tab = openDrafts();
+  await tab.put(draft('one', 1));
+  let finish = () => {};
+  tab.release(id, new Promise<void>(resolve => (finish = resolve)));
+  const next = tab.orphans();
+  let isFinished = false;
+  setTimeout(() => ((isFinished = true), finish()), 300);
+  expect([await next, isFinished]).toEqual([[draft('one', 1)], true]);
+});
+
 test('two questions at once both get an answer', async () => {
   const tab = openDrafts();
   await tab.put(draft('open', 1));
