@@ -10,23 +10,22 @@ const LINE_END = /\r\n|[\r\n\u2028\u2029]/;
 const OPENED_ELSEWHERE = /^(https?|mailto|tel|ftp|file):/i;
 
 /**
- * The topic at `key` as a heading and everything beneath it as a list, also what is collapsed.
- * For the central topic, floating topics follow with headings of their own.
+ * The topic at `key` as the main heading, those right beneath it as smaller ones, and everything else as lists,
+ * also what is collapsed. For the central topic, floating topics follow like main branches.
  */
 export function toMarkdown(sheet: Sheet, key: string): string {
   const topic = topicAt(sheet, key);
   if (!topic) return '';
-  const sections = [section(topic, '#')];
-  if (key === 'r') sections.push(...detached(topic).map(floating => section(floating, '##')));
-  return `${sections.join('\n\n')}\n`;
+  const branches = [...attached(topic), ...(key === 'r' ? detached(topic) : [])];
+  const parts = [...headingOf(topic, '#'), ...branches.flatMap(branch => [...headingOf(branch, '##'), listOf(branch, '').join('\n')])];
+  return `${parts.filter(Boolean).join('\n\n')}\n`;
 }
 
-function section(topic: Topic, level: string): string {
+function headingOf(topic: Topic, level: string): string[] {
   const task = taskOf(topic);
   const state = task?.kind === 'check' ? ` (${task.isDone ? 'done' : 'to do'})` : '';
   const title = titleOf(topic).replace(/(?<=\s)#+$/, '\\$&'); // separate # signs at the end of a heading do not count
-  const parts = [`${level} ${title}${detailsOf(topic)}${state}`, noteLines(topic, '').join('\n'), listOf(topic, '').join('\n')];
-  return parts.filter(Boolean).join('\n\n');
+  return [`${level} ${title}${detailsOf(topic)}${state}`, noteLines(topic, '').join('\n')];
 }
 
 function listOf(topic: Topic, indent: string): string[] {
