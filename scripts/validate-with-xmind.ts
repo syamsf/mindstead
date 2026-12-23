@@ -17,6 +17,7 @@ import {
   deleteTopics,
   duplicateSheet,
   moveTopics,
+  newWorkbook,
   openXmind,
   pasteTopics,
   renameSheet,
@@ -119,5 +120,11 @@ for (const name of SAMPLES) {
   report(fresh.length === 0, `${name}, edited: ${fresh.length} new kinds of error`);
   for (const error of fresh) console.log(error);
 }
+const made = join(folder, 'new.xmind');
+writeFileSync(made, saveXmind(newWorkbook('New map')));
+const errors = errorsIn(made);
+report(errors.length === 0, `new map: ${errors.length} errors`);
+for (const error of errors) console.log(error);
+
 console.log(`The files are in ${folder}`);
 process.exit(failed ? 1 : 0);
