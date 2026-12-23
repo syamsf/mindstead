@@ -222,7 +222,7 @@ function contentsOf({ progress, start, due }: Extract<Task, { kind: 'plan' }>, m
   return { percent: `${Math.round(progress * 100)}%`, dates, days, daysWidth, width };
 }
 
-function datesOf(start: Day | null, due: Day | null): string | null {
+export function datesOf(start: Day | null, due: Day | null): string | null {
   if (start === null) return due === null ? null : `Until ${formatDay(due)}`;
   if (due === null) return `From ${formatDay(start)}`;
   return start === due ? formatDay(start) : `${formatDay(start)} – ${formatDay(due)}`;

@@ -74,7 +74,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r'): Scen
   return { root, background: sheetBackground(sheet), nodes: all, edges, bounds: boundsOf(all), unsupported };
 }
 
-function boundsOf(nodes: SceneNode[]): Rect {
+export function boundsOf(nodes: SceneNode[]): Rect {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   function include({ x, y, w, h }: Rect, border: number) {
     left = Math.min(left, x - border / 2);

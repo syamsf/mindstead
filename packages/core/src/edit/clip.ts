@@ -74,7 +74,7 @@ function withoutCentralParts(central: Topic): Topic {
 /** Styles and themes have ids of their own, which nothing else refers to. */
 const KEEP_IDS_IN = new Set(['style', 'theme', 'extensions']);
 
-function collectIds(value: unknown, ids = new Set<string>()): Set<string> {
+export function collectIds(value: unknown, ids = new Set<string>()): Set<string> {
   if (Array.isArray(value)) for (const item of value) collectIds(item, ids);
   else if (isObject(value)) {
     if (typeof value.id === 'string') ids.add(value.id);
@@ -176,7 +176,7 @@ export function topicsToText(topics: Topic[]): string {
 /** Line ends, including the ones word processors put within a paragraph. */
 const LINE_END = /\r\n|[\r\n\u2028\u2029]/;
 
-function onOneLine(title: string): string {
+export function onOneLine(title: string): string {
   const lines = title.split(LINE_END);
   return lines.length === 1 ? title : lines.map(line => line.trim()).filter(Boolean).join(' ');
 }

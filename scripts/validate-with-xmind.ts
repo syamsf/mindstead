@@ -19,6 +19,7 @@ import {
   moveTopics,
   newWorkbook,
   openXmind,
+  pieceWorkbook,
   pasteTopics,
   renameSheet,
   saveXmind,
@@ -119,6 +120,11 @@ for (const name of SAMPLES) {
   const fresh = save('edited', edited(workbook)).filter(error => !known.has(kindOf(error)));
   report(fresh.length === 0, `${name}, edited: ${fresh.length} new kinds of error`);
   for (const error of fresh) console.log(error);
+
+  const branch = pieceWorkbook(workbook, { name: '', sheetIndex: 0, root: 'r.1', crop: null });
+  const own = save('branch', branch).filter(error => !known.has(kindOf(error)));
+  report(own.length === 0, `${name}, one branch: ${own.length} new kinds of error`);
+  for (const error of own) console.log(error);
 }
 const made = join(folder, 'new.xmind');
 writeFileSync(made, saveXmind(newWorkbook('New map')));
