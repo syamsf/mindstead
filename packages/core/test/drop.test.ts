@@ -1,0 +1,95 @@
+import { expect, test } from 'vitest';
+import { buildScene, openXmind, type MeasureText, type Topic } from '../src/index.ts';
+import { dropAt } from '../src/layout/drop.ts';
+import { isWithin } from '../src/topic/path.ts';
+import { fixture } from './helpers.ts';
+
+const measure: MeasureText = (text, font) => [...text].length * font.size * 0.6;
+const t = (title: string, ...attached: Topic[]): Topic => ({ title, children: { attached } });
+const scene = (structureClass: string) =>
+  buildScene(
+    {
+      rootTopic: {
+        title: 'root',
+        structureClass,
+        children: {
+          attached: [t('a', t('a0'), t('a1')), t('b'), t('c', t('c0')), t('d')],
+          detached: [{ title: 'floating', position: { x: 0, y: 600 } }],
+        },
+      },
+    },
+    measure,
+  );
+type Scene = ReturnType<typeof scene>;
+const node = (s: Scene, title: string) => s.nodes.find(n => n.topic.title === title)!;
+/** A point in a topic's box; 0,0 is the top left corner and 1,1 the bottom right. */
+const at = (s: Scene, title: string, fx: number, fy: number) => {
+  const { box } = node(s, title);
+  return { x: box.x + box.w * fx, y: box.y + box.h * fy };
+};
+const logic = scene('org.xmind.ui.logic.right');
+const clockwise = scene('org.xmind.ui.map.clockwise');
+
+test('the middle of a topic means into it, at the end', () => {
+  expect(dropAt(logic, ['r.1'], at(logic, 'a', 0.5, 0.5))).toEqual({ to: { parent: 'r.0', index: 2, joins: 'previous' }, into: 'r.0' });
+  expect(dropAt(logic, ['r.0'], at(logic, 'root', 0.5, 0.01))).toEqual({ to: { parent: 'r', index: 4, joins: 'previous' }, into: 'r' });
+  expect(dropAt(logic, ['r.0'], at(logic, 'floating', 0.5, 0.99))).toMatchObject({ to: { parent: 'f0', index: 0 }, into: 'f0' });
+});
+
+test('the edges of a topic mean above and below it', () => {
+  const above = dropAt(logic, ['r.3'], at(logic, 'b', 0.5, 0.1))!;
+  expect(above.to).toEqual({ parent: 'r', index: 1, joins: 'next' });
+  const { box } = node(logic, 'b');
+  expect(above.line).toMatchObject({ x1: box.x, x2: box.x + box.w });
+  expect(above.line!.y).toBeLessThan(box.y);
+  expect(above).not.toHaveProperty('into');
+  const below = dropAt(logic, ['r.3'], at(logic, 'b', 0.5, 0.9))!;
+  expect(below.to).toEqual({ parent: 'r', index: 2, joins: 'previous' });
+  expect(below.line!.y).toBeGreaterThan(box.y + box.h);
+});
+
+test('beside a topic', () => {
+  expect(dropAt(logic, ['r.0'], at(logic, 'b', 1.2, 0.5))).toMatchObject({ into: 'r.1' });
+  const { x, y } = at(logic, 'b', 0.5, 0);
+  expect(dropAt(logic, ['r.3'], { x, y: y - 4 })).toMatchObject({ to: { parent: 'r', index: 1, joins: 'next' } });
+});
+
+test('left of the center, outward is left', () => {
+  const left = scene('org.xmind.ui.logic.left');
+  expect(dropAt(left, ['r.0'], at(left, 'b', -0.2, 0.5))).toMatchObject({ into: 'r.1' });
+});
+
+test('where the order runs upwards, above means later in the file', () => {
+  expect(node(clockwise, 'd').reversed).toBe(true);
+  expect(dropAt(clockwise, ['r.0'], at(clockwise, 'd', 0.5, 0.1))!.to).toEqual({ parent: 'r', index: 4, joins: 'previous' });
+  expect(dropAt(clockwise, ['r.0'], at(clockwise, 'd', 0.5, 0.9))!.to).toEqual({ parent: 'r', index: 3, joins: 'next' });
+});
+
+test('far from everything means floating', () => {
+  const point = { x: 5000, y: -4000 };
+  expect(dropAt(logic, ['r.0'], point)).toEqual({ to: { floating: point } });
+  expect(dropAt(logic, ['f0'], { x: 20, y: 600 })).toEqual({ to: { floating: { x: 20, y: 600 } } });
+  const { box } = node(logic, 'floating');
+  const under = box.y + box.h;
+  expect(dropAt(logic, ['r.0'], { x: 0, y: under + 59 })).toHaveProperty('into');
+  expect(dropAt(logic, ['r.0'], { x: 0, y: under + 61 })).not.toHaveProperty('into');
+});
+
+test('a branch cannot be dropped into itself', () => {
+  for (const name of ['xmind-2026', 'xmind-zen']) {
+    const s = buildScene(openXmind(fixture(name)).sheets[0]!, measure);
+    for (const dragged of s.nodes.filter(node => node.kind !== 'central')) {
+      for (const { box } of s.nodes) {
+        for (const fy of [0.1, 0.5, 0.9]) {
+          const drop = dropAt(s, [dragged.key], { x: box.x + box.w / 2, y: box.y + box.h * fy })!;
+          if ('parent' in drop.to) expect(isWithin(drop.to.parent, dragged.key)).toBe(false);
+        }
+      }
+    }
+  }
+});
+
+test('nothing to drop gives null', () => {
+  expect(dropAt(logic, ['r'], { x: 0, y: 0 })).toBeNull();
+  expect(dropAt(logic, [], { x: 0, y: 0 })).toBeNull();
+});
