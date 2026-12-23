@@ -289,6 +289,19 @@ button.primary:hover:enabled {
   stroke-width: 1.5;
 }
 
+.drop-parent {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.drop-hint {
+  fill: var(--focus);
+  stroke: none;
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
 .drop-mark {
   stroke-width: 3;
 }

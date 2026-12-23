@@ -1,5 +1,5 @@
 import type { Place } from '../edit/arrange.ts';
-import type { Scene, SceneNode } from '../scene/build.ts';
+import type { Rect, Scene, SceneNode } from '../scene/build.ts';
 import { indexIn, isWithin, parentKey, rawChildren } from '../topic/path.ts';
 
 interface Point {
@@ -16,29 +16,52 @@ export interface Drop {
   line?: { x1: number; x2: number; y: number };
 }
 
-/** Topics dropped farther than this from any other become floating. */
-const REACH = 60;
+/** Topics dropped farther than this from the map become floating. */
+const TREE_REACH = 300;
+/** A floating topic only takes what is dropped close to it. */
+const FLOATING_REACH = 60;
+/** How far above or below a branch still counts as level with it. */
+const BRANCH_MARGIN = 15;
 const LINE_GAP = 4;
 
 /** For a pointer at `point` that has moved by `moved`. Null where a drop would change nothing. */
 export function dropAt(scene: Scene, dragged: string[], point: Point, moved: Point): Drop | null {
   if (dragged.length === 0 || dragged.includes('r')) return null;
   const isDragged = (node: SceneNode) => dragged.some(key => isWithin(node.key, key));
-  const over = scene.nodes.find(node => distanceTo(node, point) === 0 && isDragged(node));
-  if (over) {
+  const hit = scene.nodes.filter(node => distanceTo(node.box, point) === 0);
+  const own = hit.find(isDragged);
+  if (own) {
     // Still above where it was: a floating topic is being nudged, and one in the tree stays there.
-    return over.key.startsWith('f') ? floatingAt(scene, dragged.filter(key => /^f\d+$/.test(key)), moved) : null;
+    return own.key.startsWith('f') ? floatingAt(scene, dragged.filter(key => /^f\d+$/.test(key)), moved) : null;
   }
-  const targets = scene.nodes.filter(node => !isDragged(node));
-  let nearest: SceneNode | undefined;
-  let distance = Infinity;
-  for (const node of targets) {
-    const d = distanceTo(node, point);
-    if (d < distance) [nearest, distance] = [node, d];
+  if (hit[0]) return dropOn(hit[0], point);
+
+  const staying = scene.nodes.filter(node => !isDragged(node));
+  const extents = extentsOf(staying);
+  const areas = extentsOf(scene.nodes); // with the dragged topics, whose old place still belongs to the map
+  const root = nearestBy(staying.filter(({ key }) => parentKey(key) === null), ({ key, kind }) => {
+    const distance = distanceTo(areas.get(key)!, point);
+    return distance <= (kind === 'central' ? TREE_REACH : FLOATING_REACH) ? distance : Infinity;
+  });
+  if (!root) return floatingAt(scene, dragged, moved);
+  if (root.kind === 'floating' && !isPastOuterEdge(root.box, point)) return dropInto(root);
+
+  /** The place in the tree beneath `parent` for a point that is on none of its topics. */
+  function dropBeneath(parent: SceneNode): Drop {
+    const isChild = (node: SceneNode) => parentKey(node.key) === parent.key;
+    let column = staying.filter(isChild);
+    if (parent.kind === 'central') {
+      const side = point.x < parent.box.x + parent.box.w / 2 ? 'left' : 'right';
+      // On a side that never had topics, those of the other side decide.
+      if (scene.nodes.some(node => isChild(node) && node.box.side === side)) column = column.filter(({ box }) => box.side === side);
+    }
+    const heightFrom = ({ key }: SceneNode) => distanceTo({ ...extents.get(key)!, x: point.x, w: 0 }, point);
+    const nearest = nearestBy(column, heightFrom);
+    if (!nearest) return dropInto(parent);
+    if (isPastOuterEdge(nearest.box, point) && heightFrom(nearest) <= BRANCH_MARGIN) return dropBeneath(nearest);
+    return dropBeside(nearest, point.y < nearest.box.y + nearest.box.h / 2 ? 'above' : 'below');
   }
-  if (!nearest || distance > REACH) return floatingAt(scene, dragged, moved);
-  const place = placeAt(nearest, point);
-  return place === 'into' ? dropInto(nearest) : dropBeside(nearest, place);
+  return dropBeneath(root);
 }
 
 /** Each topic lands where its outline is shown, which also keeps their places among each other. */
@@ -49,20 +72,10 @@ function floatingAt(scene: Scene, keys: string[], moved: Point): Drop | null {
   return places.length > 0 ? { to: { floating: Object.fromEntries(places) } } : null;
 }
 
-function distanceTo({ box }: SceneNode, { x, y }: Point): number {
-  const dx = Math.max(box.x - x, 0, x - (box.x + box.w));
-  const dy = Math.max(box.y - y, 0, y - (box.y + box.h));
-  return Math.hypot(dx, dy);
-}
-
-function placeAt({ box, kind }: SceneNode, { x, y }: Point): 'into' | 'above' | 'below' {
-  if (kind === 'central' || kind === 'floating') return 'into';
-  const height = (y - box.y) / box.h; // 0 at the top, 1 at the bottom
-  const isInside = x >= box.x && x <= box.x + box.w && height >= 0 && height <= 1;
-  if (isInside && height >= 0.25 && height <= 0.75) return 'into';
-  const isPastOuterEdge = box.side === 'right' ? x > box.x + box.w : x < box.x;
-  if (isPastOuterEdge && height >= 0 && height <= 1) return 'into';
-  return height < 0.5 ? 'above' : 'below';
+function dropOn(node: SceneNode, point: Point): Drop {
+  const height = (point.y - node.box.y) / node.box.h; // 0 at the top, 1 at the bottom
+  if (parentKey(node.key) === null || (height >= 0.25 && height <= 0.75)) return dropInto(node);
+  return dropBeside(node, height < 0.5 ? 'above' : 'below');
 }
 
 function dropInto(node: SceneNode): Drop {
@@ -75,4 +88,37 @@ function dropBeside({ key, box, reversed }: SceneNode, place: 'above' | 'below')
     to: { parent: parentKey(key)!, index: indexIn(key) + (isAfter ? 1 : 0), joins: isAfter ? 'previous' : 'next' },
     line: { x1: box.x, x2: box.x + box.w, y: place === 'above' ? box.y - LINE_GAP : box.y + box.h + LINE_GAP },
   };
+}
+
+/** The area each topic covers together with everything beneath it. */
+function extentsOf(nodes: SceneNode[]): Map<string, Rect> {
+  const extents = new Map<string, Rect>();
+  for (const { key, box } of nodes) {
+    for (let at: string | null = key; at !== null; at = parentKey(at)) {
+      const { x, y, w, h } = extents.get(at) ?? box;
+      const [left, top] = [Math.min(x, box.x), Math.min(y, box.y)];
+      const [right, bottom] = [Math.max(x + w, box.x + box.w), Math.max(y + h, box.y + box.h)];
+      extents.set(at, { x: left, y: top, w: right - left, h: bottom - top });
+    }
+  }
+  return extents;
+}
+
+/** The node at the smallest distance, or none if all are at Infinity. */
+function nearestBy(nodes: SceneNode[], distanceOf: (node: SceneNode) => number): SceneNode | undefined {
+  let nearest: SceneNode | undefined;
+  let smallest = Infinity;
+  for (const node of nodes) {
+    const distance = distanceOf(node);
+    if (distance < smallest) [nearest, smallest] = [node, distance];
+  }
+  return nearest;
+}
+
+function distanceTo({ x, y, w, h }: Rect, point: Point): number {
+  return Math.hypot(Math.max(x - point.x, 0, point.x - (x + w)), Math.max(y - point.y, 0, point.y - (y + h)));
+}
+
+function isPastOuterEdge({ x, w, side }: SceneNode['box'], point: Point): boolean {
+  return side === 'right' ? point.x > x + w : point.x < x;
 }

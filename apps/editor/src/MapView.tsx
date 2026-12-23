@@ -1,4 +1,4 @@
-import { isWithin, type Place, type Scene } from '@mindmap/core';
+import { isWithin, type Place, type Rect, type Scene } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { TopicNode } from './TopicNode.tsx';
 import { usePointer, type DragPicture } from './usePointer.ts';
@@ -63,7 +63,7 @@ export function MapView({ scene, onFold, ...props }: Props) {
       </g>
       {picture && (
         <g className="drag" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-          <Drag scene={scene} picture={picture} />
+          <Drag scene={scene} picture={picture} scale={viewport.scale} />
         </g>
       )}
     </svg>
@@ -103,13 +103,17 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, onFold
   );
 });
 
-function Drag({ scene, picture }: { scene: Scene; picture: DragPicture }) {
+function Drag({ scene, picture, scale }: { scene: Scene; picture: DragPicture; scale: number }) {
   if (picture.kind === 'box') {
     const { x, y, w, h } = picture.rect;
     return <rect className="selection-box" x={x} y={y} width={w} height={h} />;
   }
   const boxOf = (key: string) => scene.nodes.find(node => node.key === key)?.box;
   const { keys, moved, drop } = picture;
+  const held = boxOf(keys[0]!);
+  const outline = held && { ...held, x: held.x + moved.x, y: held.y + moved.y };
+  const parent = drop && 'parent' in drop.to ? boxOf(drop.to.parent) : undefined;
+  const isDetaching = drop !== null && 'floating' in drop.to && keys.some(key => key.startsWith('r'));
   const into = drop?.into === undefined ? undefined : boxOf(drop.into);
   return (
     <>
@@ -117,8 +121,21 @@ function Drag({ scene, picture }: { scene: Scene; picture: DragPicture }) {
         const box = boxOf(key);
         return box && <rect key={key} className="dragged" x={box.x + moved.x} y={box.y + moved.y} width={box.w} height={box.h} rx={8} />;
       })}
+      {outline && parent && <path className="drop-parent" d={joining(parent, outline)} />}
+      {outline && isDetaching && (
+        <text className="drop-hint" x={outline.x + outline.w / 2} y={outline.y + outline.h + 18 / scale} fontSize={12 / scale}>
+          Release to detach
+        </text>
+      )}
       {into && <rect className="drop-mark" x={into.x - 3} y={into.y - 3} width={into.w + 6} height={into.h + 6} rx={11} />}
       {drop?.line && <path className="drop-mark" d={`M${drop.line.x1} ${drop.line.y}H${drop.line.x2}`} />}
     </>
   );
+}
+
+/** A line between the sides of two boxes that face each other. */
+function joining(from: Rect, to: Rect): string {
+  const isRight = to.x + to.w / 2 >= from.x + from.w / 2;
+  const [start, end] = isRight ? [from.x + from.w, to.x] : [from.x, to.x + to.w];
+  return `M${start} ${from.y + from.h / 2}L${end} ${to.y + to.h / 2}`;
 }

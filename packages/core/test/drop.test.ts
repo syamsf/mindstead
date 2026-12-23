@@ -113,3 +113,46 @@ test('nudging a floating topic leaves selected topics in the tree alone', () => 
   expect(nudge).toEqual({ to: { floating: { f0: { x: 5, y: 600 } } } });
   expect(dropAt(logic, ['r.0', 'f0'], at(logic, 'a', 0.5, 0.5), { x: 5, y: 0 })).toBeNull();
 });
+
+// Tall branches, so that main topics are hundreds of pixels apart, as in most real maps.
+const branch = (name: string) => t(name, ...Array.from({ length: 8 }, (_, i) => t(`${name}${i}`, t(`${name}${i}x`))));
+const tall = buildScene({ rootTopic: { ...t('root', ...['a', 'b', 'c', 'd'].map(branch)), structureClass: 'org.xmind.ui.map.clockwise' } }, measure);
+/** Halfway between two topics. */
+const between = (one: string, other: string) => {
+  const [p, q] = [at(tall, one, 0.5, 0.5), at(tall, other, 0.5, 0.5)];
+  return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+};
+
+test('in the wide gaps between main topics, a topic stays in the tree', () => {
+  const gap = between('a', 'b');
+  expect(gap.y - at(tall, 'a', 0, 1).y).toBeGreaterThan(100);
+  // Nearer to the branch of a, then nearer to that of b: the same place.
+  for (const dy of [-60, 60]) {
+    expect(dropAt(tall, ['r.3'], { x: gap.x, y: gap.y + dy })!.to).toMatchObject({ parent: 'r', index: 1 });
+  }
+  // On the left, d is above c.
+  expect(dropAt(tall, ['r.0'], { ...between('c', 'd') })!.to).toMatchObject({ parent: 'r', index: 3 });
+});
+
+test('beyond the ends of a column, a topic becomes the first or last', () => {
+  const top = Math.min(...tall.nodes.map(n => n.box.y));
+  const x = at(tall, 'a', 0.5, 0).x;
+  expect(dropAt(tall, ['r.1'], { x, y: top - 150 })!.to).toEqual({ parent: 'r', index: 0, joins: 'next' });
+  expect(dropAt(tall, ['r.1'], { x: at(tall, 'd', 0.5, 0).x, y: top - 150 })!.to).toEqual({ parent: 'r', index: 4, joins: 'previous' });
+  expect(dropAt(tall, ['r.1'], { x, y: top - 310 })!.to).toHaveProperty('floating');
+  // The place a branch leaves behind still belongs to the map.
+  const both = ['r.0', 'r.3']; // everything at the top
+  for (const y of [top - 290, top + 10]) expect(dropAt(tall, both, { x: 0, y })!.to).toMatchObject({ parent: 'r' });
+});
+
+test('among subtopics, a topic joins the branch it is level with', () => {
+  const { x } = at(tall, 'b0', 0.5, 0);
+  expect(dropAt(tall, ['r.3'], { x, y: at(tall, 'b3', 0, 1).y + 3 })!.to).toEqual({ parent: 'r.1', index: 4, joins: 'previous' });
+  expect(dropAt(tall, ['r.3'], { x, y: at(tall, 'b7', 0, 1).y + 15 })!.to).toEqual({ parent: 'r.1', index: 8, joins: 'previous' });
+});
+
+test('a side without other topics takes one at the end', () => {
+  const two = buildScene({ rootTopic: { ...t('root', t('a'), t('b')), structureClass: 'org.xmind.ui.map.clockwise' } }, measure);
+  const { x, y } = at(two, 'b', 0.5, 0.5);
+  expect(dropAt(two, ['r.1'], { x, y: y - 90 })).toMatchObject({ to: { parent: 'r', index: 2 }, into: 'r' });
+});

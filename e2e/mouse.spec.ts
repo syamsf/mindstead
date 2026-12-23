@@ -98,6 +98,23 @@ test('drops a topic between two others', async ({ page }) => {
   });
 });
 
+test('a topic stays attached unless it is dragged well away from the map', async ({ page }) => {
+  const branch = (name: string) => t(name, ...Array.from({ length: 6 }, (_, i) => t(`${name}${i}`)));
+  await openMap(page, { ...t('root', branch('a'), branch('b'), branch('c')), structureClass: 'org.xmind.ui.logic.right' });
+  const [a, b, c] = [await centerOf(page, 'a'), await centerOf(page, 'b'), await centerOf(page, 'c')];
+  await dragTo(page, c, { x: a.x, y: (a.y + b.y) / 2 }); // far from any topic, but in their column
+  await expect(page.locator('.drop-parent')).toBeVisible();
+  await expect(page.getByText('Release to detach')).toHaveCount(0);
+  await page.mouse.up();
+  expect(await Promise.all(['a', 'c', 'b'].map(title => keyOf(page, title)))).toEqual(['r.0', 'r.1', 'r.2']);
+
+  await dragTo(page, await centerOf(page, 'c'), { x: 40, y: b.y });
+  await expect(page.getByText('Release to detach')).toBeVisible();
+  await expect(page.locator('.drop-parent')).toHaveCount(0);
+  await page.mouse.up();
+  expect(await keyOf(page, 'c')).toBe('f0');
+});
+
 test('drops a topic on empty canvas, where its outline was', async ({ page }) => {
   await openColumn(page);
   const { x, y } = await centerOf(page, 'b');

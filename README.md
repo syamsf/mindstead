@@ -44,7 +44,7 @@ On a Mac, use Cmd instead of Ctrl.
 
 With the mouse:
 
-- Drag a topic onto another, between two others, or to an empty place to make it float.
+- Drag a topic onto another, or between two others. The dashed line shows what it will join. Drag it well away from the map to make it float.
 - Drag over empty canvas to select several topics. Shift or Ctrl adds to the selection.
 - Double-click empty canvas to add a floating topic.
 - Move the map by scrolling, by dragging with Space held or with the middle button, or with a finger. Zoom with Ctrl+scroll or a trackpad pinch.
