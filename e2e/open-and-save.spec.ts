@@ -1,19 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { buildXmind } from '../packages/core/test/helpers.ts';
-
-const SAMPLE = 'packages/core/test/fixtures/xmind-2026.xmind';
+import { built, open, SAMPLE } from './helpers.ts';
 
 const filesIn = (path: string) => unzipSync(new Uint8Array(readFileSync(path)));
 const contentOf = (path: string) => JSON.parse(strFromU8(filesIn(path)['content.json']!));
-const open = (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) =>
-  page.getByLabel('Open a map').setInputFiles(file);
-const built = (sheets: unknown) => ({
-  name: 'built.xmind',
-  mimeType: 'application/octet-stream',
-  buffer: Buffer.from(buildXmind(sheets)),
-});
 
 test('open, look, save a copy: nothing is lost', async ({ page }) => {
   const outside: string[] = [];

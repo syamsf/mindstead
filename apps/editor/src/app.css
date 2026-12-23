@@ -31,6 +31,10 @@ body {
   height: 100%;
 }
 
+.editor {
+  display: contents;
+}
+
 .bar {
   display: flex;
   align-items: center;
@@ -155,11 +159,29 @@ button.primary:hover:enabled {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip; /* unlike hidden, this never scrolls towards the title field */
 }
 
-.canvas:focus {
-  outline: none; /* the selection shows where the focus is */
+.title-field {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  resize: none;
+  transform-origin: 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* Still there, so that it receives what is typed. The selection shows where the focus is. */
+.title-field[data-typing='false'] {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .map {

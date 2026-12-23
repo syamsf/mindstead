@@ -116,6 +116,7 @@ export function App({ measure, loadFonts, onFontsLoaded }: Props) {
           name={map.name}
           workbook={map.workbook}
           sceneOf={map.sceneOf}
+          measure={measure}
           onChange={setCurrent}
           fileActions={fileActions}
           notice={notice}

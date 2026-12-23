@@ -2,21 +2,25 @@ import {
   look,
   record,
   redo,
+  setTitle,
   sheetTitle,
   startHistory,
+  topicAt,
   undo,
   withEdit,
   type Edit,
   type History,
+  type MeasureText,
   type Moment,
   type Scene,
   type Sheet,
   type Workbook,
 } from '@mindmap/core';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
-import { commandFor, IS_MAC, type Command } from './keyboard.ts';
+import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
+import { fieldBox, TitleEditor } from './TitleEditor.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { fit, reveal, type Viewport } from './viewport.ts';
 
@@ -25,6 +29,7 @@ interface Props {
   /** The map as opened. Give the editor a new React key for another map. */
   workbook: Workbook;
   sceneOf: (sheet: Sheet) => Scene;
+  measure: MeasureText;
   onChange: (workbook: Workbook) => void;
   /** Buttons for the file itself, at the end of the top bar. */
   fileActions: ReactNode;
@@ -32,12 +37,15 @@ interface Props {
   notice: ReactNode;
 }
 
-export function Editor({ name, workbook, sceneOf, onChange, fileActions, notice }: Props) {
+export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   const [viewport, setViewport] = useState<Viewport>({ scale: 1, x: 0, y: 0 });
   /** Goes up whenever another sheet comes into view, which is when the map is fitted to the screen. */
   const [arrivals, setArrivals] = useState(0);
   const canvas = useRef<HTMLElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  /** The title being typed for the last selected topic, or null. */
+  const [draft, setDraft] = useState<string | null>(null);
 
   // Handlers read the history from here, so that several changes within one event build on each other.
   const latest = useRef(history);
@@ -53,6 +61,7 @@ export function Editor({ name, workbook, sceneOf, onChange, fileActions, notice 
   const { present } = history;
   const sheet = present.workbook.sheets[present.sheetIndex]!;
   const scene = sceneOf(sheet);
+  const primary = scene.nodes.find(node => node.key === present.selection.at(-1)) ?? null;
   const selection = useMemo(() => new Set(present.selection), [present.selection]);
 
   useEffect(() => onChange(present.workbook), [present.workbook]);
@@ -69,11 +78,16 @@ export function Editor({ name, workbook, sceneOf, onChange, fileActions, notice 
   useLayoutEffect(() => {
     if (!shouldReveal.current) return;
     shouldReveal.current = false;
-    const box = scene.nodes.find(node => node.key === present.selection.at(-1))?.box;
-    if (box) setViewport(v => reveal(v, box, screenSize()));
+    if (primary) setViewport(v => reveal(v, primary.box, screenSize()));
   }, [present]);
 
-  const focusMap = () => canvas.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    if (draft === null || !primary) return;
+    const box = fieldBox(primary, measure, draft);
+    setViewport(v => reveal(v, box, screenSize()));
+  }, [draft]);
+
+  const focusMap = () => field.current!.focus({ preventScroll: true });
   useEffect(focusMap, []);
 
   /** Applies an edit to the sheet being shown, as one step to undo. */
@@ -96,17 +110,41 @@ export function Editor({ name, workbook, sceneOf, onChange, fileActions, notice 
       const { selection: keys } = latest.current.present;
       const next = selectionFor(command, sceneOf(sheet), keys);
       if (next) select(next, command !== 'selectAll');
+    } else if (command === 'edit') {
+      const key = latest.current.present.selection.at(-1);
+      if (key !== undefined) startTitle(key);
     } else if (command === 'undo' || command === 'redo') {
       update((command === 'undo' ? undo : redo)(latest.current), true);
     }
   }
 
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.nativeEvent.isComposing) return;
-    const command = commandFor(event, IS_MAC);
-    if (!command) return;
+  function startTitle(key: string) {
+    select([key], true);
+    const { workbook: current, sheetIndex } = latest.current.present;
+    const title = topicAt(current.sheets[sheetIndex]!, key)?.title ?? '';
+    field.current!.value = title;
+    field.current!.setSelectionRange(title.length, title.length);
+    setDraft(title);
+  }
+
+  function endTitle(isKept: boolean) {
+    if (draft === null) return;
+    const title = field.current!.value;
+    field.current!.value = '';
+    setDraft(null);
+    const key = latest.current.present.selection.at(-1);
+    if (isKept && key !== undefined) edit(current => setTitle(current, key, title));
+  }
+
+  /** The mouse never takes the focus away from the map, and pressing anywhere ends the title being typed. */
+  const isOwnField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+  function onPointerDown(event: PointerEvent) {
+    if (event.target !== field.current) endTitle(true);
+  }
+  function onMouseDown(event: MouseEvent) {
+    if (isOwnField(event.target)) return;
     event.preventDefault();
-    run(command);
+    focusMap();
   }
 
   function pick(key: string | null, isAdding: boolean) {
@@ -117,16 +155,13 @@ export function Editor({ name, workbook, sceneOf, onChange, fileActions, notice 
   }
 
   return (
-    <>
+    <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown}>
       <header className="bar">
         <h1 className="title">{name}</h1>
         <Toolbar
           canUndo={history.done > 0}
           canRedo={history.done < history.steps.length}
-          onCommand={command => {
-            run(command);
-            focusMap();
-          }}
+          onCommand={run}
         />
         <span className="grow" />
         {fileActions}
@@ -138,8 +173,27 @@ export function Editor({ name, workbook, sceneOf, onChange, fileActions, notice 
           original layout.
         </div>
       )}
-      <main className="canvas" ref={canvas} tabIndex={-1} onKeyDown={onKeyDown}>
-        <MapView scene={scene} selection={selection} onPick={pick} viewport={viewport} onViewport={setViewport} />
+      <main className="canvas" ref={canvas}>
+        <MapView
+          scene={scene}
+          selection={selection}
+          onPick={pick}
+          onEditTitle={startTitle}
+          viewport={viewport}
+          onViewport={setViewport}
+        />
+        <TitleEditor
+          ref={field}
+          node={primary}
+          viewport={viewport}
+          measure={measure}
+          background={scene.background}
+          draft={draft}
+          onDraft={setDraft}
+          onCommit={() => endTitle(true)}
+          onCancel={() => endTitle(false)}
+          onCommand={run}
+        />
       </main>
       <footer className="bar">
         <div role="tablist" aria-label="Sheets" className="tabs">
@@ -162,7 +216,7 @@ export function Editor({ name, workbook, sceneOf, onChange, fileActions, notice 
           Fit
         </button>
       </footer>
-    </>
+    </div>
   );
 }
 

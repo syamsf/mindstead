@@ -8,17 +8,18 @@ const PIXELS_PER_LINE = 16; // for mice that report scrolling in lines
 interface Props {
   scene: Scene;
   selection: ReadonlySet<string>;
-  /** A click on a topic, or on empty canvas (null). `isAdding` is true with Shift or Ctrl held. */
+  /** A press on a topic, or on empty canvas (null). `isAdding` is true with Shift or Ctrl held. */
   onPick: (key: string | null, isAdding: boolean) => void;
+  onEditTitle: (key: string) => void;
   viewport: Viewport;
   onViewport: (update: (v: Viewport) => Viewport) => void;
 }
 
-export function MapView({ scene, selection, onPick, viewport, onViewport }: Props) {
+export function MapView({ scene, selection, onPick, onEditTitle, viewport, onViewport }: Props) {
   const svg = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
-    const element = svg.current;
+    const element = svg.current?.parentElement; // so that it also works over the title field
     if (!element) return;
     function onWheel(event: WheelEvent) {
       event.preventDefault();
@@ -43,11 +44,13 @@ export function MapView({ scene, selection, onPick, viewport, onViewport }: Prop
   const last = useRef<{ x: number; y: number } | null>(null);
   function onPointerDown(event: PointerEvent<SVGSVGElement>) {
     if (event.button > 1 || !event.isPrimary) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
     last.current = { x: event.clientX, y: event.clientY };
+    onPick(topicKeyOf(event), event.shiftKey || event.ctrlKey || event.metaKey);
   }
   function onPointerMove(event: PointerEvent<SVGSVGElement>) {
     if (!last.current || !event.isPrimary) return;
+    // Only now, because capturing takes later click events away from the topic that was pressed.
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     const dx = event.clientX - last.current.x;
     const dy = event.clientY - last.current.y;
     last.current = { x: event.clientX, y: event.clientY };
@@ -57,15 +60,15 @@ export function MapView({ scene, selection, onPick, viewport, onViewport }: Prop
     last.current = null;
   }
 
-  function onClick(event: MouseEvent) {
-    const topic = (event.target as Element).closest('[data-key]');
-    onPick(topic?.getAttribute('data-key') ?? null, event.shiftKey || event.ctrlKey || event.metaKey);
+  function onDoubleClick(event: MouseEvent) {
+    const key = topicKeyOf(event);
+    if (key !== null) onEditTitle(key);
   }
 
   return (
     <svg
       ref={svg}
-      onClick={onClick}
+      onDoubleClick={onDoubleClick}
       className="map"
       style={{ background: scene.background }}
       onPointerDown={onPointerDown}
@@ -93,3 +96,7 @@ const SceneContent = memo(function SceneContent({ scene, selection }: Pick<Props
     </>
   );
 });
+
+function topicKeyOf(event: { target: EventTarget }): string | null {
+  return (event.target as Element).closest('[data-key]')?.getAttribute('data-key') ?? null;
+}
