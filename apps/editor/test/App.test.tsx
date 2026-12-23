@@ -23,9 +23,9 @@ test('says when a layout is only approximate', async () => {
 });
 
 test('names contents that are not drawn yet, and counts hidden topics', async () => {
-  const folded = { title: 'a', branch: 'folded', labels: ['x'], children: { attached: [{ title: 'b' }, { title: 'c' }] } };
+  const folded = { title: 'a', branch: 'folded', href: 'https://example.com', children: { attached: [{ title: 'b' }, { title: 'c' }] } };
   openFile('n.xmind', buildXmind([{ rootTopic: { title: 'r', children: { attached: [folded] } } }]));
-  expect(await screen.findByText('Has labels')).toBeInTheDocument();
+  expect(await screen.findByText('Has a link')).toBeInTheDocument();
   expect(screen.getByText('+2')).toBeVisible();
   expect(screen.getByRole('tab', { name: 'Sheet 1' })).toBeVisible();
   expect(screen.getByText('4 topics')).toBeVisible();
