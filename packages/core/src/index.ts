@@ -6,14 +6,14 @@ export type { Extension, Sheet, StyleRef, Topic, TopicChildren, Workbook } from 
 export { buildScene, type Rect, type Scene, type SceneEdge, type SceneNode } from './scene/build.ts';
 export { drawBadge, drawCollapse, drawEdge, drawTopic, type Drawn } from './scene/draw.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
-export type { LineShape, Shape, TopicStyle } from './style/resolve.ts';
-export { measureTopic, type FontSpec, type MeasureText, type TopicSize } from './text/measure.ts';
-export type { ContentFlag, TopicKind } from './topic/tree.ts';
+export { hasOtherShape, type LineShape, type Shape, type TopicStyle } from './style/resolve.ts';
+export { ICON_SIZE, measureTopic, type FontSpec, type MeasureText, type TopicSize } from './text/measure.ts';
+export { allTopics, type ContentFlag, type TopicKind } from './topic/tree.ts';
 export { isWithin, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
-export { dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from './topic/content.ts';
+export { dayAt, dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from './topic/content.ts';
 export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGroup } from './topic/markers.ts';
 export { drawMarker } from './scene/icons.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';

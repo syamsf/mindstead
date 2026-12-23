@@ -212,6 +212,12 @@ function parseShape(value: unknown): Shape | null {
   return 'roundedRect';
 }
 
+/** Whether the topic has a shape of its own that this app draws as another one. */
+export function hasOtherShape(topic: Topic): boolean {
+  const name = lastSegment(propertiesOf(topic.style)['shape-class']);
+  return name !== null && !['roundedrect', 'rect', 'underline'].includes(name) && parseShape(name) !== 'ellipse';
+}
+
 function parseLineShape(value: unknown): LineShape | null {
   const name = lastSegment(value);
   if (name === null) return null;

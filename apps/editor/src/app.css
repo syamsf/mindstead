@@ -95,6 +95,10 @@ button:disabled {
   cursor: default;
 }
 
+button[aria-pressed='true'] {
+  background: var(--hover);
+}
+
 button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -254,9 +258,16 @@ p.problem {
   border-radius: 6px;
 }
 
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .canvas {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: clip; /* unlike hidden, this never scrolls towards the title field */
 }
@@ -303,8 +314,13 @@ p.problem {
   opacity: 0.3;
 }
 
-.fold {
+.fold,
+.tick {
   cursor: pointer;
+}
+
+.tick {
+  fill: transparent;
 }
 
 .drag {
@@ -367,6 +383,203 @@ p.problem {
   stroke: var(--focus);
   stroke-width: 2;
   pointer-events: none;
+}
+
+/* ---------- side panel ---------- */
+
+.panel {
+  flex: none;
+  width: 264px;
+  overflow-y: auto;
+  background: var(--chrome);
+  border-left: 1px solid var(--line);
+}
+
+.panel section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel section:last-child {
+  border-bottom: 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+}
+
+.panel h2,
+.panel h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.panel h3 {
+  margin: 8px 0 4px;
+  color: var(--quiet);
+  font-weight: 500;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.panel .swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.panel .swatch[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.panel .small {
+  align-self: flex-start;
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+}
+
+.panel .icon {
+  display: grid;
+  width: 28px;
+  padding: 0;
+  place-items: center;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 8px;
+}
+
+.row-label {
+  color: var(--quiet);
+  line-height: 26px;
+}
+
+.row-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.panel select,
+.panel input:not([type='checkbox'], [type='color']) {
+  min-width: 0;
+  height: 26px;
+  padding: 2px 6px;
+  color: inherit;
+  font: inherit;
+  background: var(--chrome);
+  border: 1px solid #c3cad0;
+  border-radius: 6px;
+}
+
+.panel select {
+  flex: 1 1 auto;
+}
+
+.panel input[type='number'] {
+  width: 64px;
+}
+
+.panel .label-field {
+  flex: 1 1 100px;
+}
+
+.panel select:focus-visible,
+.panel input:focus-visible {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+}
+
+input[type='color'] {
+  width: 28px;
+  height: 26px;
+  padding: 2px;
+  background: var(--chrome);
+  border: 1px solid #c3cad0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* No color, or several: a line across instead of one of them. */
+input[type='color'][data-empty='true']::-webkit-color-swatch {
+  background: linear-gradient(to top right, #fff calc(50% - 1px), #d9433b calc(50% - 1px) calc(50% + 1px), #fff calc(50% + 1px)) !important;
+}
+
+input[type='color'][data-empty='true']::-moz-color-swatch {
+  background: linear-gradient(to top right, #fff calc(50% - 1px), #d9433b calc(50% - 1px) calc(50% + 1px), #fff calc(50% + 1px)) !important;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.chip span {
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip button {
+  padding: 1px 7px;
+  color: var(--quiet);
+}
+
+.check {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin-left: 4px;
+}
+
+.marker-picker {
+  max-height: 300px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.marker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+}
+
+.marker-grid button {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+}
+
+.marker-grid button[aria-pressed='true'] {
+  background: #dbe7fb;
 }
 
 /* ---------- home ---------- */

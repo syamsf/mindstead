@@ -207,7 +207,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
   return { picture, isSpaceHeld, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: cancel, onDoubleClick } };
 }
 
-const isButton = (target: EventTarget) => (target as Element).closest('[role="button"]') !== null;
+const isButton = (target: EventTarget) => (target as Element).closest('[role="button"], [role="checkbox"]') !== null;
 const topicKeyOf = (target: EventTarget) => (target as Element).closest('[data-key]')?.getAttribute('data-key') ?? null;
 
 function between(a: Point, b: Point): Rect {

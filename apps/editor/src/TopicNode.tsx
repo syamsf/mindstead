@@ -1,4 +1,4 @@
-import { drawBadge, drawCollapse, drawTopic, type SceneNode } from '@mindmap/core';
+import { drawBadge, drawCollapse, drawTopic, ICON_SIZE, type SceneNode } from '@mindmap/core';
 import { memo } from 'react';
 import { Shapes } from './Shapes.tsx';
 
@@ -11,14 +11,29 @@ interface Props {
   /** Being dragged, so shown faintly at its old place. */
   isFaded: boolean;
   onFold: (key: string, isFolded: boolean) => void;
+  onTick: (key: string) => void;
 }
 
 /** Every edit builds a new scene, but only topics that look different are drawn again. */
-export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, onFold }: Props) {
+export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, onFold, onTick }: Props) {
   const { box, hiddenCount } = node;
+  const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
     <g data-key={node.key} role="treeitem" aria-selected={isSelected} className={isFaded ? 'faded' : undefined}>
       <Shapes shapes={drawTopic(node, { background })} />
+      {check && (
+        <rect
+          role="checkbox"
+          aria-label="Done"
+          aria-checked={check.id === 'done'}
+          className="tick"
+          x={box.x + check.x - 2}
+          y={box.y + check.y - 2}
+          width={ICON_SIZE + 4}
+          height={ICON_SIZE + 4}
+          onClick={() => onTick(node.key)}
+        />
+      )}
       {isSelected && (
         <rect
           className="selection"
@@ -38,7 +53,7 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
 
 function looksTheSame(a: Props, b: Props): boolean {
   if (a.isSelected !== b.isSelected || a.isFaded !== b.isFaded) return false;
-  if (a.background !== b.background || a.onFold !== b.onFold) return false;
+  if (a.background !== b.background || a.onFold !== b.onFold || a.onTick !== b.onTick) return false;
   const [p, q] = [a.node, b.node];
   return (
     p.key === q.key &&

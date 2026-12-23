@@ -20,9 +20,11 @@ interface Props {
   onAddFloating: (center: { x: number; y: number }) => void;
   /** Must stay the same function, or every topic is drawn again. */
   onFold: (key: string, isFolded: boolean) => void;
+  /** Called for the checkbox on a topic. Must stay the same function as well. */
+  onTick: (key: string) => void;
 }
 
-export function MapView({ scene, onFold, ...props }: Props) {
+export function MapView({ scene, onFold, onTick, ...props }: Props) {
   const { selection, viewport, onViewport } = props;
   const svg = useRef<SVGSVGElement>(null);
   const { picture, isSpaceHeld, handlers } = usePointer({ view: svg, scene, ...props });
@@ -60,7 +62,7 @@ export function MapView({ scene, onFold, ...props }: Props) {
   return (
     <svg ref={svg} className="map" data-space={isSpaceHeld} style={{ background: scene.background }} {...handlers}>
       <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        <SceneContent scene={scene} selected={selected} faded={faded} onFold={onFold} />
+        <SceneContent scene={scene} selected={selected} faded={faded} onFold={onFold} onTick={onTick} />
       </g>
       {picture && (
         <g className="drag" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
@@ -71,13 +73,13 @@ export function MapView({ scene, onFold, ...props }: Props) {
   );
 }
 
-interface ContentProps extends Pick<Props, 'scene' | 'onFold'> {
+interface ContentProps extends Pick<Props, 'scene' | 'onFold' | 'onTick'> {
   selected: ReadonlySet<string>;
   faded: ReadonlySet<string>;
 }
 
 /** Separate so that panning and zooming do not redraw every topic. */
-const SceneContent = memo(function SceneContent({ scene, selected, faded, onFold }: ContentProps) {
+const SceneContent = memo(function SceneContent({ scene, selected, faded, onFold, onTick }: ContentProps) {
   return (
     <>
       {scene.edges.map(edge => (
@@ -93,6 +95,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, onFold
           isSelected={selected.has(node.key)}
           isFaded={faded.has(node.key)}
           onFold={onFold}
+          onTick={onTick}
         />
       ))}
     </>

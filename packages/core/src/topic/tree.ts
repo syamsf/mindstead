@@ -28,6 +28,13 @@ export function isFolded(topic: Topic): boolean {
   return topic.branch === 'folded' && attached(topic).length > 0;
 }
 
+/** Every topic of the sheet that has a place in the tree, also collapsed ones. */
+export function allTopics(sheet: Sheet): Topic[] {
+  const found = [sheet.rootTopic, ...detached(sheet.rootTopic)];
+  for (const topic of found) found.push(...attached(topic)); // the list grows while it is walked
+  return found;
+}
+
 export function countDescendants(topic: Topic): number {
   return attached(topic).reduce((sum, child) => sum + 1 + countDescendants(child), 0);
 }

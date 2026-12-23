@@ -5,7 +5,7 @@ import { centerOf, dragTo, keyOf, openMap, selected, shape, t, titles, topic } f
 const openColumn = (page: Page) =>
   openMap(page, { ...t('root', t('a', t('a0'), t('a1')), t('b'), t('c')), structureClass: 'org.xmind.ui.logic.right' });
 const picture = (page: Page) => page.getByRole('tree').innerHTML();
-const EMPTY = { x: 200, y: 600 };
+const EMPTY = { x: 110, y: 600 };
 
 /** Drags a topic somewhere, checks the result, then that one Ctrl+Z restores the earlier picture. */
 async function dragAndUndo(page: Page, title: string, to: { x: number; y: number }, check: () => Promise<void>) {

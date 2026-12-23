@@ -9,6 +9,7 @@ import {
   redo,
   saveXmind,
   setFolded,
+  setTask,
   setTitle,
   startHistory,
   topicAt,
@@ -28,6 +29,7 @@ import { editFor, isEditCommand, isSelectCommand, selectionFor } from './command
 import { download } from './files.ts';
 import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
+import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
 import { SheetTabs } from './SheetTabs.tsx';
 import { Toolbar } from './Toolbar.tsx';
@@ -58,6 +60,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   /** The title being typed for the last selected topic, or null. */
   const [draft, setDraft] = useState<string | null>(null);
   const [isMissingFiles, setIsMissingFiles] = useState(false);
+  const [isPanelOpen, setIsPanelOpen] = useState(wasPanelOpen);
 
   // Handlers read the history from here, so that several changes within one event build on each other.
   const latest = useRef(history);
@@ -112,6 +115,19 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
     const result = change(current, sceneOf(current), moment);
     if (!result) return;
     update(record(latest.current, withEdit(moment, result)), true);
+  }
+
+  /**
+   * Changes what topics look like or contain. They were chosen earlier, and by now other topics can be
+   * selected, or even another sheet be shown, so neither the selection nor the view changes.
+   */
+  function editInPlace(change: (sheet: Sheet) => Edit | null, sheetIndex: number, merge?: string) {
+    const moment = latest.current.present;
+    const current = moment.workbook.sheets[sheetIndex];
+    const result = current && change(current);
+    if (!result) return;
+    const sheets = moment.workbook.sheets.with(sheetIndex, result.sheet);
+    update(record(latest.current, { ...moment, workbook: { ...moment.workbook, sheets } }, merge));
   }
 
   function select(keys: string[], isRevealing = false) {
@@ -178,7 +194,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   }
 
   /** The mouse never takes the focus away from the map, and pressing anywhere ends the title being typed. */
-  const isOwnField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+  const isOwnField = (target: EventTarget) => [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement].some(kind => target instanceof kind);
   function onPointerDown(event: PointerEvent) {
     if (event.target !== field.current) endTitle(true);
   }
@@ -194,11 +210,19 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   }
 
   // Topics are only drawn again when this changes, so it reaches the current state through refs.
-  const foldNow = useRef<(key: string, isFolded: boolean) => void>(null);
+  const now = useRef<{ fold: (key: string, isFolded: boolean) => void; tick: (key: string) => void }>(null);
   useLayoutEffect(() => {
-    foldNow.current = (key, isFolded) => edit(current => setFolded(current, [key], isFolded));
+    now.current = {
+      fold: (key, isFolded) => edit(current => setFolded(current, [key], isFolded)),
+      tick: key =>
+        editInPlace(
+          current => setTask(current, [key], task => (task?.kind === 'check' ? { ...task, isDone: !task.isDone } : task)),
+          latest.current.present.sheetIndex,
+        ),
+    };
   });
-  const fold = useCallback((key: string, isFolded: boolean) => foldNow.current!(key, isFolded), []);
+  const fold = useCallback((key: string, isFolded: boolean) => now.current!.fold(key, isFolded), []);
+  const tick = useCallback((key: string) => now.current!.tick(key), []);
 
   return (
     <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
@@ -215,6 +239,16 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
           onCommand={run}
         />
         <span className="grow" />
+        <button
+          type="button"
+          aria-pressed={isPanelOpen}
+          onClick={() => {
+            setIsPanelOpen(!isPanelOpen);
+            rememberPanel(!isPanelOpen);
+          }}
+        >
+          Panel
+        </button>
         <button type="button" onClick={() => download(saveXmind(latest.current.present.workbook), `${name}.xmind`)}>
           Download
         </button>
@@ -234,36 +268,48 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
           original layout.
         </div>
       )}
-      <main className="canvas" ref={canvas}>
-        <MapView
-          scene={scene}
-          selection={present.selection}
-          viewport={viewport}
-          isTyping={draft !== null}
-          onViewport={setViewport}
-          onSelect={select}
-          onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
-          onEditTitle={startTitle}
-          onAddFloating={center => {
-            edit(current => addFloating(current, center));
-            startTitle(latest.current.present.selection[0]!, true);
-          }}
-          onFold={fold}
-        />
-        <TitleEditor
-          ref={field}
-          node={primary}
-          viewport={viewport}
-          measure={measure}
-          background={scene.background}
-          draft={draft}
-          onDraft={setDraft}
-          onCommit={() => endTitle(true)}
-          onCancel={() => endTitle(false)}
-          onCommand={run}
-          onClipboard={onClipboard}
-        />
-      </main>
+      <div className="workspace">
+        <main className="canvas" ref={canvas}>
+          <MapView
+            scene={scene}
+            selection={present.selection}
+            viewport={viewport}
+            isTyping={draft !== null}
+            onViewport={setViewport}
+            onSelect={select}
+            onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
+            onEditTitle={startTitle}
+            onAddFloating={center => {
+              edit(current => addFloating(current, center));
+              startTitle(latest.current.present.selection[0]!, true);
+            }}
+            onFold={fold}
+            onTick={tick}
+          />
+          <TitleEditor
+            ref={field}
+            node={primary}
+            viewport={viewport}
+            measure={measure}
+            background={scene.background}
+            draft={draft}
+            onDraft={setDraft}
+            onCommit={() => endTitle(true)}
+            onCancel={() => endTitle(false)}
+            onCommand={run}
+            onClipboard={onClipboard}
+          />
+        </main>
+        {isPanelOpen && (
+          <Panel
+            key={present.sheetIndex}
+            sheet={sheet}
+            nodes={scene.nodes.filter(node => present.selection.includes(node.key))}
+            onEdit={(change, merge) => editInPlace(change, present.sheetIndex, merge)}
+            onDone={focusMap}
+          />
+        )}
+      </div>
       <footer className="bar">
         <SheetTabs
           sheets={present.workbook.sheets}
