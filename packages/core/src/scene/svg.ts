@@ -1,4 +1,31 @@
-import type { Drawn } from './draw.ts';
+import type { Scene } from './build.ts';
+import { drawScene, type Drawn } from './draw.ts';
+import type { Highlight } from './highlight.ts';
+
+const MARGIN = 20;
+
+export interface SvgOptions {
+  isTransparent?: boolean;
+  highlight?: Highlight | null;
+  /** Rules for fonts. They go into the file as they are, so nothing from a map may be in them. */
+  css?: string;
+}
+
+/** The scene as a complete SVG file, and its size in pixels at 100%. */
+export function sceneSvg(scene: Scene, { isTransparent = false, highlight = null, css = '' }: SvgOptions = {}): { svg: string; w: number; h: number } {
+  const { bounds } = scene;
+  const [x, y] = [Math.floor(bounds.x - MARGIN), Math.floor(bounds.y - MARGIN)];
+  const [w, h] = [Math.ceil(bounds.x + bounds.w + MARGIN) - x, Math.ceil(bounds.y + bounds.h + MARGIN) - y];
+  const background: Drawn[] = isTransparent ? [] : [{ tag: 'rect', attributes: { x, y, width: w, height: h, fill: scene.background } }];
+  const inside = (css && `<style>${css}</style>`) + toMarkup([...background, ...drawScene(scene, highlight)]);
+  return { svg: svgFile({ x, y, w, h }, { w, h }, inside), w, h };
+}
+
+/** An SVG file that shows `view` at the given size. */
+export function svgFile(view: { x: number; y: number; w: number; h: number }, size: { w: number; h: number }, inside: string): string {
+  const box = [view.x, view.y, view.w, view.h].map(value => Math.round(value * 10) / 10).join(' ');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size.w}" height="${size.h}" viewBox="${box}">${inside}</svg>`;
+}
 
 /** SVG text for these shapes. Numbers get at most this many decimals. */
 export function toMarkup(shapes: Drawn[], decimals = 2): string {

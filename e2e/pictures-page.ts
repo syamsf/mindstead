@@ -1,0 +1,57 @@
+/** Runs inside the page, to reach the parts that make pictures without clicking through the app. */
+import { buildScene, sceneSvg, type Sheet, type SvgOptions } from '../packages/core/src/index.ts';
+import { createBrowserMeasure, loadFonts } from '../apps/editor/src/browserMeasure.ts';
+import { fontCss } from '../apps/editor/src/export/fonts.ts';
+import { largestScale, toPng, TooLarge } from '../apps/editor/src/export/png.ts';
+
+export interface Pixels {
+  width: number;
+  height: number;
+  corner: number[];
+}
+
+async function pixelsOf(png: Uint8Array) {
+  const image = await createImageBitmap(new Blob([new Uint8Array(png)], { type: 'image/png' }));
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const context = canvas.getContext('2d')!;
+  context.drawImage(image, 0, 0);
+  return context.getImageData(0, 0, image.width, image.height);
+}
+
+export const pictures = {
+  async make(sheet: Sheet, options: SvgOptions = {}) {
+    await loadFonts(JSON.stringify(sheet));
+    const scene = buildScene(sheet, createBrowserMeasure());
+    const plain = sceneSvg(scene, options);
+    return sceneSvg(scene, { ...options, css: await fontCss(plain.svg, false) });
+  },
+  async sizeAt(sheet: Sheet, scale: number, options: SvgOptions = {}) {
+    const picture = await pictures.make(sheet, options);
+    const { width, height, data } = await pixelsOf(await toPng(picture, scale));
+    return { w: picture.w, h: picture.h, width, height, corner: [...data.slice(0, 4)] };
+  },
+  /** The share of pixels that differ clearly from a screenshot, given as base64, whose top left corner is at `x`, `y` of the picture. */
+  async difference(sheet: Sheet, screenshot: string) {
+    const ours = await pixelsOf(await toPng(await pictures.make(sheet), 1));
+    const screen = await pixelsOf(Uint8Array.from(atob(screenshot), letter => letter.charCodeAt(0)));
+    if (ours.width !== screen.width || ours.height !== screen.height) return `${ours.width}x${ours.height}, not ${screen.width}x${screen.height}`;
+    // Not by color, because screens smooth letters with colored edges.
+    const brightness = (data: Uint8ClampedArray, i: number) => 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+    let different = 0;
+    for (let i = 0; i < ours.data.length; i += 4) {
+      if (Math.abs(brightness(ours.data, i) - brightness(screen.data, i)) > 40) different++;
+    }
+    return different / (ours.width * ours.height);
+  },
+  async outcome(w: number, h: number, scale: number) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#f00"/></svg>`;
+    try {
+      const { width, height, data } = await pixelsOf(await toPng({ svg, w, h }, scale));
+      return { width, height, last: [...data.slice(-4)] };
+    } catch (error) {
+      return error instanceof TooLarge ? 'too large' : String(error);
+    }
+  },
+  largestScale,
+};
+Object.assign(globalThis, { pictures });

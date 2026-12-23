@@ -4,6 +4,7 @@ import { CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT } from '../text/measure.ts
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
 import { isOnCard, joinY } from './edge.ts';
+import { FADED, type Highlight } from './highlight.ts';
 import { drawCheck, drawMarker } from './icons.ts';
 
 /** One shape of a drawing. Attributes have the names React uses, such as `strokeWidth`. */
@@ -39,6 +40,18 @@ const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
 
 type Surroundings = Pick<Scene, 'background'>;
 const isDark = ({ background }: Surroundings) => readableOn(background) === LIGHT_TEXT;
+
+/** Everything on the map, without what only the editor shows. */
+export function drawScene(scene: Scene, highlight: Highlight | null = null): Drawn[] {
+  const fade = (key: string, shapes: Drawn[]): Drawn[] =>
+    highlight?.faded.has(key) ? [{ tag: 'g', attributes: { opacity: FADED }, children: shapes }] : shapes;
+  const topics = scene.nodes.flatMap(node => {
+    const [topic, isHolding] = [drawTopic(node, scene), highlight?.holding.has(node.key) ?? false];
+    const badge = drawBadge(node, scene, isHolding);
+    return isHolding ? [...fade(node.key, topic), ...badge] : fade(node.key, [...topic, ...badge]);
+  });
+  return [...scene.edges.flatMap(edge => fade(edge.key, [drawEdge(edge)])), ...topics];
+}
 
 /**
  * A topic with everything on it, without the badge beside it. Its title is the first text.
