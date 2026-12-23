@@ -42,7 +42,8 @@ const DEFAULT_LINE_COLOR = '#5b6670';
 const DEFAULT_BACKGROUND = '#ffffff';
 /** How strongly the branch color shows in a topic that is filled without naming a color. */
 const TINT = 0.196;
-const FALLBACK_FONTS = '"Inter Variable", system-ui, sans-serif';
+/** Also the font of everything the app itself writes on a map. */
+export const FALLBACK_FONTS = '"Inter Variable", system-ui, sans-serif';
 
 const THEME_KEYS: Record<TopicKind, string> = {
   central: 'centralTopic',

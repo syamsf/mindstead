@@ -1,4 +1,5 @@
 import { readableOn } from '../style/color.ts';
+import { FALLBACK_FONTS } from '../style/resolve.ts';
 import { FLAG_WIDTH } from '../text/measure.ts';
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
@@ -14,8 +15,6 @@ export interface Drawn {
   children?: Drawn[];
 }
 
-/** For everything the app writes on a map itself. */
-export const APP_FONT = '"Inter Variable", system-ui, sans-serif';
 const INK = '#1d2329';
 const CORNER = 8;
 /** Between a topic and the badge or button beside it. */
@@ -118,7 +117,7 @@ export function drawBadge(node: SceneNode, scene: Pick<Scene, 'background'>, isF
     x: x + w / 2,
     y: y + h / 2 + 4,
     textAnchor: 'middle',
-    fontFamily: APP_FONT,
+    fontFamily: FALLBACK_FONTS,
     fontSize: 11,
     fill: isFilled ? readableOn(color) : INK,
   };

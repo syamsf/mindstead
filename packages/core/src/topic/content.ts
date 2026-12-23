@@ -1,0 +1,82 @@
+import { isObject, objectsIn } from '../xmind/guards.ts';
+import type { Topic } from '../xmind/types.ts';
+
+export const TASK_PROVIDER = 'org.xmind.ui.task';
+export const DAY_MS = 86_400_000;
+
+/** A calendar day such as '2027-03-15'. In files, days are moments in local time, as XMind writes them. */
+export type Day = string;
+
+export type Task =
+  | { kind: 'check'; isDone: boolean }
+  /** `progress` is from 0 to 1. */
+  | { kind: 'plan'; progress: number; start: Day | null; due: Day | null };
+
+export function labelsOf(topic: Topic): string[] {
+  const labels: unknown = topic.labels;
+  if (!Array.isArray(labels)) return [];
+  return [...new Set(labels.filter((label): label is string => typeof label === 'string' && label.trim() !== ''))];
+}
+
+/** Marker ids such as 'priority-1', in the order of the file. */
+export function markersOf(topic: Topic): string[] {
+  const ids = objectsIn(topic.markers).map(marker => marker.markerId);
+  return [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== ''))];
+}
+
+export function taskOf(topic: Topic): Task | null {
+  const content = objectsIn(topic.extensions).find(extension => extension.provider === TASK_PROVIDER)?.content;
+  if (!isObject(content)) return null;
+  const { status, start, due, duration, progress } = content;
+  let [first, last] = [dayAt(start), dayAt(due)];
+  const days = typeof duration === 'number' ? Math.max(1, Math.round(duration / DAY_MS)) : NaN;
+  // One end can be missing, for example in maps from XMind's command line.
+  if (first === null && last !== null) first = shiftDay(last, 1 - days);
+  else if (last === null && first !== null) last = shiftDay(first, days - 1);
+
+  if (first === null && last === null && typeof progress !== 'number') {
+    return status === 'todo' || status === 'done' ? { kind: 'check', isDone: status === 'done' } : null;
+  }
+  const done = typeof progress === 'number' && progress > 0 ? Math.min(1, progress) : 0;
+  return { kind: 'plan', progress: done, start: first, due: last };
+}
+
+/** How many days a task takes, with both the first and the last one. */
+export function dayCount(start: Day, due: Day): number {
+  return (utcOf(due) - utcOf(start)) / DAY_MS + 1;
+}
+
+/** The local day at a moment in milliseconds. */
+export function dayAt(time: unknown): Day | null {
+  if (typeof time !== 'number') return null;
+  const date = new Date(time);
+  return dayFrom(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** The moment a day starts in local time, which is not always midnight where clocks change. */
+export function startOf(day: Day): number {
+  const [year, month, date] = partsOf(day);
+  const start = new Date(2000, 0, 1);
+  start.setFullYear(year, month - 1, date); // unlike the constructor, this takes years below 100 as they are
+  return start.getTime();
+}
+
+function shiftDay(day: Day, days: number): Day | null {
+  const date = new Date(utcOf(day) + days * DAY_MS);
+  return dayFrom(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+}
+
+function dayFrom(year: number, month: number, date: number): Day | null {
+  if (!(year >= 1 && year <= 9999)) return null; // also for dates that are not valid
+  return [String(year).padStart(4, '0'), String(month + 1).padStart(2, '0'), String(date).padStart(2, '0')].join('-');
+}
+
+/** A moment on this day that is the same everywhere, for calculating with days. */
+function utcOf(day: Day): number {
+  const [year, month, date] = partsOf(day);
+  return new Date(0).setUTCFullYear(year, month - 1, date);
+}
+
+function partsOf(day: Day): [number, number, number] {
+  return day.split('-').map(Number) as [number, number, number];
+}
