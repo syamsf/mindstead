@@ -1,5 +1,5 @@
 import { FLAG_WIDTH, measureTopic, type MeasureText, type Rect, type SceneNode, type TopicSize } from '@mindmap/core';
-import type { CSSProperties, KeyboardEvent, Ref } from 'react';
+import type { ClipboardEvent, CSSProperties, KeyboardEvent, Ref } from 'react';
 import { commandFor, IS_MAC, type Command } from './keyboard.ts';
 import type { Viewport } from './viewport.ts';
 
@@ -17,6 +17,8 @@ interface Props {
   onCancel: () => void;
   /** Key presses while no title is being typed. */
   onCommand: (command: Command) => void;
+  /** Copy, cut and paste while no title is being typed. */
+  onClipboard: (event: ClipboardEvent) => void;
 }
 
 /** On a touch screen the keyboard should come up for typing only, not for every selected topic. */
@@ -27,8 +29,9 @@ const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?.('(poi
  * invisible until the first letter arrives. Because that letter goes into a field that
  * was already there, input methods work and nothing typed quickly is lost.
  */
-export function TitleEditor({ ref, node, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand }: Props) {
+export function TitleEditor({ ref, node, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard }: Props) {
   const isTyping = draft !== null;
+  const clipboard = isTyping ? undefined : onClipboard;
 
   function onKeyDown(event: KeyboardEvent) {
     // 229 marks keys an input method is using, also where isComposing is already false.
@@ -59,6 +62,9 @@ export function TitleEditor({ ref, node, viewport, measure, background, draft, o
       readOnly={!node}
       style={node ? fieldStyle(node, viewport, measure, background, draft) : undefined}
       onKeyDown={onKeyDown}
+      onCopy={clipboard}
+      onCut={clipboard}
+      onPaste={clipboard}
       onCompositionStart={event => onDraft(event.currentTarget.value)}
       onInput={event => onDraft(event.currentTarget.value)}
       onBlur={event => {

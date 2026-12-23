@@ -3,10 +3,10 @@ import { buildXmind } from '../packages/core/test/helpers.ts';
 
 export const SAMPLE = 'packages/core/test/fixtures/xmind-2026.xmind';
 
-export const built = (sheets: unknown, name = 'built.xmind') => ({
+export const built = (sheets: unknown, name = 'built.xmind', extra?: Record<string, Uint8Array>) => ({
   name,
   mimeType: 'application/octet-stream',
-  buffer: Buffer.from(buildXmind(sheets)),
+  buffer: Buffer.from(buildXmind(sheets, extra)),
 });
 export const open = (page: Page, file: string | ReturnType<typeof built>) => page.getByLabel('Open a map').setInputFiles(file);
 

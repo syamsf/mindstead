@@ -1,7 +1,10 @@
 import {
   addFloating,
+  copyTopics,
+  deleteTopics,
   look,
   moveTopics,
+  pasteTopics,
   record,
   redo,
   setFolded,
@@ -19,7 +22,8 @@ import {
   type Sheet,
   type Workbook,
 } from '@mindmap/core';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { readClip, writeClip } from './clipboard.ts';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
@@ -49,6 +53,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
   const field = useRef<HTMLTextAreaElement>(null);
   /** The title being typed for the last selected topic, or null. */
   const [draft, setDraft] = useState<string | null>(null);
+  const [isMissingFiles, setIsMissingFiles] = useState(false);
 
   // Handlers read the history from here, so that several changes within one event build on each other.
   const latest = useRef(history);
@@ -139,6 +144,31 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
     if (isKept && key !== undefined) edit(current => setTitle(current, key, title));
   }
 
+  function onClipboard(event: ClipboardEvent) {
+    event.preventDefault();
+    const moment = latest.current.present;
+    if (event.type === 'paste') return paste(moment, event.clipboardData);
+    // The central topic can be copied, but not taken away.
+    const keys = event.type === 'cut' ? moment.selection.filter(key => key !== 'r') : moment.selection;
+    if (keys.length === 0) return;
+    writeClip(event.clipboardData, copyTopics(moment.workbook, moment.sheetIndex, keys));
+    if (event.type === 'cut') edit(current => deleteTopics(current, keys));
+  }
+
+  function paste(moment: Moment, data: DataTransfer) {
+    const { workbook: current, sheetIndex, selection } = moment;
+    try {
+      const clip = readClip(data);
+      const pasted = clip && pasteTopics(current, sheetIndex, selection.at(-1) ?? 'r', clip);
+      if (!pasted) return;
+      sceneOf(pasted.workbook.sheets[sheetIndex]!); // so that what cannot be drawn is never pasted
+      update(record(latest.current, { ...moment, workbook: pasted.workbook, selection: pasted.selection }), true);
+      setIsMissingFiles(pasted.missing.length > 0);
+    } catch (error) {
+      console.warn('The clipboard holds topics that cannot be pasted', error);
+    }
+  }
+
   /** The mouse never takes the focus away from the map, and pressing anywhere ends the title being typed. */
   const isOwnField = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
   function onPointerDown(event: PointerEvent) {
@@ -170,6 +200,14 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
         {fileActions}
       </header>
       {notice}
+      {isMissingFiles && (
+        <div className="message" role="status">
+          <span>Some images or attachments were too large to copy. Open the original map to get them.</span>
+          <button type="button" onClick={() => setIsMissingFiles(false)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {scene.unsupported.length > 0 && (
         <div className="message" role="status">
           This sheet uses a layout that is not supported yet. It is shown as a balanced map, and the file keeps its
@@ -203,6 +241,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
           onCommit={() => endTitle(true)}
           onCancel={() => endTitle(false)}
           onCommand={run}
+          onClipboard={onClipboard}
         />
       </main>
       <footer className="bar">

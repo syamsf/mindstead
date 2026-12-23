@@ -8,7 +8,7 @@ export type { ContentFlag, TopicKind } from './topic/tree.ts';
 export { isWithin, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';
-export { copyTopics, pasteTopics, textToTopics, topicsToText, type Clip } from './edit/clip.ts';
+export { copyTopics, isSafeResourceName, pasteTopics, textToTopics, topicsToText, type Clip } from './edit/clip.ts';
 export { addSheet, deleteSheet, duplicateSheet, moveSheet, renameSheet, sheetTitle } from './edit/sheets.ts';
 export { look, record, redo, startHistory, undo, withEdit, type History, type Moment } from './edit/history.ts';
 export { neighbor, type Direction } from './layout/navigate.ts';

@@ -121,13 +121,15 @@ function resourceNames(topics: Topic[]): Set<string> {
   return names;
 }
 
-const isSafeName = (name: string) => /^resources\/[^/\\]+$/.test(name) && name !== 'resources/..' && name !== 'resources/.';
+/** Whether a file from elsewhere may be added under this name. */
+export const isSafeResourceName = (name: string) =>
+  /^resources\/[^/\\]+$/.test(name) && name !== 'resources/..' && name !== 'resources/.';
 
 function addResources(entries: Workbook['entries'], resources: Clip['resources']) {
   const renamed = new Map<string, string>();
   const added: Workbook['entries'] = {};
   for (const [name, data] of Object.entries(resources)) {
-    if (!isSafeName(name)) continue;
+    if (!isSafeResourceName(name)) continue;
     const existing = entries[name];
     if (existing && isSameBytes(existing, data)) continue;
     const extension = /\.[A-Za-z0-9]{1,8}$/.exec(name)?.[0] ?? '';
