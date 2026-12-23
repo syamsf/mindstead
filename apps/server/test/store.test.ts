@@ -275,7 +275,7 @@ test('says at the start when the folder cannot be used', async () => {
 
 test('draws pictures', async () => {
   const { store } = await setUp({ 'Plan.xmind': mapOf('one'), 'old.xmind': fixture('xmind-8'), 'bad.xmind': 'x' });
-  expect(await store.thumbnail('Plan.xmind')).toContain('>one</text>');
+  expect(await store.thumbnail('Plan.xmind')).toContain('>one</tspan>');
   await expect(store.thumbnail('old.xmind')).rejects.toEqual(code('not-a-map'));
   await expect(store.thumbnail('bad.xmind')).rejects.toEqual(code('not-a-map'));
 });
@@ -311,7 +311,7 @@ test('drawing pictures does not hold up anything else', async () => {
 test('pictures that nobody waits for any more are not drawn', async () => {
   const { store } = await setUp({ 'Plan.xmind': mapOf('one') });
   expect(await store.thumbnail('Plan.xmind', () => false)).toBeNull();
-  expect(await store.thumbnail('Plan.xmind', () => true)).toContain('>one</text>');
+  expect(await store.thumbnail('Plan.xmind', () => true)).toContain('>one</tspan>');
 });
 
 test('one folder that cannot be entered does not hide the rest', async () => {

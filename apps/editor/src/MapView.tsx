@@ -1,5 +1,6 @@
-import { isWithin, type Place, type Rect, type Scene } from '@mindmap/core';
+import { drawEdge, isWithin, type Place, type Rect, type Scene } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
+import { Shapes } from './Shapes.tsx';
 import { TopicNode } from './TopicNode.tsx';
 import { usePointer, type DragPicture } from './usePointer.ts';
 import { pan, zoomAt, type Viewport } from './viewport.ts';
@@ -80,14 +81,9 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, onFold
   return (
     <>
       {scene.edges.map(edge => (
-        <path
-          key={edge.key}
-          d={edge.d}
-          stroke={edge.color}
-          strokeWidth={edge.width}
-          fill="none"
-          className={faded.has(edge.key) ? 'faded' : undefined}
-        />
+        <g key={edge.key} className={faded.has(edge.key) ? 'faded' : undefined}>
+          <Shapes shapes={[drawEdge(edge)]} />
+        </g>
       ))}
       {scene.nodes.map(node => (
         <TopicNode

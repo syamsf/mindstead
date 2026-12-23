@@ -5,6 +5,7 @@ import { measureTopic, type MeasureText, type TopicSize } from '../text/measure.
 import { rawChildren } from '../topic/path.ts';
 import { attached, contentFlags, countDescendants, detached, isFolded, type ContentFlag, type TopicKind } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
+import { BADGE_LINE, badgeBox } from './draw.ts';
 import { edgePath } from './edge.ts';
 
 export interface Rect {
@@ -104,12 +105,15 @@ function positionsOf(topic: Topic, kind: 'attached' | 'detached'): Map<unknown, 
 
 function boundsOf(nodes: SceneNode[]): Rect {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const { box, style } of nodes) {
-    const half = style.borderWidth / 2;
-    left = Math.min(left, box.x - half);
-    top = Math.min(top, box.y - half);
-    right = Math.max(right, box.x + box.w + half);
-    bottom = Math.max(bottom, box.y + box.h + half);
+  function include({ x, y, w, h }: Rect, border: number) {
+    left = Math.min(left, x - border / 2);
+    top = Math.min(top, y - border / 2);
+    right = Math.max(right, x + w + border / 2);
+    bottom = Math.max(bottom, y + h + border / 2);
+  }
+  for (const node of nodes) {
+    include(node.box, node.style.borderWidth);
+    if (node.hiddenCount > 0) include(badgeBox(node), BADGE_LINE);
   }
   return { x: left, y: top, w: right - left, h: bottom - top };
 }

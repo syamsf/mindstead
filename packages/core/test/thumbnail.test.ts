@@ -7,13 +7,13 @@ const count = (svg: string, pattern: RegExp) => svg.match(pattern)?.length ?? 0;
 function expectSound(svg: string) {
   const open: string[] = [];
   for (const [, end, name, attributes, isAlone] of svg.matchAll(/<(\/?)([^\s>/]+)((?:\s[\w:-]+="[^"<]*")*)\s*(\/?)>/g)) {
-    expect(['svg', 'g', 'rect', 'ellipse', 'path', 'text']).toContain(name);
+    expect(['svg', 'g', 'rect', 'ellipse', 'path', 'text', 'tspan', 'title']).toContain(name);
     if (end) expect(open.pop()).toBe(name);
     else if (!isAlone) open.push(name!);
     expect(attributes).not.toMatch(/NaN|undefined|null|Infinity/);
   }
   expect(open).toEqual([]);
-  expect(count(svg, /</g)).toBe(count(svg, /<\/?(svg|g|rect|ellipse|path|text)[\s>/]/g));
+  expect(count(svg, /</g)).toBe(count(svg, /<\/?(svg|g|rect|ellipse|path|text|tspan|title)[\s>/]/g));
 }
 
 test.each([['xmind-2026', 41], ['xmind-zen', null]])('draws every topic of %s', (name, topics) => {

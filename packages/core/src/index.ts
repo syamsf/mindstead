@@ -4,6 +4,7 @@ export { newWorkbook } from './xmind/create.ts';
 export { saveXmind } from './xmind/save.ts';
 export type { Extension, Sheet, StyleRef, Topic, TopicChildren, Workbook } from './xmind/types.ts';
 export { buildScene, type Rect, type Scene, type SceneEdge, type SceneNode } from './scene/build.ts';
+export { drawBadge, drawCollapse, drawEdge, drawTopic, type Drawn } from './scene/draw.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
 export type { LineShape, Shape, TopicStyle } from './style/resolve.ts';
 export { FLAG_WIDTH, measureTopic, type FontSpec, type MeasureText, type TopicSize } from './text/measure.ts';

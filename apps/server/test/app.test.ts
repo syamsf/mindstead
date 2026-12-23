@@ -139,7 +139,7 @@ test.each(['Plan.xmind', 'v1.2 100% #1? a+b&c.xmind', 'Cafe\u0301 🚀.xmind'])(
   const picture = await call('GET', `/api/thumbnail?path=${encodeURIComponent(name)}&v=1`);
   expect(picture.headers.get('content-type')).toBe('image/svg+xml');
   expect(picture.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
-  expect(await picture.text()).toContain('>two</text>');
+  expect(await picture.text()).toContain('>two</tspan>');
 
   expect(await (await call('POST', at(name), blob('new'))).json()).toMatchObject({ path: name.replace('.xmind', ' 2.xmind') });
   expect(await (await call('POST', '/api/duplicate', { path: name })).json()).toEqual({ path: name.replace('.xmind', ' copy.xmind') });
