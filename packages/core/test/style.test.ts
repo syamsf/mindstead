@@ -29,6 +29,19 @@ test('follows an older theme without a palette', () => {
   expect(floating).toMatchObject({ fill: '#494a46', lineColor: '#f0b67f' });
 });
 
+test('a fill of "none" leaves the topic unfilled', () => {
+  const zen = openXmind(fixture('xmind-zen')).sheets[1]!;
+  const root = resolveStyle(zen.rootTopic, { sheet: zen, parent: null, kind: 'central', mainIndex: 0 });
+  const first = resolveStyle(attached(zen.rootTopic)[0]!, { sheet: zen, parent: root, kind: 'main', mainIndex: 0 });
+  expect(first).toMatchObject({ fill: null, shape: 'underline' });
+
+  const own = { style: { properties: { 'svg:fill': 'none' } } };
+  expect(resolveStyle(own, { sheet: s2026, parent: central, kind: 'main', mainIndex: 0 })).toMatchObject({
+    fill: null,
+    textColor: '#1d2329',
+  });
+});
+
 test('an underline is as thick as the line leading to it unless the file says otherwise', () => {
   const zen = openXmind(fixture('xmind-zen')).sheets[0]!;
   const parent = resolveStyle({}, { sheet: zen, parent: null, kind: 'main', mainIndex: 0 });

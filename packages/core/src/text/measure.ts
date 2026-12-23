@@ -29,6 +29,9 @@ const MIN_WIDTH = 40;
 const MIN_HEIGHT = 24;
 const LINE_HEIGHT = 1.35;
 
+/** Extra room on each side, per pixel of content, for an ellipse to clear the content's corners. */
+const ELLIPSE_INSET = (Math.SQRT2 - 1) / 2;
+
 const PADDING: Record<TopicKind, { x: number; y: number }> = {
   central: { x: 24, y: 14 },
   main: { x: 16, y: 9 },
@@ -96,10 +99,15 @@ export function measureTopic(
   const title = typeof topic.title === 'string' ? topic.title : '';
   const lines = wrapText(title, maxTextWidth(topic), widthOf);
   const lineHeight = style.fontSize * LINE_HEIGHT;
-  const { x: padX, y: padY } = PADDING[kind];
+  const pad = PADDING[kind];
+  const contentW = Math.max(MIN_WIDTH - 2 * pad.x, ...lines.map(widthOf)) + flagCount * FLAG_WIDTH;
+  const contentH = Math.max(MIN_HEIGHT - 2 * pad.y, lines.length * lineHeight);
+  const inset = style.shape === 'ellipse' ? ELLIPSE_INSET : 0;
+  const padX = pad.x + inset * contentW;
+  const padY = pad.y + inset * contentH;
   return {
-    w: Math.max(MIN_WIDTH, Math.max(...lines.map(widthOf)) + 2 * padX) + flagCount * FLAG_WIDTH,
-    h: Math.max(MIN_HEIGHT, lines.length * lineHeight + 2 * padY),
+    w: contentW + 2 * padX,
+    h: contentH + 2 * padY,
     lines,
     lineHeight,
     padX,

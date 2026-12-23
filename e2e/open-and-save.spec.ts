@@ -68,6 +68,19 @@ test('titles in other writing systems fit too', async ({ page }) => {
   expect(await widestOverflow(page)).toBeLessThanOrEqual(1);
 });
 
+test('italic titles fit too', async ({ page }) => {
+  const italic = (weight: string) => ({
+    title: 'Weekly offsite backup verification for the family photo archive',
+    width: 1000,
+    style: { properties: { 'fo:font-style': 'italic', 'fo:font-weight': weight } },
+  });
+  await page.goto('/');
+  await open(page, built([{ rootTopic: { title: 'r', children: { attached: [italic('400'), italic('700')] } } }]));
+  await expect(page.locator('[data-key]')).toHaveCount(3);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await widestOverflow(page)).toBeLessThanOrEqual(1);
+});
+
 test('the map can be dragged and zoomed, and Fit brings it back', async ({ page }) => {
   await page.goto('/');
   await open(page, SAMPLE);

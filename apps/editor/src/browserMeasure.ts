@@ -25,9 +25,7 @@ export function createBrowserMeasure(): MeasureText {
  * and text measured before its part arrives would get a box of the wrong size.
  */
 export async function loadFonts(text: string): Promise<void> {
-  try {
-    await document.fonts.load('400 16px "Inter Variable"', text);
-  } catch {
-    // The system font is used instead, for both measuring and drawing.
-  }
+  // Italic letters come in files of their own. If either kind fails to load, the system font
+  // is used instead, for both measuring and drawing.
+  await Promise.allSettled(['', 'italic '].map(style => document.fonts.load(`${style}400 16px "Inter Variable"`, text)));
 }

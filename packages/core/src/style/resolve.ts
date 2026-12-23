@@ -79,7 +79,8 @@ export function resolveStyle(topic: Topic, { sheet, parent, kind, mainIndex }: S
   const incomingColor = branchLine ?? parent?.lineColor ?? lineColor;
 
   const noFill = pick('fill-pattern', parseKeyword) === 'none';
-  const fill = noFill ? null : (pick('svg:fill', parseColor) ?? (kind === 'main' ? lineColor : defaults.fill));
+  const chosenFill = noFill ? 'none' : pick('svg:fill', parseFill);
+  const fill = chosenFill === 'none' ? null : (chosenFill ?? (kind === 'main' ? lineColor : defaults.fill));
   const shape = pick('shape-class', parseShape) ?? defaults.shape;
   // An underline continues the line leading to it, so by default it is just as thick.
   const defaultBorder = shape === 'underline' ? (parent?.lineWidth ?? defaults.lineWidth) : 0;
@@ -139,6 +140,11 @@ function parseKeyword(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const word = value.trim().toLowerCase();
   return word === '' || word === 'inherited' ? null : word;
+}
+
+/** 'none' is a choice of its own: it overrides the theme's color, unlike a missing value. */
+function parseFill(value: unknown): string | null {
+  return parseKeyword(value) === 'none' ? 'none' : parseColor(value);
 }
 
 /** XMind draws "28pt" as 28 pixels, so both units mean the same here. */

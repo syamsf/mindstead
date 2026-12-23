@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync, type Unzipped } from 'fflate';
+import { crc32, storedChecksums } from './checksum.ts';
 import { isObject } from './guards.ts';
 import type { Sheet, Workbook } from './types.ts';
 
@@ -32,10 +33,14 @@ function isUnsafePath(name: string): boolean {
 }
 
 export function openXmind(bytes: Uint8Array): Workbook {
-  const files = unzip(bytes);
+  const { files, checksums } = unzip(bytes);
   const content = files['content.json'];
   if (!content) throw new XmindError(files['content.xml'] ? 'legacy' : 'not-xmind');
   if (isEncrypted(files['manifest.json'])) throw new XmindError('encrypted');
+  // Saving writes fresh checksums, so damage missed here would look like good data from then on.
+  for (const [name, data] of Object.entries(files)) {
+    if (crc32(data) !== checksums.get(name)) throw new XmindError('damaged');
+  }
 
   const entries: Record<string, Uint8Array> = {};
   for (const [name, data] of Object.entries(files)) {
@@ -44,7 +49,7 @@ export function openXmind(bytes: Uint8Array): Workbook {
   return { sheets: parseSheets(content), entries };
 }
 
-function unzip(bytes: Uint8Array): Unzipped {
+function unzip(bytes: Uint8Array): { files: Unzipped; checksums: Map<string, number> } {
   try {
     // First pass reads only the file list, so limits apply before anything is unpacked.
     const listed: FileInfo[] = [];
@@ -56,7 +61,8 @@ function unzip(bytes: Uint8Array): Unzipped {
     });
     assertWithinLimits(listed);
     if (listed.some(file => isUnsafePath(file.name))) throw new XmindError('unsafe-path');
-    return unzipSync(bytes);
+    const stored = storedChecksums(bytes);
+    return { files: unzipSync(bytes), checksums: new Map(listed.map((file, i) => [file.name, stored[i]!])) };
   } catch (cause) {
     if (cause instanceof XmindError) throw cause;
     const looksLikeZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
@@ -77,7 +83,7 @@ function isEncrypted(manifest: Uint8Array | undefined): boolean {
 function parseSheets(content: Uint8Array): Sheet[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(strFromU8(content));
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));
   } catch (cause) {
     throw new XmindError('damaged', { cause });
   }

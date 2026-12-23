@@ -37,6 +37,20 @@ test('flags add room, and long titles stop growing', () => {
   expect(long.h).toBeCloseTo(long.lines.length * long.lineHeight + 2 * long.padY);
 });
 
+test('the whole text block fits inside an ellipse', () => {
+  const ellipse: TopicStyle = { ...subStyle, shape: 'ellipse' };
+  for (const kind of ['central', 'main', 'sub', 'floating'] as const) {
+    for (const title of ['', 'a', 'one line of text', 'word '.repeat(60)]) {
+      for (const flags of [0, 3]) {
+        const { w: width, h: height, padX, padY } = measureTopic({ title }, kind, ellipse, flags, measure);
+        const x = (width / 2 - padX) / (width / 2);
+        const y = (height / 2 - padY) / (height / 2);
+        expect(x ** 2 + y ** 2, `${kind}, ${title.length} letters, ${flags} flags`).toBeLessThan(1);
+      }
+    }
+  }
+});
+
 test("a topic's own width sets where text wraps", () => {
   const title = 'aa bb cc dd';
   expect(measureTopic({ title, width: 50 }, 'sub', subStyle, 0, measure).lines).toEqual(['aa bb', 'cc dd']);

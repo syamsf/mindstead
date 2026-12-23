@@ -41,6 +41,58 @@ test('reports a file cut short as damaged', () => {
   expect(code(fixture('xmind-2026').slice(0, 5000))).toBe('damaged');
 });
 
+/** Changes one byte of `find` where it sits in the zip, leaving the stored checksum as it was. */
+function damage(bytes: Uint8Array, find: string): Uint8Array {
+  const at = Buffer.from(bytes).indexOf(find);
+  expect(at).toBeGreaterThan(0);
+  const copy = bytes.slice();
+  copy[at]! ^= 1;
+  return copy;
+}
+
+test('notices damage that still unpacks', () => {
+  const file = zipSync(
+    {
+      'content.json': strToU8(JSON.stringify([{ rootTopic: { title: 'Budget 1000' } }])),
+      'resources/note.txt': strToU8('attachment text'),
+    },
+    { level: 0 },
+  );
+  expect(code(file)).toBe('ok');
+  expect(code(damage(file, '1000'))).toBe('damaged');
+  expect(code(damage(file, 'attachment text'))).toBe('damaged');
+});
+
+/** Rewrites the end of a zip the way zip64 writers do: the real numbers move to a record of their own. */
+function asZip64(bytes: Uint8Array): Uint8Array {
+  const end = bytes.length - 22;
+  const old = new DataView(bytes.buffer, bytes.byteOffset + end, 22);
+  const out = new Uint8Array(end + 56 + 20 + 22);
+  out.set(bytes.subarray(0, end));
+  out.set(bytes.subarray(end), end + 76);
+  const view = new DataView(out.buffer);
+  view.setUint32(end, 0x06064b50, true);
+  view.setUint32(end + 32, old.getUint16(8, true), true);
+  view.setUint32(end + 48, old.getUint32(16, true), true);
+  view.setUint32(end + 56, 0x07064b50, true);
+  view.setUint32(end + 64, end, true);
+  view.setUint16(end + 76 + 8, 0xffff, true);
+  view.setUint32(end + 76 + 16, 0xffffffff, true);
+  return out;
+}
+
+test('checks zip64 files too', () => {
+  const file = asZip64(zipSync({ 'content.json': strToU8('[{"rootTopic":{"title":"Budget 1000"}}]') }, { level: 0 }));
+  expect(code(file)).toBe('ok');
+  expect(code(damage(file, '1000'))).toBe('damaged');
+});
+
+test('reports text that is not valid UTF-8 as damaged', () => {
+  const content = strToU8(JSON.stringify([{ rootTopic: { title: 'X' } }]));
+  content[content.indexOf('X'.charCodeAt(0))] = 0xff;
+  expect(code(zipSync({ 'content.json': content }))).toBe('damaged');
+});
+
 test('says when a file is password-protected', () => {
   const manifest = { 'file-entries': { 'content.json': { 'encryption-data': {} } } };
   const bytes = zipSync({
