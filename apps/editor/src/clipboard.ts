@@ -1,4 +1,4 @@
-import { isSafeResourceName, textToTopics, topicsToText, type Clip, type Topic } from '@mindmap/core';
+import { isSafeResourceName, parseKeeping, textToTopics, topicsToText, type Clip, type Topic } from '@mindmap/core';
 
 /** Read by this app only, in any tab. Other programs get the plain text. */
 export const CLIP_TYPE = 'application/x-mindmap-topics';
@@ -28,7 +28,7 @@ export function readClip(data: DataTransfer): Clip | null {
 function parseClip(text: string): Clip | null {
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = parseKeeping(text);
   } catch {
     return null;
   }

@@ -15,11 +15,17 @@ const END_SIGNATURE = 0x06054b50;
 const END64_SIGNATURE = 0x06064b50;
 const RECORD_SIZE = 46;
 
+/** What a zip's directory says about one file. */
+interface Listed {
+  checksum: number;
+  /** Whether the name is marked as UTF-8. */
+  isUtf8: boolean;
+}
+
 /**
- * The checksum of each file in a zip's directory, in directory order. fflate neither checks
- * nor exposes them. Expects bytes that fflate has already listed without an error.
+ * The files in a zip's directory, in order. fflate neither checks the checksums nor exposes these two. Expects bytes that fflate has already listed without an error.
  */
-export function storedChecksums(bytes: Uint8Array): number[] {
+export function readDirectory(bytes: Uint8Array): Listed[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = bytes.length - 22;
   while (view.getUint32(end, true) !== END_SIGNATURE) end--;
@@ -35,10 +41,10 @@ export function storedChecksums(bytes: Uint8Array): number[] {
     }
   }
 
-  const checksums: number[] = [];
+  const files: Listed[] = [];
   for (let i = 0; i < count; i++) {
-    checksums.push(view.getUint32(at + 16, true));
+    files.push({ checksum: view.getUint32(at + 16, true), isUtf8: (view.getUint16(at + 8, true) & 0x800) !== 0 });
     at += RECORD_SIZE + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
-  return checksums;
+  return files;
 }

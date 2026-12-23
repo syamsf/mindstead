@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { expect, test } from 'vitest';
-import { openXmind, XmindError } from '../src/index.ts';
+import { openXmind, saveXmind, XmindError } from '../src/index.ts';
 import { assertWithinLimits } from '../src/xmind/open.ts';
 import { buildXmind, fixture } from './helpers.ts';
 
@@ -114,4 +114,23 @@ test('refuses oversized files before unpacking them', () => {
   expect(codeOf([{ name: 'a', originalSize: 1024 ** 3 }])).toBe('ok');
   expect(codeOf([{ name: 'a', originalSize: 1024 ** 3 + 1 }])).toBe('too-large');
   expect(codeOf(Array.from({ length: 10_001 }, (_, i) => ({ name: `${i}`, originalSize: 1 })))).toBe('too-large');
+});
+
+/** Zips a file under this name, marked as not being UTF-8. */
+function unmarkedName(name: Uint8Array): Uint8Array {
+  const zip = zipSync({ 'content.json': strToU8('[{"rootTopic":{}}]'), ['x'.repeat(name.length)]: strToU8('data') });
+  const at = (from: number) => zip.findIndex((_, i) => i >= from && zip.subarray(i, i + name.length).every(byte => byte === 120));
+  for (let i = at(0); i !== -1; i = at(i + name.length)) zip.set(name, i);
+  return zip;
+}
+
+test('reads UTF-8 file names that are not marked as such', () => {
+  const name = 'resources/图é.png';
+  const workbook = openXmind(unmarkedName(strToU8(name)));
+  expect(Object.keys(workbook.entries)).toEqual([name]);
+  expect(Object.keys(openXmind(saveXmind(workbook)).entries)).toEqual([name]);
+});
+
+test('a file name in an unknown encoding does not stop a map from opening', () => {
+  expect(Object.keys(openXmind(unmarkedName(new Uint8Array([0x61, 0xe9]))).entries)).toEqual(['aé']);
 });

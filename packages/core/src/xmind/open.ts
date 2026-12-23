@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync, type Unzipped } from 'fflate';
-import { crc32, storedChecksums } from './checksum.ts';
+import { crc32, readDirectory } from './checksum.ts';
 import { isObject } from './guards.ts';
+import { parseKeeping } from './numbers.ts';
 import type { Sheet, Workbook } from './types.ts';
 
 export type XmindErrorCode = 'not-xmind' | 'legacy' | 'encrypted' | 'damaged' | 'too-large' | 'unsafe-path';
@@ -61,12 +62,30 @@ function unzip(bytes: Uint8Array): { files: Unzipped; checksums: Map<string, num
     });
     assertWithinLimits(listed);
     if (listed.some(file => isUnsafePath(file.name))) throw new XmindError('unsafe-path');
-    const stored = storedChecksums(bytes);
-    return { files: unzipSync(bytes), checksums: new Map(listed.map((file, i) => [file.name, stored[i]!])) };
+    const directory = readDirectory(bytes);
+    const unpacked = unzipSync(bytes);
+    const files: Unzipped = {};
+    const checksums = new Map<string, number>();
+    for (const [i, { name }] of listed.entries()) {
+      const { checksum, isUtf8 } = directory[i]!;
+      const realName = isUtf8 ? name : (decodeName(name) ?? name);
+      files[realName] = unpacked[name]!;
+      checksums.set(realName, checksum);
+    }
+    return { files, checksums };
   } catch (cause) {
     if (cause instanceof XmindError) throw cause;
     const looksLikeZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
     throw new XmindError(looksLikeZip ? 'damaged' : 'not-xmind', { cause });
+  }
+}
+
+/** Some programs write names in UTF-8 without marking them, and fflate then reads each byte as a letter. */
+function decodeName(name: string): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(name, letter => letter.charCodeAt(0)));
+  } catch {
+    return null;
   }
 }
 
@@ -83,7 +102,7 @@ function isEncrypted(manifest: Uint8Array | undefined): boolean {
 function parseSheets(content: Uint8Array): Sheet[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));
+    parsed = parseKeeping(new TextDecoder('utf-8', { fatal: true }).decode(content));
   } catch (cause) {
     throw new XmindError('damaged', { cause });
   }

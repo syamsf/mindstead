@@ -57,3 +57,10 @@ test('unsafe file names do not come back', () => {
   const read = readClip(ours({ topics: [{ title: 'a' }], resources: Object.fromEntries(names.map(name => [name, 'AAE='])) }))!;
   expect(Object.keys(read.resources)).toEqual(['resources/ok.png']);
 });
+
+test('numbers JavaScript cannot hold survive the clipboard', () => {
+  const data = transfer({ [CLIP_TYPE]: '{"topics":[{"title":"a","x":12345678901234567890}]}' });
+  const again = transfer();
+  writeClip(again, readClip(data)!);
+  expect(again.getData(CLIP_TYPE)).toContain('"x":12345678901234567890');
+});
