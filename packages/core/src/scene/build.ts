@@ -50,7 +50,13 @@ export function buildScene(sheet: Sheet, measure: MeasureText): Scene {
   const drafts = new Map<Topic, Draft>();
 
   function add(topic: Topic, key: string, kind: TopicKind, parent: Draft | null, styleParent: Draft | null, mainIndex: number): Draft {
-    const style = resolveStyle(topic, { sheet, parent: styleParent?.style ?? null, kind, mainIndex });
+    const style = resolveStyle(topic, {
+      sheet,
+      parent: styleParent?.style ?? null,
+      parentKind: styleParent?.kind ?? null,
+      kind,
+      mainIndex,
+    });
     const flags = contentFlags(topic, sheet);
     const size = measureTopic(topic, kind, style, flags.length, measure);
     const hiddenCount = isFolded(topic) ? countDescendants(topic) : 0;

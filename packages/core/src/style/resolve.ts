@@ -1,10 +1,10 @@
 import type { TopicKind } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { parseColor, readableOn } from './color.ts';
+import { DARK_TEXT, darkShade, LIGHT_TEXT, mix, parseColor, readableOn } from './color.ts';
 
 export type Shape = 'roundedRect' | 'rect' | 'ellipse' | 'underline';
-export type LineShape = 'curve' | 'straight' | 'elbow';
+export type LineShape = 'curve' | 'straight' | 'elbow' | 'roundedElbow';
 
 export interface TopicStyle {
   fill: string | null;
@@ -31,6 +31,7 @@ export interface StyleContext {
   sheet: Sheet;
   /** The parent topic's style. Floating topics use the central topic's. */
   parent: TopicStyle | null;
+  parentKind: TopicKind | null;
   kind: TopicKind;
   /** Position among the main topics of the branch this topic belongs to. */
   mainIndex: number;
@@ -39,6 +40,8 @@ export interface StyleContext {
 const DEFAULT_PALETTE = ['#d9534a', '#d98324', '#b59a12', '#3f9a5f', '#1f8a9c', '#3f73c9', '#7d5bbe', '#c2508f'];
 const DEFAULT_LINE_COLOR = '#5b6670';
 const DEFAULT_BACKGROUND = '#ffffff';
+/** How strongly the branch color shows in a topic that is filled without naming a color. */
+const TINT = 0.196;
 const FALLBACK_FONTS = '"Inter Variable", system-ui, sans-serif';
 
 const THEME_KEYS: Record<TopicKind, string> = {
@@ -63,32 +66,54 @@ const DEFAULTS: Record<TopicKind, KindDefaults> = {
   floating: { fill: '#e3e7ea', fontSize: 16, fontWeight: 600, shape: 'roundedRect', lineWidth: 2 },
 };
 
-export function resolveStyle(topic: Topic, { sheet, parent, kind, mainIndex }: StyleContext): TopicStyle {
+export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, mainIndex }: StyleContext): TopicStyle {
   const own = propertiesOf(topic.style);
-  const themed = propertiesOf(sheet.theme?.[THEME_KEYS[kind]]);
+  const themed = [propertiesOf(sheet.theme?.[THEME_KEYS[kind]])];
+  // "level3" counts from the central topic: it refines the subtopics right below a main topic.
+  if (parentKind === 'main') themed.unshift(propertiesOf(sheet.theme?.level3));
   const defaults = DEFAULTS[kind];
 
   /** The first usable value: the topic's own, then the theme's. */
   function pick<T>(key: string, parse: (value: unknown) => T | null): T | null {
-    return parse(own[key]) ?? parse(themed[key]);
+    return parse(own[key]) ?? pickThemed(key, parse);
+  }
+  function pickThemed<T>(key: string, parse: (value: unknown) => T | null): T | null {
+    for (const properties of themed) {
+      const value = parse(properties[key]);
+      if (value !== null) return value;
+    }
+    return null;
   }
 
   const ownLine = parseColor(own['line-color']);
   const branchLine = ownLine ?? (kind === 'main' ? paletteColor(sheet, mainIndex) : null);
-  const lineColor = branchLine ?? parseColor(themed['line-color']) ?? parent?.lineColor ?? DEFAULT_LINE_COLOR;
+  const lineColor = branchLine ?? pickThemed('line-color', parseColor) ?? parent?.lineColor ?? DEFAULT_LINE_COLOR;
   const incomingColor = branchLine ?? parent?.lineColor ?? lineColor;
 
-  const noFill = pick('fill-pattern', parseKeyword) === 'none';
-  const chosenFill = noFill ? 'none' : pick('svg:fill', parseFill);
-  const fill = chosenFill === 'none' ? null : (chosenFill ?? (kind === 'main' ? lineColor : defaults.fill));
+  const background = sheetBackground(sheet);
+  const pattern = pick('fill-pattern', parseKeyword);
+  const chosenFill = pattern === 'none' ? 'none' : pick('svg:fill', parseFill);
+  const isTinted = kind === 'sub' && pattern !== null && chosenFill === null;
+  const unnamedFill = isTinted ? mix(incomingColor, background, TINT) : kind === 'main' ? lineColor : defaults.fill;
+  const fill = chosenFill === 'none' ? null : (chosenFill ?? unnamedFill);
+
+  function defaultTextColor(): string {
+    if (fill !== null && !isTinted) return readableOn(fill);
+    if (readableOn(background) === LIGHT_TEXT) return LIGHT_TEXT;
+    if (kind === 'main' || kind === 'sub') return darkShade(incomingColor);
+    // An unfilled central topic is written in the color it would have been filled with.
+    const unusedFill = pick('svg:fill', parseColor);
+    return unusedFill !== null && readableOn(unusedFill) === LIGHT_TEXT ? unusedFill : DARK_TEXT;
+  }
   const shape = pick('shape-class', parseShape) ?? defaults.shape;
   // An underline continues the line leading to it, so by default it is just as thick.
   const defaultBorder = shape === 'underline' ? (parent?.lineWidth ?? defaults.lineWidth) : 0;
+  const inheritedLineWidth = kind === 'sub' ? parent?.lineWidth : undefined;
   const fonts = pick('fo:font-family', parseFontNames);
 
   return {
     fill,
-    textColor: pick('fo:color', parseColor) ?? readableOn(fill ?? sheetBackground(sheet)),
+    textColor: pick('fo:color', parseColor) ?? defaultTextColor(),
     fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
     fontSize: clamp(pick('fo:font-size', parseSize) ?? defaults.fontSize, 6, 200),
     fontWeight: pick('fo:font-weight', parseWeight) ?? defaults.fontWeight,
@@ -100,7 +125,7 @@ export function resolveStyle(topic: Topic, { sheet, parent, kind, mainIndex }: S
     shape,
     incomingColor,
     lineColor,
-    lineWidth: clamp(pick('line-width', parseSize) ?? defaults.lineWidth, 0, 20),
+    lineWidth: clamp(pick('line-width', parseSize) ?? inheritedLineWidth ?? defaults.lineWidth, 0, 20),
     lineShape: pick('line-class', parseLineShape) ?? 'curve',
   };
 }
@@ -188,6 +213,7 @@ function parseShape(value: unknown): Shape | null {
 function parseLineShape(value: unknown): LineShape | null {
   const name = lastSegment(value);
   if (name === null) return null;
+  if (name === 'roundedelbow') return 'roundedElbow';
   if (name.includes('elbow')) return 'elbow';
   return name === 'straight' ? 'straight' : 'curve';
 }

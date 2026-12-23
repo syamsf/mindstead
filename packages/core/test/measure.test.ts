@@ -5,7 +5,7 @@ import { measureTopic, wrapText, type MeasureText } from '../src/text/measure.ts
 
 const w = (s: string) => [...s].length * 10;
 const measure: MeasureText = text => w(text);
-const subStyle: TopicStyle = resolveStyle({}, { sheet: { rootTopic: {} }, parent: null, kind: 'sub', mainIndex: 0 });
+const subStyle: TopicStyle = resolveStyle({}, { sheet: { rootTopic: {} }, parent: null, parentKind: null, kind: 'sub', mainIndex: 0 });
 
 test('wraps at spaces and keeps line breaks', () => {
   expect(wrapText('aa bb cc', 50, w)).toEqual(['aa bb', 'cc']);

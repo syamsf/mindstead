@@ -15,7 +15,7 @@ export interface Box {
 
 export type SizeOf = (topic: Topic) => { w: number; h: number };
 
-const LEVEL_GAP = { central: 64, other: 36 };
+const LEVEL_GAP = { central: 64, other: 27 };
 const SIBLING_GAP = { central: 24, other: 10 };
 
 export function visibleChildren(topic: Topic): Topic[] {

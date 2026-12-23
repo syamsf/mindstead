@@ -72,6 +72,16 @@ test('edges take their color from the branch and their width and shape from the 
   expect(edge!.d).toContain('H');
 });
 
+test('rounded elbows turn with a curve that fits the space', () => {
+  const rounded = (count: number) => {
+    const sheet = sheetWith([{ title: 'main', children: { attached: Array.from({ length: count }, () => ({ title: 'x' })) } }], 'org.xmind.ui.logic.right');
+    sheet.theme = { mainTopic: { properties: { 'line-class': 'org.xmind.branchConnection.roundedElbow' } } };
+    return buildScene(sheet, measure).edges.filter(edge => edge.key !== 'r.0').map(edge => edge.d);
+  };
+  for (const d of rounded(2)) expect(d).toMatch(/^M\S+ \S+H\S+V\S+Q/);
+  expect(rounded(1)[0]).not.toMatch(/NaN|Infinity/);
+});
+
 test('passes on layouts it could not honor', () => {
   expect(buildScene(sheetWith([], 'org.xmind.ui.fishbone.leftHeaded'), measure).unsupported).toHaveLength(1);
 });

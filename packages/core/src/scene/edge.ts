@@ -5,6 +5,8 @@ interface Point {
   y: number;
 }
 
+const CORNER_RADIUS = 10;
+
 /** SVG path for the line from a topic to one of its subtopics. */
 export function edgePath(from: SceneNode, to: SceneNode): string {
   const start = from.kind === 'central' ? centerOf(from) : { x: outerX(from, to), y: joinY(from) };
@@ -15,6 +17,13 @@ export function edgePath(from: SceneNode, to: SceneNode): string {
       return `M${start.x} ${start.y}L${end.x} ${end.y}`;
     case 'elbow':
       return `M${start.x} ${start.y}H${midX}V${end.y}L${end.x} ${end.y}`;
+    case 'roundedElbow': {
+      const [dx, dy] = [end.x - midX, end.y - start.y];
+      const radius = Math.min(CORNER_RADIUS, Math.abs(dx), Math.abs(dy));
+      const cornerX = midX + Math.sign(dx) * radius;
+      const cornerY = end.y - Math.sign(dy) * radius;
+      return `M${start.x} ${start.y}H${midX}V${cornerY}Q${midX} ${end.y} ${cornerX} ${end.y}H${end.x}`;
+    }
     case 'curve':
       return `M${start.x} ${start.y}C${midX} ${start.y} ${midX} ${end.y} ${end.x} ${end.y}`;
   }

@@ -1,4 +1,4 @@
-export const DARK_TEXT = '#1d2329';
+export const DARK_TEXT = '#000000';
 export const LIGHT_TEXT = '#ffffff';
 
 /**
@@ -10,6 +10,31 @@ export function parseColor(value: unknown): string | null {
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim())?.[1]?.toLowerCase();
   if (!hex) return null;
   return hex.length === 3 ? `#${[...hex].map(c => c + c).join('')}` : `#${hex}`;
+}
+
+function channels(color: string): [number, number, number] {
+  return [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16)) as [number, number, number];
+}
+
+function toHex(rgb: number[]): string {
+  return `#${rgb.map(c => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** `color` laid over `background` at `strength`, 0 to 1. */
+export function mix(color: string, background: string, strength: number): string {
+  const under = channels(background);
+  return toHex(channels(color).map((c, i) => Math.round(under[i]! + (c - under[i]!) * strength)));
+}
+
+/** The same hue and saturation at 20% lightness, which is how XMind colors text on a branch. */
+export function darkShade(color: string): string {
+  const rgb = channels(color).map(c => c / 255);
+  const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
+  const range = max - min;
+  const saturation = range === 0 ? 0 : range / (1 - Math.abs(max + min - 1));
+  const low = 0.2 * (1 - saturation);
+  // The small amount keeps exact values from falling to the next lower step.
+  return toHex(rgb.map(c => Math.floor((low + (range === 0 ? 0 : ((c - min) / range) * 0.4 * saturation)) * 255 + 1e-6)));
 }
 
 /** WCAG relative luminance of a '#rrggbb' color, 0 (black) to 1 (white). */
