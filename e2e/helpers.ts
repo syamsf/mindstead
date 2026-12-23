@@ -17,16 +17,17 @@ export const PASSWORD = 'for tests';
 export const SIGNED_IN = 'test-results/signed-in.json';
 const headers = { 'X-Mindmap': '1' };
 
-/** Puts the file into a folder of its own on the server, and opens it. */
-export async function open(page: Page, file: string | ReturnType<typeof built>) {
+/** Puts the file into a folder of its own on the server, and gives the address of the map. */
+export async function upload(page: Page, file: string | ReturnType<typeof built>) {
   const { name, buffer } = typeof file === 'string' ? { name: basename(file), buffer: readFileSync(file) } : file;
   const folder = randomUUID();
   await page.request.post('/api/folder', { data: { path: folder }, headers });
   const path = `${folder}/${name}`;
   const response = await page.request.post(`/api/map?path=${encodeURIComponent(path)}`, { data: buffer, headers });
   expect(response.status()).toBe(200);
-  await page.goto(addressOf({ page: 'map', path }));
+  return addressOf({ page: 'map', path });
 }
+export const open = async (page: Page, file: string | ReturnType<typeof built>) => void (await page.goto(await upload(page, file)));
 
 export interface T {
   title: string;

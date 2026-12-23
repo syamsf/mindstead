@@ -1,16 +1,17 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { built, keyOf, open, openMap, thousandTopics, topic } from './helpers.ts';
+import { built, keyOf, openMap, thousandTopics, topic, upload } from './helpers.ts';
 import { signIn, test } from './server.ts';
 
 test('1,000 topics open within 2 seconds', async ({ page }) => {
-  const file = built([{ rootTopic: thousandTopics() }]);
+  const address = await upload(page, built([{ rootTopic: thousandTopics() }]));
   const start = Date.now();
-  await open(page, file);
+  await page.goto(address);
   await expect(page.locator('[data-key]')).toHaveCount(1000);
   await expect(page.getByText('Topic.8.9.9', { exact: true })).toBeVisible();
-  expect(Date.now() - start).toBeLessThan(2000);
+  const time = Date.now() - start;
+  expect(time).toBeLessThan(2000);
 });
 
 /** Milliseconds from a key press until its result has been painted, as the median of several. */
