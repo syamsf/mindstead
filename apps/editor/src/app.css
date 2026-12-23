@@ -82,8 +82,13 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+button:hover:enabled {
   background: var(--hover);
+}
+
+button:disabled {
+  color: #a4acb3;
+  cursor: default;
 }
 
 button:focus-visible {
@@ -96,8 +101,21 @@ button.primary {
   background: var(--ink);
 }
 
-button.primary:hover {
+button.primary:hover:enabled {
   background: #343d46;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line);
 }
 
 .tabs {
@@ -140,6 +158,10 @@ button.primary:hover {
   overflow: hidden;
 }
 
+.canvas:focus {
+  outline: none; /* the selection shows where the focus is */
+}
+
 .map {
   display: block;
   width: 100%;
@@ -168,4 +190,11 @@ button.primary:hover {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+.selection {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 2;
+  pointer-events: none;
 }

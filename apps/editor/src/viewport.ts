@@ -31,3 +31,16 @@ export function zoomAt(v: Viewport, point: { x: number; y: number }, factor: num
 export function pan(v: Viewport, dx: number, dy: number): Viewport {
   return { ...v, x: v.x + dx, y: v.y + dy };
 }
+
+/** Moves the map just enough to show `box`, or its top left corner if it is too large. */
+export function reveal(v: Viewport, box: Rect, screen: { w: number; h: number }, padding = 24): Viewport {
+  function correction(start: number, size: number, offset: number, room: number): number {
+    const from = start * v.scale + offset - padding;
+    const to = (start + size) * v.scale + offset + padding;
+    const past = Math.max(0, to - room);
+    return from - past < 0 ? -from : -past;
+  }
+  const dx = correction(box.x, box.w, v.x, screen.w);
+  const dy = correction(box.y, box.h, v.y, screen.h);
+  return dx === 0 && dy === 0 ? v : pan(v, dx, dy);
+}

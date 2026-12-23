@@ -1,5 +1,5 @@
 import type { Scene } from '@mindmap/core';
-import { memo, useEffect, useRef, type PointerEvent } from 'react';
+import { memo, useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { TopicNode } from './TopicNode.tsx';
 import { pan, zoomAt, type Viewport } from './viewport.ts';
 
@@ -7,11 +7,14 @@ const PIXELS_PER_LINE = 16; // for mice that report scrolling in lines
 
 interface Props {
   scene: Scene;
+  selection: ReadonlySet<string>;
+  /** A click on a topic, or on empty canvas (null). `isAdding` is true with Shift or Ctrl held. */
+  onPick: (key: string | null, isAdding: boolean) => void;
   viewport: Viewport;
   onViewport: (update: (v: Viewport) => Viewport) => void;
 }
 
-export function MapView({ scene, viewport, onViewport }: Props) {
+export function MapView({ scene, selection, onPick, viewport, onViewport }: Props) {
   const svg = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
@@ -40,7 +43,7 @@ export function MapView({ scene, viewport, onViewport }: Props) {
   const last = useRef<{ x: number; y: number } | null>(null);
   function onPointerDown(event: PointerEvent<SVGSVGElement>) {
     if (event.button > 1 || !event.isPrimary) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     last.current = { x: event.clientX, y: event.clientY };
   }
   function onPointerMove(event: PointerEvent<SVGSVGElement>) {
@@ -54,9 +57,15 @@ export function MapView({ scene, viewport, onViewport }: Props) {
     last.current = null;
   }
 
+  function onClick(event: MouseEvent) {
+    const topic = (event.target as Element).closest('[data-key]');
+    onPick(topic?.getAttribute('data-key') ?? null, event.shiftKey || event.ctrlKey || event.metaKey);
+  }
+
   return (
     <svg
       ref={svg}
+      onClick={onClick}
       className="map"
       style={{ background: scene.background }}
       onPointerDown={onPointerDown}
@@ -64,22 +73,22 @@ export function MapView({ scene, viewport, onViewport }: Props) {
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
     >
-      <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        <SceneContent scene={scene} />
+      <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
+        <SceneContent scene={scene} selection={selection} />
       </g>
     </svg>
   );
 }
 
 /** Separate so that panning and zooming do not redraw every topic. */
-const SceneContent = memo(function SceneContent({ scene }: { scene: Scene }) {
+const SceneContent = memo(function SceneContent({ scene, selection }: Pick<Props, 'scene' | 'selection'>) {
   return (
     <>
       {scene.edges.map(edge => (
         <path key={edge.key} d={edge.d} fill="none" stroke={edge.color} strokeWidth={edge.width} />
       ))}
       {scene.nodes.map(node => (
-        <TopicNode key={node.key} node={node} background={scene.background} />
+        <TopicNode key={node.key} node={node} background={scene.background} isSelected={selection.has(node.key)} />
       ))}
     </>
   );

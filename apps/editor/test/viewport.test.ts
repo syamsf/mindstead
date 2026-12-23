@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fit, pan, zoomAt } from '../src/viewport.ts';
+import { fit, pan, reveal, zoomAt } from '../src/viewport.ts';
 
 test('fit centers the map and never enlarges it', () => {
   expect(fit({ x: 0, y: 0, w: 100, h: 100 }, { w: 1000, h: 500 })).toEqual({ scale: 1, x: 450, y: 200 });
@@ -22,4 +22,16 @@ test('zoom stops at its limits without moving the map', () => {
 
 test('panning moves the map', () => {
   expect(pan({ scale: 2, x: 1, y: 2 }, 10, -5)).toEqual({ scale: 2, x: 11, y: -3 });
+});
+
+test('reveal moves the map only as far as needed', () => {
+  const screen = { w: 1000, h: 500 };
+  const v = { scale: 2, x: 0, y: 0 };
+  const box = (x: number, y: number) => ({ x, y, w: 100, h: 50 });
+  expect(reveal(v, box(100, 100), screen)).toBe(v);
+  expect(reveal(v, box(-10, 100), screen)).toEqual({ scale: 2, x: 44, y: 0 }); // 24 px of room at the left
+  expect(reveal(v, box(450, 100), screen)).toEqual({ scale: 2, x: -124, y: 0 });
+  expect(reveal(v, box(100, -5), screen)).toEqual({ scale: 2, x: 0, y: 34 });
+  expect(reveal(v, box(100, 240), screen)).toEqual({ scale: 2, x: 0, y: -104 });
+  expect(reveal(v, { x: 10, y: 10, w: 900, h: 900 }, screen)).toEqual({ scale: 2, x: 4, y: 4 });
 });

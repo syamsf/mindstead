@@ -4,10 +4,12 @@ import './app.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
-import { createBrowserMeasure, loadFonts } from './browserMeasure.ts';
+import { createBrowserMeasure, loadFonts, onFontsLoaded } from './browserMeasure.ts';
+
+const measure = createBrowserMeasure();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App measure={createBrowserMeasure()} loadFonts={loadFonts} />
+    <App measure={measure} loadFonts={loadFonts} onFontsLoaded={onFontsLoaded} />
   </StrictMode>,
 );

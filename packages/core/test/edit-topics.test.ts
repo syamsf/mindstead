@@ -97,6 +97,10 @@ test('collapses and expands topics that have subtopics', () => {
   expect(setFolded(foldedRoot, ['r'], false)!.sheet.rootTopic).not.toHaveProperty('branch');
 });
 
+test('collapsing a topic takes the topics it hides out of the selection', () => {
+  expect(setFolded(sheet, ['r', 'r.0.1', 'r.0', 'r.1'], true)!.selection).toEqual(['r', 'r.0', 'r.1']);
+});
+
 const unbalanced = (content: string, structureClass = 'org.xmind.ui.map.unbalanced'): Sheet =>
   deepFreeze({
     rootTopic: {

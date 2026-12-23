@@ -1,9 +1,18 @@
 import { FLAG_WIDTH, type SceneNode } from '@mindmap/core';
+import { memo } from 'react';
 import { FlagIcon } from './FlagIcon.tsx';
 
 const BADGE_GAP = 16;
+const SELECTION_GAP = 3;
 
-export function TopicNode({ node, background }: { node: SceneNode; background: string }) {
+interface Props {
+  node: SceneNode;
+  background: string;
+  isSelected: boolean;
+}
+
+/** Every edit builds a new scene, but only topics that look different are drawn again. */
+export const TopicNode = memo(function TopicNode({ node, background, isSelected }: Props) {
   const { box, size, style, flags, hiddenCount } = node;
   const flagsLeft = box.x + box.w - size.padX - flags.length * FLAG_WIDTH;
   const centerY = box.y + box.h / 2;
@@ -15,7 +24,7 @@ export function TopicNode({ node, background }: { node: SceneNode; background: s
   const firstBaseline = centerY - (size.lines.length * size.lineHeight) / 2 + size.lineHeight / 2 + style.fontSize * 0.36;
 
   return (
-    <g data-key={node.key}>
+    <g data-key={node.key} role="treeitem" aria-selected={isSelected}>
       <Outline node={node} background={background} />
       <text
         fontFamily={style.fontFamily}
@@ -37,8 +46,38 @@ export function TopicNode({ node, background }: { node: SceneNode; background: s
         <FlagIcon key={flag} flag={flag} x={flagsLeft + i * FLAG_WIDTH + 4} y={centerY - 7} color={style.textColor} />
       ))}
       {hiddenCount > 0 && <HiddenBadge node={node} background={background} />}
+      {isSelected && (
+        <rect
+          className="selection"
+          x={box.x - SELECTION_GAP}
+          y={box.y - SELECTION_GAP}
+          width={box.w + 2 * SELECTION_GAP}
+          height={box.h + 2 * SELECTION_GAP}
+          rx={8 + SELECTION_GAP}
+        />
+      )}
     </g>
   );
+}, looksTheSame);
+
+function looksTheSame(a: Props, b: Props): boolean {
+  if (a.isSelected !== b.isSelected || a.background !== b.background) return false;
+  const [p, q] = [a.node, b.node];
+  return (
+    p.key === q.key &&
+    p.kind === q.kind &&
+    p.hiddenCount === q.hiddenCount &&
+    isShallowEqual(p.box, q.box) &&
+    isShallowEqual(p.style, q.style) &&
+    isShallowEqual(p.flags, q.flags) &&
+    isShallowEqual(p.size.lines, q.size.lines) &&
+    isShallowEqual({ ...p.size, lines: null }, { ...q.size, lines: null })
+  );
+}
+
+function isShallowEqual(a: object, b: object): boolean {
+  const [entries, others] = [Object.entries(a), b as Record<string, unknown>];
+  return entries.length === Object.keys(b).length && entries.every(([key, value]) => value === others[key]);
 }
 
 function Outline({ node, background }: { node: SceneNode; background: string }) {

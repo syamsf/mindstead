@@ -1,15 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
-import type { MeasureText } from '@mindmap/core';
 import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
-import { App } from '../src/App.tsx';
-
-const measure: MeasureText = (text, font) => [...text].length * font.size * 0.6;
-const fileOf = (name: string, bytes: Uint8Array) => new File([new Uint8Array(bytes)], name);
-const start = () => render(<App measure={measure} loadFonts={async () => {}} />);
-const openFile = (name: string, bytes: Uint8Array) =>
-  userEvent.upload(screen.getByLabelText('Open a map'), fileOf(name, bytes));
+import { fileOf, openFile, start } from './helpers.tsx';
 
 test('invites you to open a file', () => {
   start();

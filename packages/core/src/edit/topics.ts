@@ -1,4 +1,4 @@
-import { indexIn, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
+import { indexIn, isWithin, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
 import { attached } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { newId } from './id.ts';
@@ -66,7 +66,9 @@ export function setFolded(sheet: Sheet, keys: string[], folded: boolean): Edit |
     if (folded && key === 'r') continue;
     next = replaceTopic(next, key, t => (folded ? { ...t, branch: 'folded' } : unfold(t)));
   }
-  return next === sheet ? null : { sheet: next, selection: keys };
+  if (next === sheet) return null;
+  const isHidden = (key: string) => keys.some(other => other !== key && other !== 'r' && isWithin(key, other));
+  return { sheet: next, selection: folded ? keys.filter(key => !isHidden(key)) : keys };
 }
 
 /** Puts `topics` under `key` at `index`, expanding it, and selects them. */
