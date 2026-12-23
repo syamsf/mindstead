@@ -1,7 +1,10 @@
 import {
+  addFloating,
   look,
+  moveTopics,
   record,
   redo,
+  setFolded,
   setTitle,
   sheetTitle,
   startHistory,
@@ -16,7 +19,7 @@ import {
   type Sheet,
   type Workbook,
 } from '@mindmap/core';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
@@ -62,7 +65,6 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
   const sheet = present.workbook.sheets[present.sheetIndex]!;
   const scene = sceneOf(sheet);
   const primary = scene.nodes.find(node => node.key === present.selection.at(-1)) ?? null;
-  const selection = useMemo(() => new Set(present.selection), [present.selection]);
 
   useEffect(() => onChange(present.workbook), [present.workbook]);
 
@@ -118,12 +120,13 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
     }
   }
 
-  function startTitle(key: string) {
+  /** With `isReplacing`, typing replaces the current title, which is selected. */
+  function startTitle(key: string, isReplacing = false) {
     select([key], true);
     const { workbook: current, sheetIndex } = latest.current.present;
     const title = topicAt(current.sheets[sheetIndex]!, key)?.title ?? '';
     field.current!.value = title;
-    field.current!.setSelectionRange(title.length, title.length);
+    field.current!.setSelectionRange(isReplacing ? 0 : title.length, title.length);
     setDraft(title);
   }
 
@@ -147,12 +150,12 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
     focusMap();
   }
 
-  function pick(key: string | null, isAdding: boolean) {
-    const { selection: keys } = latest.current.present;
-    if (key === null) return isAdding ? undefined : select([]);
-    if (!isAdding) return select([key]);
-    select(keys.includes(key) ? keys.filter(other => other !== key) : [...keys, key]);
-  }
+  // Topics are only drawn again when this changes, so it reaches the current state through refs.
+  const foldNow = useRef<(key: string, isFolded: boolean) => void>(null);
+  useLayoutEffect(() => {
+    foldNow.current = (key, isFolded) => edit(current => setFolded(current, [key], isFolded));
+  });
+  const fold = useCallback((key: string, isFolded: boolean) => foldNow.current!(key, isFolded), []);
 
   return (
     <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown}>
@@ -176,11 +179,18 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, fileActions
       <main className="canvas" ref={canvas}>
         <MapView
           scene={scene}
-          selection={selection}
-          onPick={pick}
-          onEditTitle={startTitle}
+          selection={present.selection}
           viewport={viewport}
+          isTyping={draft !== null}
           onViewport={setViewport}
+          onSelect={select}
+          onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
+          onEditTitle={startTitle}
+          onAddFloating={center => {
+            edit(current => addFloating(current, center));
+            startTitle(latest.current.present.selection[0]!, true);
+          }}
+          onFold={fold}
         />
         <TitleEditor
           ref={field}

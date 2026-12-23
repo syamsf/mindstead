@@ -75,7 +75,8 @@ export function fieldBox(node: SceneNode, measure: MeasureText, title: string): 
   const { box } = node;
   const w = Math.max(box.w, size.w);
   const h = Math.max(box.h, size.h);
-  const x = node.kind === 'central' ? box.x + (box.w - w) / 2 : box.side === 'left' ? box.x + box.w - w : box.x;
+  const isCentered = node.kind === 'central' || node.kind === 'floating';
+  const x = isCentered ? box.x + (box.w - w) / 2 : box.side === 'left' ? box.x + box.w - w : box.x;
   return { x, y: box.y + (box.h - h) / 2, w, h, size };
 }
 

@@ -20,9 +20,13 @@ export interface Drop {
 const REACH = 60;
 const LINE_GAP = 4;
 
+/** Null where a drop would change nothing. */
 export function dropAt(scene: Scene, dragged: string[], point: Point): Drop | null {
   if (dragged.length === 0 || dragged.includes('r')) return null;
-  const targets = scene.nodes.filter(node => !dragged.some(key => isWithin(node.key, key)));
+  const isDragged = (node: SceneNode) => dragged.some(key => isWithin(node.key, key));
+  const over = scene.nodes.find(node => distanceTo(node, point) === 0 && isDragged(node));
+  if (over) return over.kind === 'floating' ? { to: { floating: point } } : null;
+  const targets = scene.nodes.filter(node => !isDragged(node));
   let nearest: SceneNode | undefined;
   let distance = Infinity;
   for (const node of targets) {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { built, open, SAMPLE } from './helpers.ts';
+import { built, dragTo, open, SAMPLE } from './helpers.ts';
 
 const filesIn = (path: string) => unzipSync(new Uint8Array(readFileSync(path)));
 const contentOf = (path: string) => JSON.parse(strFromU8(filesIn(path)['content.json']!));
@@ -72,7 +72,7 @@ test('italic titles fit too', async ({ page }) => {
   expect(await widestOverflow(page)).toBeLessThanOrEqual(1);
 });
 
-test('the map can be dragged and zoomed, and Fit brings it back', async ({ page }) => {
+test('the map can be dragged with Space and zoomed, and Fit brings it back', async ({ page }) => {
   await page.goto('/');
   await open(page, SAMPLE);
   const central = page.locator('[data-key="r"]');
@@ -80,10 +80,10 @@ test('the map can be dragged and zoomed, and Fit brings it back', async ({ page 
   const box = async () => (await central.boundingBox())!;
   const before = await box();
 
-  await page.mouse.move(200, 200);
-  await page.mouse.down();
-  await page.mouse.move(260, 230);
+  await page.keyboard.down('Space');
+  await dragTo(page, { x: 200, y: 200 }, { x: 260, y: 230 });
   await page.mouse.up();
+  await page.keyboard.up('Space');
   const dragged = await box();
   expect(dragged.x - before.x).toBeCloseTo(60, 0);
   expect(dragged.y - before.y).toBeCloseTo(30, 0);

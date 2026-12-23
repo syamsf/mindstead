@@ -81,8 +81,8 @@ test('a branch cannot be dropped into itself', () => {
     for (const dragged of s.nodes.filter(node => node.kind !== 'central')) {
       for (const { box } of s.nodes) {
         for (const fy of [0.1, 0.5, 0.9]) {
-          const drop = dropAt(s, [dragged.key], { x: box.x + box.w / 2, y: box.y + box.h * fy })!;
-          if ('parent' in drop.to) expect(isWithin(drop.to.parent, dragged.key)).toBe(false);
+          const drop = dropAt(s, [dragged.key], { x: box.x + box.w / 2, y: box.y + box.h * fy });
+          if (drop && 'parent' in drop.to) expect(isWithin(drop.to.parent, dragged.key)).toBe(false);
         }
       }
     }
@@ -92,4 +92,12 @@ test('a branch cannot be dropped into itself', () => {
 test('nothing to drop gives null', () => {
   expect(dropAt(logic, ['r'], { x: 0, y: 0 })).toBeNull();
   expect(dropAt(logic, [], { x: 0, y: 0 })).toBeNull();
+});
+
+test('on the dragged branch itself nothing happens, but a floating topic can be nudged', () => {
+  expect(dropAt(logic, ['r.0'], at(logic, 'a', 0.9, 0.9))).toBeNull();
+  expect(dropAt(logic, ['r.0'], at(logic, 'a1', 0.5, 0.5))).toBeNull();
+  const close = buildScene({ rootTopic: { title: 'root', children: { detached: [{ title: 'floating', position: { x: 0, y: 60 } }] } } }, measure);
+  const point = at(close, 'floating', 0.6, 0.6);
+  expect(dropAt(close, ['f0'], point)).toEqual({ to: { floating: point } });
 });

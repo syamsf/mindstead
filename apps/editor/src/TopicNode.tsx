@@ -9,10 +9,13 @@ interface Props {
   node: SceneNode;
   background: string;
   isSelected: boolean;
+  /** Being dragged, so shown faintly at its old place. */
+  isFaded: boolean;
+  onFold: (key: string, isFolded: boolean) => void;
 }
 
 /** Every edit builds a new scene, but only topics that look different are drawn again. */
-export const TopicNode = memo(function TopicNode({ node, background, isSelected }: Props) {
+export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, onFold }: Props) {
   const { box, size, style, flags, hiddenCount } = node;
   const flagsLeft = box.x + box.w - size.padX - flags.length * FLAG_WIDTH;
   const centerY = box.y + box.h / 2;
@@ -24,7 +27,7 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected 
   const firstBaseline = centerY - (size.lines.length * size.lineHeight) / 2 + size.lineHeight / 2 + style.fontSize * 0.36;
 
   return (
-    <g data-key={node.key} role="treeitem" aria-selected={isSelected}>
+    <g data-key={node.key} role="treeitem" aria-selected={isSelected} className={isFaded ? 'faded' : undefined}>
       <Outline node={node} background={background} />
       <text
         fontFamily={style.fontFamily}
@@ -45,7 +48,6 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected 
       {flags.map((flag, i) => (
         <FlagIcon key={flag} flag={flag} x={flagsLeft + i * FLAG_WIDTH + 4} y={centerY - 7} color={style.textColor} />
       ))}
-      {hiddenCount > 0 && <HiddenBadge node={node} background={background} />}
       {isSelected && (
         <rect
           className="selection"
@@ -56,17 +58,22 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected 
           rx={8 + SELECTION_GAP}
         />
       )}
+      {(hiddenCount > 0 || (isSelected && node.hasSubtopics && node.kind !== 'central')) && (
+        <FoldButton node={node} background={background} onFold={onFold} />
+      )}
     </g>
   );
 }, looksTheSame);
 
 function looksTheSame(a: Props, b: Props): boolean {
-  if (a.isSelected !== b.isSelected || a.background !== b.background) return false;
+  if (a.isSelected !== b.isSelected || a.isFaded !== b.isFaded) return false;
+  if (a.background !== b.background || a.onFold !== b.onFold) return false;
   const [p, q] = [a.node, b.node];
   return (
     p.key === q.key &&
     p.kind === q.kind &&
     p.hiddenCount === q.hiddenCount &&
+    p.hasSubtopics === q.hasSubtopics &&
     isShallowEqual(p.box, q.box) &&
     isShallowEqual(p.style, q.style) &&
     isShallowEqual(p.flags, q.flags) &&
@@ -104,18 +111,34 @@ function Outline({ node, background }: { node: SceneNode; background: string }) 
   return <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={radius} fill={fill} {...border} />;
 }
 
-/** Sits on the outer side of a collapsed topic, where its subtopics would be. */
-function HiddenBadge({ node, background }: { node: SceneNode; background: string }) {
-  const { box, style, hiddenCount } = node;
+/** Sits on the outer side of a topic, where its subtopics are or would be. */
+function FoldButton({ node, background, onFold }: Pick<Props, 'node' | 'background' | 'onFold'>) {
+  const { key, box, style, hiddenCount } = node;
+  const isFolded = hiddenCount > 0;
+  const halfWidth = isFolded ? 14 : 9;
   const x = box.side === 'right' ? box.x + box.w + BADGE_GAP : box.x - BADGE_GAP;
   const y = style.shape === 'underline' ? box.y + box.h : box.y + box.h / 2;
+  const label = isFolded ? `Show ${hiddenCount} hidden ${hiddenCount === 1 ? 'topic' : 'topics'}` : 'Collapse';
   return (
-    <g>
-      <title>{`${hiddenCount} hidden ${hiddenCount === 1 ? 'topic' : 'topics'}`}</title>
-      <rect x={x - 14} y={y - 9} width={28} height={18} rx={9} fill={background} stroke={style.lineColor} strokeWidth={1.5} />
-      <text x={x} y={y + 4} textAnchor="middle" fontFamily='"Inter Variable", system-ui, sans-serif' fontSize={11} fill="#1d2329">
-        {`+${hiddenCount}`}
-      </text>
+    <g role="button" aria-label={label} className="fold" onClick={() => onFold(key, !isFolded)}>
+      <title>{label}</title>
+      <rect
+        x={x - halfWidth}
+        y={y - 9}
+        width={2 * halfWidth}
+        height={18}
+        rx={9}
+        fill={background}
+        stroke={style.lineColor}
+        strokeWidth={1.5}
+      />
+      {isFolded ? (
+        <text x={x} y={y + 4} textAnchor="middle" fontFamily='"Inter Variable", system-ui, sans-serif' fontSize={11} fill="#1d2329">
+          {`+${hiddenCount}`}
+        </text>
+      ) : (
+        <path d={`M${x - 4} ${y}h8`} stroke="#1d2329" strokeWidth={1.5} />
+      )}
     </g>
   );
 }

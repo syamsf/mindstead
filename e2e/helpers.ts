@@ -29,3 +29,18 @@ export const topic = (page: Page, title: string) =>
 export const shape = (page: Page, title: string) => topic(page, title).locator('rect, ellipse, path').first();
 export const titles = (page: Page) => page.locator('[data-key] > text').allTextContents();
 export const selected = (page: Page) => page.locator('[data-key][aria-selected="true"] > text').allTextContents();
+/** Where the topic is in the file, such as "r.0.1". */
+export const keyOf = (page: Page, title: string) => topic(page, title).getAttribute('data-key');
+
+export async function centerOf(page: Page, title: string) {
+  const { x, y, width, height } = (await shape(page, title).boundingBox())!;
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+/** Presses at one point and moves to another, without letting go. */
+export async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2);
+  await page.mouse.move(to.x, to.y);
+}

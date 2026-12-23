@@ -44,3 +44,8 @@ export function reveal(v: Viewport, box: Rect, screen: { w: number; h: number },
   const dy = correction(box.y, box.h, v.y, screen.h);
   return dx === 0 && dy === 0 ? v : pan(v, dx, dy);
 }
+
+/** The map position shown at a screen position. */
+export function toMap(v: Viewport, point: { x: number; y: number }): { x: number; y: number } {
+  return { x: (point.x - v.x) / v.scale, y: (point.y - v.y) / v.scale };
+}

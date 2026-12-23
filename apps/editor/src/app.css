@@ -188,13 +188,49 @@ button.primary:hover:enabled {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
-.map:active {
+.map[data-space='true'] {
+  cursor: grab;
+}
+
+.map[data-space='true']:active {
   cursor: grabbing;
+}
+
+.faded {
+  opacity: 0.3;
+}
+
+.fold {
+  cursor: pointer;
+}
+
+.drag {
+  fill: none;
+  stroke: var(--focus);
+  pointer-events: none;
+}
+
+/* As thick on a map seen from far away as on one seen up close. */
+.selection,
+.drag * {
+  vector-effect: non-scaling-stroke;
+}
+
+.selection-box {
+  fill: color-mix(in srgb, var(--focus) 10%, transparent);
+}
+
+.dragged {
+  fill: color-mix(in srgb, var(--focus) 10%, transparent);
+  stroke-width: 1.5;
+}
+
+.drop-mark {
+  stroke-width: 3;
 }
 
 .empty {

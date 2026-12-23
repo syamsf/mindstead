@@ -3,7 +3,7 @@ import { visibleChildren, type Box } from '../layout/tree.ts';
 import { resolveStyle, sheetBackground, type TopicStyle } from '../style/resolve.ts';
 import { measureTopic, type MeasureText, type TopicSize } from '../text/measure.ts';
 import { rawChildren } from '../topic/path.ts';
-import { contentFlags, countDescendants, detached, isFolded, type ContentFlag, type TopicKind } from '../topic/tree.ts';
+import { attached, contentFlags, countDescendants, detached, isFolded, type ContentFlag, type TopicKind } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { edgePath } from './edge.ts';
 
@@ -23,6 +23,7 @@ export interface SceneNode {
   size: TopicSize;
   style: TopicStyle;
   flags: ContentFlag[];
+  hasSubtopics: boolean;
   /** How many topics are hidden beneath this one because it is collapsed. */
   hiddenCount: number;
   /** Whether later siblings are drawn above earlier ones, as on the left of a clockwise map. */
@@ -63,7 +64,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText): Scene {
     const flags = contentFlags(topic, sheet);
     const size = measureTopic(topic, kind, style, flags.length, measure);
     const hiddenCount = isFolded(topic) ? countDescendants(topic) : 0;
-    const draft: Draft = { key, topic, kind, size, style, flags, hiddenCount, parent };
+    const draft: Draft = { key, topic, kind, size, style, flags, hasSubtopics: attached(topic).length > 0, hiddenCount, parent };
     drafts.set(topic, draft);
     const positions = positionsOf(topic, 'attached');
     for (const [i, child] of visibleChildren(topic).entries()) {
