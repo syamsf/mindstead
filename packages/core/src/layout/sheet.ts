@@ -7,10 +7,13 @@ export interface SheetLayout {
   boxes: Map<Topic, Box>;
   /** Structure classes in the file that are drawn as something simpler. */
   unsupported: string[];
+  /** Topics in a column where later siblings are drawn above earlier ones. */
+  reversed: Set<Topic>;
 }
 
 const UNBALANCED = 'org.xmind.ui.map.unbalanced';
 const FLOATING_GAP = 40;
+const FARTHEST = 1e6;
 
 const CENTRAL_LAYOUTS = new Set([
   'org.xmind.ui.logic.right',
@@ -30,7 +33,7 @@ export function layoutSheet(sheet: Sheet, sizeOf: SizeOf): SheetLayout {
 
   const centralBox = centeredBox({ x: 0, y: 0 }, sizeOf(central), 'right', 0);
   boxes.set(central, centralBox);
-  const { right, left } = splitSides(central, structure, topics => columns.columnHeight(topics, 0));
+  const { right, left, reversed } = splitSides(central, structure, topics => columns.columnHeight(topics, 0));
   columns.placeColumn(right, centralBox, 'right', boxes);
   columns.placeColumn(left, centralBox, 'left', boxes);
 
@@ -41,7 +44,7 @@ export function layoutSheet(sheet: Sheet, sizeOf: SizeOf): SheetLayout {
     boxes.set(topic, box);
     columns.placeColumn(visibleChildren(topic), box, box.side, boxes);
   }
-  return { boxes, unsupported: unsupportedStructures(central, structure, boxes) };
+  return { boxes, unsupported: unsupportedStructures(central, structure, boxes), reversed: new Set(reversed) };
 }
 
 function centralStructure(sheet: Sheet): string | undefined {
@@ -52,18 +55,18 @@ function centralStructure(sheet: Sheet): string | undefined {
   return typeof inherited === 'string' ? inherited : undefined;
 }
 
-/** Main topics for each side, each listed top to bottom. */
+/** Main topics for each side, each listed top to bottom, and those of a side that runs against the file order. */
 function splitSides(
   central: Topic,
   structure: string | undefined,
   heightOf: (topics: Topic[]) => number,
-): { right: Topic[]; left: Topic[] } {
+): { right: Topic[]; left: Topic[]; reversed: Topic[] } {
   const topics = visibleChildren(central);
   switch (structure) {
     case 'org.xmind.ui.logic.right':
-      return { right: topics, left: [] };
+      return { right: topics, left: [], reversed: [] };
     case 'org.xmind.ui.logic.left':
-      return { right: [], left: topics };
+      return { right: [], left: topics, reversed: [] };
   }
 
   const count = (structure === UNBALANCED ? rightNumber(central, topics.length) : null) ?? balancedCount(topics, heightOf);
@@ -71,11 +74,11 @@ function splitSides(
   const rest = topics.slice(count);
   switch (structure) {
     case 'org.xmind.ui.map.clockwise':
-      return { right: first, left: rest.reverse() };
+      return { right: first, left: rest.toReversed(), reversed: rest };
     case 'org.xmind.ui.map.anticlockwise':
-      return { right: rest.reverse(), left: first };
+      return { right: rest.toReversed(), left: first, reversed: rest };
     default:
-      return { right: first, left: rest };
+      return { right: first, left: rest, reversed: [] };
   }
 }
 
@@ -104,7 +107,11 @@ function positionOf(topic: Topic): { x: number; y: number } | null {
   const position: unknown = topic.position;
   if (!isObject(position)) return null;
   const { x, y } = position;
-  return typeof x === 'number' && typeof y === 'number' ? { x, y } : null;
+  return isUsable(x) && isUsable(y) ? { x, y } : null;
+}
+
+function isUsable(coordinate: unknown): coordinate is number {
+  return typeof coordinate === 'number' && Math.abs(coordinate) <= FARTHEST; // also false for NaN
 }
 
 function lowestEdge(boxes: Map<Topic, Box>): number {

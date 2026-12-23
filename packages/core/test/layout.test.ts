@@ -100,6 +100,23 @@ test('a floating topic without a position does not cover the map', () => {
   expect(box(l, 'lost').y).toBeGreaterThan(box(l, 'root').y + 30);
 });
 
+test('absurd floating positions count as none', () => {
+  for (const x of [1e300, NaN, Infinity, -2e6]) {
+    const l = layoutSheet({ rootTopic: { title: 'root', children: { detached: [{ title: 'far', position: { x, y: 0 } }] } } }, sizeOf);
+    expect(centerOf(l, 'far').x).toBe(0);
+  }
+});
+
+test('knows where later siblings are drawn above earlier ones', () => {
+  const branch = (title: string): Topic => ({ title, children: { attached: mains(`${title}1`, `${title}2`) } });
+  const reversed = (structureClass: string) =>
+    [...layoutOf(structureClass, ['a', 'b', 'c', 'd'].map(branch)).reversed].map(t => t.title).sort();
+  expect(reversed('org.xmind.ui.map.clockwise')).toEqual(['c', 'd']);
+  expect(reversed('org.xmind.ui.map.anticlockwise')).toEqual(['c', 'd']);
+  expect(reversed('org.xmind.ui.map.unbalanced')).toEqual([]);
+  expect(reversed('org.xmind.ui.logic.left')).toEqual([]);
+});
+
 test('collapsed topics hide what is beneath them', () => {
   const l = layoutOf(undefined, [{ title: 'a', branch: 'folded', children: { attached: mains('b') } }]);
   expect(l.boxes.size).toBe(2);

@@ -2,6 +2,7 @@ import { layoutSheet } from '../layout/sheet.ts';
 import { visibleChildren, type Box } from '../layout/tree.ts';
 import { resolveStyle, sheetBackground, type TopicStyle } from '../style/resolve.ts';
 import { measureTopic, type MeasureText, type TopicSize } from '../text/measure.ts';
+import { rawChildren } from '../topic/path.ts';
 import { contentFlags, countDescendants, detached, isFolded, type ContentFlag, type TopicKind } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { edgePath } from './edge.ts';
@@ -14,7 +15,7 @@ export interface Rect {
 }
 
 export interface SceneNode {
-  /** The topic's path: 'r' is central, 'r.0.2' its first child's third child, 'f1' the second floating topic. */
+  /** Where the topic is in the file, see topic/path.ts. */
   key: string;
   topic: Topic;
   kind: TopicKind;
@@ -24,6 +25,8 @@ export interface SceneNode {
   flags: ContentFlag[];
   /** How many topics are hidden beneath this one because it is collapsed. */
   hiddenCount: number;
+  /** Whether later siblings are drawn above earlier ones, as on the left of a clockwise map. */
+  reversed: boolean;
 }
 
 export interface SceneEdge {
@@ -42,7 +45,7 @@ export interface Scene {
   unsupported: string[];
 }
 
-interface Draft extends Omit<SceneNode, 'box'> {
+interface Draft extends Omit<SceneNode, 'box' | 'reversed'> {
   parent: Draft | null;
 }
 
@@ -62,21 +65,24 @@ export function buildScene(sheet: Sheet, measure: MeasureText): Scene {
     const hiddenCount = isFolded(topic) ? countDescendants(topic) : 0;
     const draft: Draft = { key, topic, kind, size, style, flags, hiddenCount, parent };
     drafts.set(topic, draft);
+    const positions = positionsOf(topic, 'attached');
     for (const [i, child] of visibleChildren(topic).entries()) {
       const isMain = kind === 'central';
-      add(child, `${key}.${i}`, isMain ? 'main' : 'sub', draft, draft, isMain ? i : mainIndex);
+      const position = positions.get(child)!;
+      add(child, `${key}.${position}`, isMain ? 'main' : 'sub', draft, draft, isMain ? i : mainIndex);
     }
     return draft;
   }
 
   const central = add(sheet.rootTopic, 'r', 'central', null, null, 0);
-  for (const [i, topic] of detached(sheet.rootTopic).entries()) add(topic, `f${i}`, 'floating', null, central, 0);
+  const floating = positionsOf(sheet.rootTopic, 'detached');
+  for (const topic of detached(sheet.rootTopic)) add(topic, `f${floating.get(topic)}`, 'floating', null, central, 0);
 
-  const { boxes, unsupported } = layoutSheet(sheet, topic => drafts.get(topic)!.size);
+  const { boxes, unsupported, reversed } = layoutSheet(sheet, topic => drafts.get(topic)!.size);
   const nodes = new Map<Draft, SceneNode>();
   for (const draft of drafts.values()) {
     const { parent: _parent, ...node } = draft;
-    nodes.set(draft, { ...node, box: boxes.get(draft.topic)! });
+    nodes.set(draft, { ...node, box: boxes.get(draft.topic)!, reversed: reversed.has(draft.topic) });
   }
 
   const edges: SceneEdge[] = [];
@@ -88,6 +94,11 @@ export function buildScene(sheet: Sheet, measure: MeasureText): Scene {
 
   const all = [...nodes.values()];
   return { background: sheetBackground(sheet), nodes: all, edges, bounds: boundsOf(all), unsupported };
+}
+
+/** Each child's position in the file's own list, which may also hold entries that are not topics. */
+function positionsOf(topic: Topic, kind: 'attached' | 'detached'): Map<unknown, number> {
+  return new Map(rawChildren(topic, kind).map((child, i) => [child, i]));
 }
 
 function boundsOf(nodes: SceneNode[]): Rect {
