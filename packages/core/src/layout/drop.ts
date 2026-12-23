@@ -26,24 +26,26 @@ const LINE_GAP = 4;
 
 /** For a pointer at `point` that has moved by `moved`. Null where a drop would change nothing. */
 export function dropAt(scene: Scene, dragged: string[], point: Point, moved: Point): Drop | null {
-  if (dragged.length === 0 || dragged.includes('r')) return null;
+  if (dragged.length === 0 || dragged.includes(scene.root)) return null;
+  const isWhole = scene.root === 'r';
+  const isTop = ({ key }: SceneNode) => key === scene.root || parentKey(key) === null;
   const isDragged = (node: SceneNode) => dragged.some(key => isWithin(node.key, key));
   const hit = scene.nodes.filter(node => distanceTo(node.box, point) === 0);
   const own = hit.find(isDragged);
   if (own) {
     // Still above where it was: a floating topic is being nudged, and one in the tree stays there.
-    return own.key.startsWith('f') ? floatingAt(scene, dragged.filter(key => /^f\d+$/.test(key)), moved) : null;
+    return isWhole && own.key.startsWith('f') ? floatingAt(scene, dragged.filter(key => /^f\d+$/.test(key)), moved) : null;
   }
-  if (hit[0]) return dropOn(hit[0], point);
+  if (hit[0]) return isTop(hit[0]) ? dropInto(hit[0]) : dropOn(hit[0], point);
 
   const staying = scene.nodes.filter(node => !isDragged(node));
   const extents = extentsOf(staying);
   const areas = extentsOf(scene.nodes); // with the dragged topics, whose old place still belongs to the map
-  const root = nearestBy(staying.filter(({ key }) => parentKey(key) === null), ({ key, kind }) => {
+  const root = nearestBy(staying.filter(isTop), ({ key }) => {
     const distance = distanceTo(areas.get(key)!, point);
-    return distance <= (kind === 'central' ? TREE_REACH : FLOATING_REACH) ? distance : Infinity;
+    return distance <= (key === scene.root ? TREE_REACH : FLOATING_REACH) ? distance : Infinity;
   });
-  if (!root) return floatingAt(scene, dragged, moved);
+  if (!root) return isWhole ? floatingAt(scene, dragged, moved) : null; // nothing floats around a branch
   if (root.kind === 'floating' && !isPastOuterEdge(root.box, point)) return dropInto(root);
 
   /** The place in the tree beneath `parent` for a point that is on none of its topics. */
@@ -74,7 +76,7 @@ function floatingAt(scene: Scene, keys: string[], moved: Point): Drop | null {
 
 function dropOn(node: SceneNode, point: Point): Drop {
   const height = (point.y - node.box.y) / node.box.h; // 0 at the top, 1 at the bottom
-  if (parentKey(node.key) === null || (height >= 0.25 && height <= 0.75)) return dropInto(node);
+  if (height >= 0.25 && height <= 0.75) return dropInto(node);
   return dropBeside(node, height < 0.5 ? 'above' : 'below');
 }
 

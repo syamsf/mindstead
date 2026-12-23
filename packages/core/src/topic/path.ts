@@ -41,6 +41,17 @@ export function topicAt(sheet: Sheet, key: string): Topic | undefined {
   return path.steps.reduce<Topic | undefined>((topic, step) => childAt(topic, step), start);
 }
 
+/** The first topic with this id, or null. */
+export function keyOfId(sheet: Sheet, id: string): string | null {
+  const found: [string, unknown][] = [['r', sheet.rootTopic], ...rawChildren(sheet.rootTopic, 'detached').map((topic, i): [string, unknown] => [`f${i}`, topic])];
+  for (const [key, topic] of found) { // the list grows while it is walked
+    if (!isObject(topic)) continue;
+    if (topic.id === id) return key;
+    found.push(...rawChildren(topic).map((child, i): [string, unknown] => [`${key}.${i}`, child]));
+  }
+  return null;
+}
+
 export function parentKey(key: string): string | null {
   const dot = key.lastIndexOf('.');
   return dot === -1 ? null : key.slice(0, dot);

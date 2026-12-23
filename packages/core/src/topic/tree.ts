@@ -1,5 +1,6 @@
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
+import { topicAt } from './path.ts';
 
 export type TopicKind = 'central' | 'main' | 'sub' | 'floating';
 
@@ -28,9 +29,11 @@ export function isFolded(topic: Topic): boolean {
   return topic.branch === 'folded' && attached(topic).length > 0;
 }
 
-/** Every topic of the sheet that has a place in the tree, also collapsed ones. */
-export function allTopics(sheet: Sheet): Topic[] {
-  const found = [sheet.rootTopic, ...detached(sheet.rootTopic)];
+/** Every topic of the sheet, or of the branch at `root`, also collapsed ones. */
+export function allTopics(sheet: Sheet, root = 'r'): Topic[] {
+  const start = topicAt(sheet, root);
+  if (!start) return [];
+  const found = root === 'r' ? [start, ...detached(start)] : [start];
   for (const topic of found) found.push(...attached(topic)); // the list grows while it is walked
   return found;
 }

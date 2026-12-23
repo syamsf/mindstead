@@ -25,10 +25,10 @@ const FIRST: Trait[] = [
   ...MARKER_GROUPS.flatMap(({ markers }) => markers.map(({ id }) => `marker:${id}` as const)),
 ];
 
-/** All that the topics of this sheet have, and how many have it: tasks, then markers in the order of the picker, then labels by name. */
-export function traitsOn(sheet: Sheet): { trait: Trait; count: number }[] {
+/** All that the topics of this sheet, or of the branch at `root`, have, and how many have it: tasks, then markers in the order of the picker, then labels by name. */
+export function traitsOn(sheet: Sheet, root = 'r'): { trait: Trait; count: number }[] {
   const counts = new Map<Trait, number>();
-  for (const trait of allTopics(sheet).flatMap(traitsOf)) counts.set(trait, (counts.get(trait) ?? 0) + 1);
+  for (const trait of allTopics(sheet, root).flatMap(traitsOf)) counts.set(trait, (counts.get(trait) ?? 0) + 1);
   const known = FIRST.filter(trait => counts.has(trait));
   const others = [...counts.keys()].filter(trait => !known.includes(trait));
   const [markers, labels] = [others.filter(trait => trait.startsWith('marker:')), others.filter(trait => trait.startsWith('label:'))];

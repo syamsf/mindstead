@@ -237,6 +237,16 @@ button.primary:hover:enabled {
   white-space: pre-line;
 }
 
+.message .one-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message button {
+  flex: none;
+}
+
 .leftovers {
   margin: 0;
   padding: 0;

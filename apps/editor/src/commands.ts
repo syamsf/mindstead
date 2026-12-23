@@ -27,25 +27,29 @@ export function isSelectCommand(command: Command): command is SelectCommand {
 const primary = (selection: string[]) => selection.at(-1);
 
 export function editFor(command: EditCommand, sheet: Sheet, scene: Scene, selection: string[]): Edit | null {
-  const key = primary(selection);
+  const { root } = scene;
+  const key = primary(selection) ?? root;
+  const isRoot = key === root;
+  // When only a branch is shown, its own topic has to stay in the center.
+  const others = selection.filter(other => other !== root);
   switch (command) {
     case 'child':
-      return addChild(sheet, key ?? 'r');
+      return addChild(sheet, key);
     case 'after':
     case 'before':
-      return addSibling(sheet, key ?? 'r', command);
+      return isRoot ? addChild(sheet, key) : addSibling(sheet, key, command);
     case 'parent':
-      return key === undefined ? null : addParent(sheet, key);
+      return isRoot ? null : addParent(sheet, key);
     case 'shiftUp':
     case 'shiftDown': {
-      if (key === undefined) return null;
+      if (isRoot) return null;
       const isReversed = scene.nodes.find(node => node.key === key)?.reversed ?? false;
       return shiftTopic(sheet, key, (command === 'shiftUp') === isReversed ? 1 : -1);
     }
     case 'delete':
-      return deleteTopics(sheet, selection);
+      return deleteTopics(sheet, others);
     case 'fold':
-      return setFolded(sheet, selection, true) ?? setFolded(sheet, selection, false);
+      return setFolded(sheet, others, true) ?? setFolded(sheet, others, false);
   }
 }
 
@@ -54,7 +58,7 @@ export function selectionFor(command: SelectCommand, scene: Scene, selection: st
   if (command === 'clear') return [];
   if (command === 'selectAll') return scene.nodes.map(node => node.key);
   const key = primary(selection);
-  if (key === undefined) return ['r'];
+  if (key === undefined) return [scene.root];
   const next = neighbor(scene, key, command);
   return next === null ? null : [next];
 }

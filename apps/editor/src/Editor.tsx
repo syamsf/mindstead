@@ -3,6 +3,7 @@ import {
   copyTopics,
   deleteTopics,
   highlight,
+  isWithin,
   look,
   moveTopics,
   pasteTopics,
@@ -28,6 +29,7 @@ import {
 } from '@mindmap/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { rootAfter, showsAnotherSheet } from './branch.ts';
 import { readClip, writeClip } from './clipboard.ts';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import { download } from './files.ts';
@@ -36,6 +38,7 @@ import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
+import type { SceneOf } from './scenes.ts';
 import { SheetTabs } from './SheetTabs.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { fit, reveal, type Viewport } from './viewport.ts';
@@ -44,7 +47,7 @@ interface Props {
   name: string;
   /** The map as opened. Give the editor a new React key for another map. */
   workbook: Workbook;
-  sceneOf: (sheet: Sheet) => Scene;
+  sceneOf: SceneOf;
   measure: MeasureText;
   /** Gets the map after every change, and with every letter of a title that is still being typed. */
   onChange: (workbook: Workbook) => void;
@@ -57,8 +60,10 @@ interface Props {
 
 export function Editor({ name, workbook, sceneOf, measure, onChange, status, onHome, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
+  /** The key of the topic in the center. Another than 'r' is shown alone, with what is beneath it. */
+  const [root, setRoot] = useState('r');
   const [viewport, setViewport] = useState<Viewport>({ scale: 1, x: 0, y: 0 });
-  /** Goes up whenever another sheet comes into view, which is when the map is fitted to the screen. */
+  /** Goes up whenever another sheet or branch comes into view, which is when the map is fitted to the screen. */
   const [arrivals, setArrivals] = useState(0);
   const canvas = useRef<HTMLElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -72,21 +77,29 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
 
   // Handlers read the history from here, so that several changes within one event build on each other.
   const latest = useRef(history);
+  const latestRoot = useRef(root);
   const shouldReveal = useRef(false);
-  function update(next: History, isRevealing = false) {
+  function update(next: History, isRevealing = false, nextRoot?: string) {
     if (next === latest.current) return;
-    if (showsAnotherSheet(latest.current.present, next.present)) setArrivals(n => n + 1);
+    const { present: before } = latest.current;
+    const center = nextRoot ?? rootAfter(before, next.present, latestRoot.current);
+    const wasWhole = latestRoot.current === 'r';
+    if (showsAnotherSheet(before, next.present) || wasWhole !== (center === 'r')) setArrivals(n => n + 1);
     shouldReveal.current = isRevealing;
-    latest.current = next;
-    setHistory(next);
+    // Nothing out of sight may stay selected, because keys would act on it.
+    const seen = next.present.selection.filter(key => center === 'r' || isWithin(key, center));
+    latest.current = seen.length < next.present.selection.length ? look(next, { selection: seen }) : next;
+    latestRoot.current = center;
+    setHistory(latest.current);
+    setRoot(center);
   }
 
   const { present } = history;
   const sheet = present.workbook.sheets[present.sheetIndex]!;
-  const scene = sceneOf(sheet);
+  const scene = sceneOf(sheet, root);
   const primary = scene.nodes.find(node => node.key === present.selection.at(-1)) ?? null;
 
-  const traits = useMemo(() => traitsOn(sheet), [sheet]);
+  const traits = useMemo(() => traitsOn(sheet, root), [sheet, root]);
   const chosenHere = useMemo(() => chosen.filter(trait => traits.some(other => other.trait === trait)), [chosen, traits]);
   const highlighted = useMemo(() => highlight(scene, chosenHere), [scene, chosenHere]);
 
@@ -124,7 +137,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   function edit(change: (sheet: Sheet, scene: Scene, moment: Moment) => Edit | null) {
     const moment = latest.current.present;
     const current = moment.workbook.sheets[moment.sheetIndex]!;
-    const result = change(current, sceneOf(current), moment);
+    const result = change(current, sceneOf(current, latestRoot.current), moment);
     if (!result) return;
     update(record(latest.current, withEdit(moment, result)), true);
   }
@@ -151,7 +164,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
       edit((current, drawn, moment) => editFor(command, current, drawn, moment.selection));
     } else if (isSelectCommand(command)) {
       const { selection: keys } = latest.current.present;
-      const next = selectionFor(command, sceneOf(sheet), keys);
+      const next = selectionFor(command, sceneOf(sheet, latestRoot.current), keys);
       if (next) select(next, command !== 'selectAll');
     } else if (command === 'edit') {
       const key = latest.current.present.selection.at(-1);
@@ -184,8 +197,8 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
     event.preventDefault();
     const moment = latest.current.present;
     if (event.type === 'paste') return paste(moment, event.clipboardData);
-    // The central topic can be copied, but not taken away.
-    const keys = event.type === 'cut' ? moment.selection.filter(key => key !== 'r') : moment.selection;
+    // The topic in the center can be copied, but not taken away.
+    const keys = event.type === 'cut' ? moment.selection.filter(key => key !== latestRoot.current) : moment.selection;
     if (keys.length === 0) return;
     writeClip(event.clipboardData, copyTopics(moment.workbook, moment.sheetIndex, keys));
     if (event.type === 'cut') edit(current => deleteTopics(current, keys));
@@ -195,7 +208,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
     const { workbook: current, sheetIndex, selection } = moment;
     try {
       const clip = readClip(data);
-      const pasted = clip && pasteTopics(current, sheetIndex, selection.at(-1) ?? 'r', clip);
+      const pasted = clip && pasteTopics(current, sheetIndex, selection.at(-1) ?? latestRoot.current, clip);
       if (!pasted) return;
       sceneOf(pasted.workbook.sheets[sheetIndex]!); // so that what cannot be drawn is never pasted
       update(record(latest.current, { ...moment, workbook: pasted.workbook, selection: pasted.selection }), true);
@@ -236,6 +249,14 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   const fold = useCallback((key: string, isFolded: boolean) => now.current!.fold(key, isFolded), []);
   const tick = useCallback((key: string) => now.current!.tick(key), []);
 
+  function showBranch(key: string) {
+    update(look(latest.current, { selection: [key] }), true, key);
+  }
+  function showWholeMap() {
+    update(look(latest.current, { selection: [latestRoot.current] }), true, 'r');
+  }
+  const [isWhole, canShowBranch] = [root === 'r', primary !== null && primary.key !== 'r'];
+
   function showPanel(isOpen: boolean) {
     setIsPanelOpen(isOpen);
     rememberPanel(isOpen);
@@ -260,6 +281,9 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
           onCommand={run}
         />
         <span className="grow" />
+        <button type="button" disabled={isWhole && !canShowBranch} onClick={() => (isWhole ? showBranch(primary!.key) : showWholeMap())}>
+          {isWhole ? 'Show branch only' : 'Show whole map'}
+        </button>
         <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
           Highlight
         </button>
@@ -276,6 +300,16 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
           <span>Some images or attachments were too large to copy. Open the original map to get them.</span>
           <button type="button" onClick={() => setIsMissingFiles(false)}>
             Dismiss
+          </button>
+        </div>
+      )}
+      {!isWhole && (
+        <div className="message" role="status">
+          <span className="one-line">
+            Showing only {scene.nodes[0]!.topic.title?.trim() ? `“${scene.nodes[0]!.topic.title}”` : 'one branch'}
+          </span>
+          <button type="button" onClick={showWholeMap}>
+            Show whole map
           </button>
         </div>
       )}
@@ -298,6 +332,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
             onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
             onEditTitle={startTitle}
             onAddFloating={center => {
+              if (!isWhole) return;
               edit(current => addFloating(current, center));
               startTitle(latest.current.present.selection[0]!, true);
             }}
@@ -352,12 +387,6 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
       </footer>
     </div>
   );
-}
-
-/** Undo can change which sheet is shown, and moving a sheet changes only its position. */
-function showsAnotherSheet(before: Moment, after: Moment): boolean {
-  const [a, b] = [before, after].map(moment => moment.workbook.sheets[moment.sheetIndex]!) as [Sheet, Sheet];
-  return a !== b && (a.id !== b.id || before.sheetIndex !== after.sheetIndex);
 }
 
 function countTopics(scene: Scene): string {

@@ -1,5 +1,6 @@
-import { detached } from '../topic/tree.ts';
+import { attached, detached } from '../topic/tree.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
+import { topicAt } from '../topic/path.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { centeredBox, ColumnLayout, visibleChildren, type Box, type SizeOf } from './tree.ts';
 
@@ -25,7 +26,9 @@ const CENTRAL_LAYOUTS = new Set([
   UNBALANCED,
 ]);
 
-export function layoutSheet(sheet: Sheet, sizeOf: SizeOf): SheetLayout {
+/** With another `root`, that topic is in the center, with everything beneath it to the right. */
+export function layoutSheet(sheet: Sheet, sizeOf: SizeOf, root = 'r'): SheetLayout {
+  if (root !== 'r') return layoutBranch(topicAt(sheet, root)!, sizeOf);
   const central = sheet.rootTopic;
   const structure = centralStructure(sheet);
   const columns = new ColumnLayout(sizeOf);
@@ -45,6 +48,13 @@ export function layoutSheet(sheet: Sheet, sizeOf: SizeOf): SheetLayout {
     columns.placeColumn(visibleChildren(topic), box, box.side, boxes);
   }
   return { boxes, unsupported: unsupportedStructures(central, structure, boxes), reversed: new Set(reversed) };
+}
+
+function layoutBranch(topic: Topic, sizeOf: SizeOf): SheetLayout {
+  const box = centeredBox({ x: 0, y: 0 }, sizeOf(topic), 'right', 0);
+  const boxes = new Map([[topic, box]]);
+  new ColumnLayout(sizeOf).placeColumn(attached(topic), box, 'right', boxes);
+  return { boxes, unsupported: unsupportedStructures(topic, undefined, boxes), reversed: new Set() };
 }
 
 export function centralStructure(sheet: Sheet): string | undefined {

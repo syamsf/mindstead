@@ -90,8 +90,8 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
       if (isAdding) next.selection = isSelected ? selection.filter(other => other !== key) : [...selection, key];
       else if (isSelected) next.clickSelection = [key]; // a drag takes the whole selection along
       else next.selection = [key];
-      next.keys = outermost(next.selection.filter(other => other !== 'r'));
-      if (key === 'r') next.kind = 'pan';
+      next.keys = outermost(next.selection.filter(other => other !== scene.root));
+      if (key === scene.root) next.kind = 'pan';
       else if (next.selection.includes(key)) next.kind = 'topics';
     }
     if (next.selection !== selection) on.onSelect(next.selection);

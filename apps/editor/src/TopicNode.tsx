@@ -50,7 +50,7 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
           rx={8 + SELECTION_GAP}
         />
       )}
-      {(hiddenCount > 0 || (isSelected && node.hasSubtopics && node.kind !== 'central')) && (
+      {(hiddenCount > 0 || (isSelected && node.canFold)) && (
         <Dimmed when={isDimmed && !isHolding && !isSelected}>
           <FoldButton node={node} background={background} isHolding={isHolding} onFold={onFold} />
         </Dimmed>
@@ -72,7 +72,7 @@ function looksTheSame(a: Props, b: Props): boolean {
     p.key === q.key &&
     p.kind === q.kind &&
     p.hiddenCount === q.hiddenCount &&
-    p.hasSubtopics === q.hasSubtopics &&
+    p.canFold === q.canFold &&
     isEqual(p.box, q.box) &&
     isEqual(p.style, q.style) &&
     isEqual(p.flags, q.flags) &&

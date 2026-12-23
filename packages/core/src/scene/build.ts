@@ -19,7 +19,8 @@ export interface SceneNode {
   size: TopicSize;
   style: TopicStyle;
   flags: ContentFlag[];
-  hasSubtopics: boolean;
+  /** Whether it has subtopics that can be hidden. Those of the topic in the center cannot. */
+  canFold: boolean;
   /** How many topics are hidden beneath this one because it is collapsed. */
   hiddenCount: number;
   /** Whether later siblings are drawn above earlier ones, as on the left of a clockwise map. */
@@ -33,8 +34,10 @@ export interface SceneEdge {
   width: number;
 }
 
-/** Everything needed to draw one sheet, with no further decisions about position or style. */
+/** Everything needed to draw one sheet or one of its branches, with no further decisions about position or style. */
 export interface Scene {
+  /** The key of the topic in the center. */
+  root: string;
   background: string;
   nodes: SceneNode[];
   edges: SceneEdge[];
@@ -42,15 +45,16 @@ export interface Scene {
   unsupported: string[];
 }
 
-export function buildScene(sheet: Sheet, measure: MeasureText): Scene {
-  const topics = styledTopics(sheet).map(styled => {
+/** With another `root`, only that topic and what is beneath it, looking the same as in the whole map. */
+export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r'): Scene {
+  const topics = styledTopics(sheet, root).map(styled => {
     const { topic, kind, style } = styled;
     const flags = contentFlags(topic, sheet);
-    const hiddenCount = isFolded(topic) ? countDescendants(topic) : 0;
+    const hiddenCount = styled.key !== root && isFolded(topic) ? countDescendants(topic) : 0;
     return { ...styled, flags, hiddenCount, size: measureTopic(topic, kind, style, flags.length, measure) };
   });
   const sizes = new Map(topics.map(({ topic, size }) => [topic, size]));
-  const { boxes, unsupported, reversed } = layoutSheet(sheet, topic => sizes.get(topic)!);
+  const { boxes, unsupported, reversed } = layoutSheet(sheet, topic => sizes.get(topic)!, root);
 
   const nodes = new Map<string, SceneNode>();
   const edges: SceneEdge[] = [];
@@ -58,7 +62,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText): Scene {
     const node: SceneNode = {
       ...topic,
       box: boxes.get(topic.topic)!,
-      hasSubtopics: attached(topic.topic).length > 0,
+      canFold: topic.key !== root && attached(topic.topic).length > 0,
       reversed: reversed.has(topic.topic),
     };
     nodes.set(node.key, node);
@@ -67,7 +71,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText): Scene {
   }
 
   const all = [...nodes.values()];
-  return { background: sheetBackground(sheet), nodes: all, edges, bounds: boundsOf(all), unsupported };
+  return { root, background: sheetBackground(sheet), nodes: all, edges, bounds: boundsOf(all), unsupported };
 }
 
 function boundsOf(nodes: SceneNode[]): Rect {

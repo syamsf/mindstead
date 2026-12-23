@@ -1,4 +1,4 @@
-import { openXmind, type Scene, type Sheet, type Workbook } from '@mindmap/core';
+import { openXmind, type Workbook } from '@mindmap/core';
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { BrowserMeasure } from './browserMeasure.ts';
 import { Dialog, useAction } from './Dialog.tsx';
@@ -7,7 +7,7 @@ import { Editor } from './Editor.tsx';
 import { explain } from './files.ts';
 import { folderOf, nameOf, navigate } from './route.ts';
 import { addCopy, createSaver, type Saver, type SaveState } from './saver.ts';
-import { createScenes } from './scenes.ts';
+import { createScenes, type SceneOf } from './scenes.ts';
 import { downloadUrl, ServerError, type Server } from './server.ts';
 import { SignInForm } from './SignIn.tsx';
 
@@ -31,7 +31,7 @@ interface OpenMap {
   /** Different each time a map is loaded, so that the editor starts afresh. */
   id: number;
   workbook: Workbook;
-  sceneOf: (sheet: Sheet) => Scene;
+  sceneOf: SceneOf;
   saver: Saver;
 }
 
@@ -101,7 +101,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       const shown = (draft?.workbook ?? workbook)!;
       await loadFonts(JSON.stringify(shown.sheets));
       const sceneOf = createScenes(measure);
-      shown.sheets.forEach(sceneOf); // so that contents that cannot be drawn are a problem now, not later
+      shown.sheets.forEach(sheet => sceneOf(sheet)); // so that contents that cannot be drawn are a problem now, not later
       if (!isWanted()) return;
 
       saver.current?.stop();

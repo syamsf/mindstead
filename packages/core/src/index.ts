@@ -9,7 +9,7 @@ export { thumbnailSvg } from './scene/thumbnail.ts';
 export { hasOtherShape, type LineShape, type Shape, type TopicStyle } from './style/resolve.ts';
 export { ICON_SIZE, measureTopic, type FontSpec, type MeasureText, type TopicSize } from './text/measure.ts';
 export { allTopics, type ContentFlag, type TopicKind } from './topic/tree.ts';
-export { isWithin, outermost, parentKey, topicAt } from './topic/path.ts';
+export { isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
