@@ -109,3 +109,21 @@ test('moments share the unchanged sheets', () => {
   expect(next.workbook.sheets[1]).toBe(workbook.sheets[1]);
   expect(next.workbook.entries).toBe(workbook.entries);
 });
+
+test('steps with the same mark become one', () => {
+  const titled = (title: string): Moment => ({ workbook: { sheets: [{ rootTopic: { title } }], entries: {} }, sheetIndex: 0, selection: [] });
+  const title = (history: History) => history.present.workbook.sheets[0]!.rootTopic.title;
+  const start = startHistory(titled('0').workbook);
+  let history = record(record(start, titled('1'), 'pick 1'), titled('2'), 'pick 1');
+  expect(history.steps).toHaveLength(1);
+  expect(title(history)).toBe('2');
+  expect(title(undo(history))).toBe('0');
+  expect(title(redo(undo(history)))).toBe('2');
+  history = record(history, titled('3'), 'pick 2');
+  expect(history.steps).toHaveLength(2);
+  expect(record(record(start, titled('1')), titled('2')).steps).toHaveLength(2); // without a mark, never
+  // After an undo a new step starts, even if the step before has the same mark.
+  history = record(undo(history), titled('4'), 'pick 1');
+  expect(history.steps).toHaveLength(2);
+  expect(title(undo(history))).toBe('2');
+});

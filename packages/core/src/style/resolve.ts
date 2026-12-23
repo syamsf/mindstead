@@ -37,7 +37,7 @@ export interface StyleContext {
   mainIndex: number;
 }
 
-const DEFAULT_PALETTE = ['#d9534a', '#d98324', '#b59a12', '#3f9a5f', '#1f8a9c', '#3f73c9', '#7d5bbe', '#c2508f'];
+export const DEFAULT_PALETTE = ['#d9534a', '#d98324', '#b59a12', '#3f9a5f', '#1f8a9c', '#3f73c9', '#7d5bbe', '#c2508f'];
 const DEFAULT_LINE_COLOR = '#5b6670';
 const DEFAULT_BACKGROUND = '#ffffff';
 /** How strongly the branch color shows in a topic that is filled without naming a color. */
@@ -139,7 +139,7 @@ export function sheetBackground(sheet: Sheet): string {
   );
 }
 
-function propertiesOf(style: unknown): Record<string, unknown> {
+export function propertiesOf(style: unknown): Record<string, unknown> {
   return isObject(style) && isObject(style.properties) ? style.properties : {};
 }
 
@@ -148,7 +148,8 @@ function paletteColor(sheet: Sheet, index: number): string | null {
   return palette[index % palette.length] ?? null;
 }
 
-function sheetPalette(sheet: Sheet): string[] {
+/** The theme's colors for branches, or none if it colors them all alike. */
+export function sheetPalette(sheet: Sheet): string[] {
   const listed = propertiesOf(sheet.theme?.map)['multi-line-colors'];
   if (typeof listed === 'string') {
     const colors = listed.split(/\s+/).map(parseColor).filter(color => color !== null);

@@ -11,6 +11,11 @@ export { measureTopic, type FontSpec, type MeasureText, type TopicSize } from '.
 export type { ContentFlag, TopicKind } from './topic/tree.ts';
 export { isWithin, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
+export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
+export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
+export { dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from './topic/content.ts';
+export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGroup } from './topic/markers.ts';
+export { drawMarker } from './scene/icons.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';
 export { copyTopics, isSafeResourceName, pasteTopics, textToTopics, topicsToText, type Clip } from './edit/clip.ts';
 export { addSheet, deleteSheet, duplicateSheet, moveSheet, renameSheet, sheetTitle } from './edit/sheets.ts';

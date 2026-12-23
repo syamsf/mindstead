@@ -9,9 +9,16 @@ export interface Moment {
   selection: string[];
 }
 
+interface Step {
+  before: Moment;
+  after: Moment;
+  /** Steps in a row with the same mark become one, such as the colors passed while dragging through a color picker. */
+  merge?: string;
+}
+
 /** Old workbooks cost little to keep, because edits share everything they do not change. */
 export interface History {
-  steps: { before: Moment; after: Moment }[];
+  steps: Step[];
   /** How many of the steps are in effect. The rest can be redone. */
   done: number;
   present: Moment;
@@ -21,10 +28,16 @@ export function startHistory(workbook: Workbook): History {
   return { steps: [], done: 0, present: { workbook, sheetIndex: 0, selection: [] } };
 }
 
-/** Makes `after` the present, as a step that can be undone. Steps undone earlier are forgotten. */
-export function record(history: History, after: Moment): History {
-  const steps = [...history.steps.slice(0, history.done), { before: history.present, after }];
-  return { steps, done: steps.length, present: after };
+/**
+ * Makes `after` the present, as a step that can be undone. Steps undone earlier are forgotten.
+ * If the last step has the same `merge` mark, this one takes it over.
+ */
+export function record(history: History, after: Moment, merge?: string): History {
+  const last = history.steps.at(-1);
+  const isJoining = merge !== undefined && history.done === history.steps.length && last?.merge === merge;
+  const kept = history.steps.slice(0, isJoining ? -1 : history.done);
+  const step: Step = { before: isJoining ? last!.before : history.present, after, ...(merge !== undefined && { merge }) };
+  return { steps: [...kept, step], done: kept.length + 1, present: after };
 }
 
 /** Changes only what is being looked at, which undo does not cover. */

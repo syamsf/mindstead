@@ -46,6 +46,12 @@ function luminance(color: string): number {
   return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
 }
 
+/** WCAG contrast of two colors, from 1 (the same) to 21 (black and white). */
+export function contrast(a: string, b: string): number {
+  const [darker, lighter] = [luminance(a), luminance(b)].sort((p, q) => p - q) as [number, number];
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 /** The 0.3 cutoff matches XMind, which puts white text on saturated reds. */
 export function readableOn(background: string): typeof DARK_TEXT | typeof LIGHT_TEXT {
   return luminance(background) < 0.3 ? LIGHT_TEXT : DARK_TEXT;
