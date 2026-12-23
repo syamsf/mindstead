@@ -5,7 +5,7 @@ export { saveXmind } from './xmind/save.ts';
 export type { Extension, Sheet, StyleRef, Topic, TopicChildren, Workbook } from './xmind/types.ts';
 export { buildScene, type Rect, type Scene, type SceneEdge, type SceneNode } from './scene/build.ts';
 export { drawBadge, drawCollapse, drawEdge, drawTopic, type Drawn } from './scene/draw.ts';
-export { sceneSvg, type SvgOptions } from './scene/svg.ts';
+export { sceneSize, sceneSvg, type SvgOptions } from './scene/svg.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
 export { hasOtherShape, type LineShape, type Shape, type TopicStyle } from './style/resolve.ts';
 export { ICON_SIZE, measureTopic, type FontSpec, type MeasureText, type TopicSize } from './text/measure.ts';
@@ -19,7 +19,7 @@ export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGro
 export { FADED, highlight, traitsOn, type Highlight, type Trait } from './scene/highlight.ts';
 export { drawMarker } from './scene/icons.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';
-export { copyTopics, isSafeResourceName, pasteTopics, textToTopics, topicsToText, type Clip } from './edit/clip.ts';
+export { withManifest, copyTopics, isSafeResourceName, pasteTopics, textToTopics, topicsToText, type Clip } from './edit/clip.ts';
 export { addSheet, deleteSheet, duplicateSheet, moveSheet, renameSheet, sheetTitle } from './edit/sheets.ts';
 export { cropScene, fileNames, piecesOf, zipFiles, type Piece, type What } from './export/pieces.ts';
 export { toMarkdown } from './export/markdown.ts';

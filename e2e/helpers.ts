@@ -63,11 +63,24 @@ export async function dragTo(page: Page, from: { x: number; y: number }, to: { x
   await page.mouse.move(to.x, to.y);
 }
 
-/** 9 main topics with 10 subtopics each, which have 10 each: 1,000 with the central one. */
+/** 9 main topics with 10 subtopics each, which have 10 each: 1,000 with the central one. Every third has a label, two markers and a task. */
 export function thousandTopics(): T {
   const many = (n: number, prefix: string, children: (title: string) => T[] = () => []) =>
     Array.from({ length: n }, (_, i) => t(`${prefix}.${i}`, ...children(`${prefix}.${i}`)));
-  return t('Everything', ...many(9, 'Topic', a => many(10, a, b => many(10, b))));
+  const root = t('Everything', ...many(9, 'Topic', a => many(10, a, b => many(10, b))));
+  const all = [root];
+  for (const topic of all) all.push(...(topic.children?.attached ?? [])); // the list grows while it is walked
+  const start = new Date(2027, 2, 15).getTime();
+  for (const [i, topic] of all.entries()) {
+    if (i % 3 !== 1) continue;
+    const content = i % 2 === 0 ? { status: 'todo' } : { start, due: start, progress: 0.4 };
+    Object.assign(topic, {
+      labels: ['buy', `person ${i % 20}`],
+      markers: [{ markerId: `priority-${1 + (i % 9)}` }, { markerId: 'flag-red' }],
+      extensions: [{ provider: 'org.xmind.ui.task', content }],
+    });
+  }
+  return root;
 }
 
 /** Closes the tab once the page would let a person go without a warning. Playwright itself skips that warning. */

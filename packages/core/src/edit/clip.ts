@@ -146,12 +146,13 @@ function isSameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /** Lists new files in manifest.json, if the file has one that can be read. */
-function withManifest(entries: Workbook['entries'], names: string[]): Workbook['entries'] {
+export function withManifest(entries: Workbook['entries'], names: string[]): Workbook['entries'] {
   const bytes = entries['manifest.json'];
   if (!bytes) return entries;
   try {
     const manifest: unknown = JSON.parse(strFromU8(bytes));
     if (!isObject(manifest) || !isObject(manifest['file-entries'])) return entries;
+    if (names.every(name => name in (manifest['file-entries'] as object))) return entries;
     const listed = { ...manifest['file-entries'], ...Object.fromEntries(names.map(name => [name, {}])) };
     return { ...entries, 'manifest.json': strToU8(JSON.stringify({ ...manifest, 'file-entries': listed })) };
   } catch {

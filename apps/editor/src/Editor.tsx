@@ -32,6 +32,8 @@ import { flushSync } from 'react-dom';
 import { rootAfter, showsAnotherSheet } from './branch.ts';
 import { readClip, writeClip } from './clipboard.ts';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
+import { ExportDialog } from './ExportDialog.tsx';
+import { withPreview } from './export/run.ts';
 import { download } from './files.ts';
 import type { Command } from './keyboard.ts';
 import { MapView } from './MapView.tsx';
@@ -73,6 +75,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   const [isPanelOpen, setIsPanelOpen] = useState(wasPanelOpen);
   /** What to highlight by. The sheet being shown does not need to have all of it. */
   const [chosen, setChosen] = useState<Trait[]>([]);
+  const [isExporting, setIsExporting] = useState(false);
   const highlightSection = useRef<HTMLDivElement>(null);
 
   // Handlers read the history from here, so that several changes within one event build on each other.
@@ -257,6 +260,17 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   }
   const [isWhole, canShowBranch] = [root === 'r', primary !== null && primary.key !== 'r'];
 
+  async function downloadMap() {
+    endTitle(true);
+    download(saveXmind(await withPreview(latest.current.present.workbook, sceneOf)), `${name}.xmind`);
+  }
+  function openExport() {
+    endTitle(true);
+    setIsExporting(true);
+  }
+  const { workbook: shown, sheetIndex, selection } = present;
+  const view = useMemo(() => ({ workbook: shown, sheetIndex, root, selection, chosen: chosenHere, sceneOf }), [shown, sheetIndex, root, selection, chosenHere, sceneOf]);
+
   function showPanel(isOpen: boolean) {
     setIsPanelOpen(isOpen);
     rememberPanel(isOpen);
@@ -267,125 +281,131 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   }
 
   return (
-    <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
-      <header className="bar">
-        <button type="button" onClick={onHome}>
-          Maps
-        </button>
-        <span className="divider" />
-        <h1 className="title">{name}</h1>
-        {status}
-        <Toolbar
-          canUndo={history.done > 0}
-          canRedo={history.done < history.steps.length}
-          onCommand={run}
-        />
-        <span className="grow" />
-        <button type="button" disabled={isWhole && !canShowBranch} onClick={() => (isWhole ? showBranch(primary!.key) : showWholeMap())}>
-          {isWhole ? 'Show branch only' : 'Show whole map'}
-        </button>
-        <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
-          Highlight
-        </button>
-        <button type="button" aria-pressed={isPanelOpen} onClick={() => showPanel(!isPanelOpen)}>
-          Panel
-        </button>
-        <button type="button" onClick={() => download(saveXmind(latest.current.present.workbook), `${name}.xmind`)}>
-          Download
-        </button>
-      </header>
-      {notice}
-      {isMissingFiles && (
-        <div className="message" role="status">
-          <span>Some images or attachments were too large to copy. Open the original map to get them.</span>
-          <button type="button" onClick={() => setIsMissingFiles(false)}>
-            Dismiss
+    <>
+      <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
+        <header className="bar">
+          <button type="button" onClick={onHome}>
+            Maps
           </button>
-        </div>
-      )}
-      {!isWhole && (
-        <div className="message" role="status">
-          <span className="one-line">
-            Showing only {scene.nodes[0]!.topic.title?.trim() ? `“${scene.nodes[0]!.topic.title}”` : 'one branch'}
-          </span>
-          <button type="button" onClick={showWholeMap}>
-            Show whole map
-          </button>
-        </div>
-      )}
-      {scene.unsupported.length > 0 && (
-        <div className="message" role="status">
-          This sheet uses a layout that is not supported yet. It is shown as a balanced map, and the file keeps its
-          original layout.
-        </div>
-      )}
-      <div className="workspace">
-        <main className="canvas" ref={canvas}>
-          <MapView
-            scene={scene}
-            selection={present.selection}
-            highlight={highlighted}
-            viewport={viewport}
-            isTyping={draft !== null}
-            onViewport={setViewport}
-            onSelect={select}
-            onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
-            onEditTitle={startTitle}
-            onAddFloating={center => {
-              if (!isWhole) return;
-              edit(current => addFloating(current, center));
-              startTitle(latest.current.present.selection[0]!, true);
-            }}
-            onFold={fold}
-            onTick={tick}
-          />
-          <TitleEditor
-            ref={field}
-            node={primary}
-            viewport={viewport}
-            measure={measure}
-            background={scene.background}
-            draft={draft}
-            onDraft={setDraft}
-            onCommit={() => endTitle(true)}
-            onCancel={() => endTitle(false)}
+          <span className="divider" />
+          <h1 className="title">{name}</h1>
+          {status}
+          <Toolbar
+            canUndo={history.done > 0}
+            canRedo={history.done < history.steps.length}
             onCommand={run}
-            onClipboard={onClipboard}
           />
-        </main>
-        {isPanelOpen && (
-          <Panel
-            key={present.sheetIndex}
-            sheet={sheet}
-            nodes={scene.nodes.filter(node => present.selection.includes(node.key))}
-            onEdit={(change, merge) => editInPlace(change, present.sheetIndex, merge)}
-            onDone={focusMap}
-          >
-            <div ref={highlightSection}>
-              <HighlightSection traits={traits} chosen={chosenHere} onChoose={setChosen} />
-            </div>
-          </Panel>
+          <span className="grow" />
+          <button type="button" disabled={isWhole && !canShowBranch} onClick={() => (isWhole ? showBranch(primary!.key) : showWholeMap())}>
+            {isWhole ? 'Show branch only' : 'Show whole map'}
+          </button>
+          <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
+            Highlight
+          </button>
+          <button type="button" aria-pressed={isPanelOpen} onClick={() => showPanel(!isPanelOpen)}>
+            Panel
+          </button>
+          <button type="button" onClick={downloadMap}>
+            Download
+          </button>
+          <button type="button" className="primary" onClick={openExport}>
+            Export
+          </button>
+        </header>
+        {notice}
+        {isMissingFiles && (
+          <div className="message" role="status">
+            <span>Some images or attachments were too large to copy. Open the original map to get them.</span>
+            <button type="button" onClick={() => setIsMissingFiles(false)}>
+              Dismiss
+            </button>
+          </div>
         )}
+        {!isWhole && (
+          <div className="message" role="status">
+            <span className="one-line">
+              Showing only {scene.nodes[0]!.topic.title?.trim() ? `“${scene.nodes[0]!.topic.title}”` : 'one branch'}
+            </span>
+            <button type="button" onClick={showWholeMap}>
+              Show whole map
+            </button>
+          </div>
+        )}
+        {scene.unsupported.length > 0 && (
+          <div className="message" role="status">
+            This sheet uses a layout that is not supported yet. It is shown as a balanced map, and the file keeps its
+            original layout.
+          </div>
+        )}
+        <div className="workspace">
+          <main className="canvas" ref={canvas}>
+            <MapView
+              scene={scene}
+              selection={present.selection}
+              highlight={highlighted}
+              viewport={viewport}
+              isTyping={draft !== null}
+              onViewport={setViewport}
+              onSelect={select}
+              onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
+              onEditTitle={startTitle}
+              onAddFloating={center => {
+                if (!isWhole) return;
+                edit(current => addFloating(current, center));
+                startTitle(latest.current.present.selection[0]!, true);
+              }}
+              onFold={fold}
+              onTick={tick}
+            />
+            <TitleEditor
+              ref={field}
+              node={primary}
+              viewport={viewport}
+              measure={measure}
+              background={scene.background}
+              draft={draft}
+              onDraft={setDraft}
+              onCommit={() => endTitle(true)}
+              onCancel={() => endTitle(false)}
+              onCommand={run}
+              onClipboard={onClipboard}
+            />
+          </main>
+          {isPanelOpen && (
+            <Panel
+              key={present.sheetIndex}
+              sheet={sheet}
+              nodes={scene.nodes.filter(node => present.selection.includes(node.key))}
+              onEdit={(change, merge) => editInPlace(change, present.sheetIndex, merge)}
+              onDone={focusMap}
+            >
+              <div ref={highlightSection}>
+                <HighlightSection traits={traits} chosen={chosenHere} onChoose={setChosen} />
+              </div>
+            </Panel>
+          )}
+        </div>
+        <footer className="bar">
+          <SheetTabs
+            sheets={present.workbook.sheets}
+            current={present.sheetIndex}
+            onShow={sheetIndex => update(look(latest.current, { sheetIndex }))}
+            onEdit={change => {
+              const after = change(latest.current.present);
+              if (after) update(record(latest.current, after));
+            }}
+            onDone={focusMap}
+          />
+          <span className="grow" />
+          <span className="quiet">{countTopics(scene)}</span>
+          <span className="quiet zoom">{Math.round(viewport.scale * 100)}%</span>
+          <button type="button" onClick={fitToScreen}>
+            Fit
+          </button>
+        </footer>
       </div>
-      <footer className="bar">
-        <SheetTabs
-          sheets={present.workbook.sheets}
-          current={present.sheetIndex}
-          onShow={sheetIndex => update(look(latest.current, { sheetIndex }))}
-          onEdit={change => {
-            const after = change(latest.current.present);
-            if (after) update(record(latest.current, after));
-          }}
-          onDone={focusMap}
-        />
-        <span className="grow" />
-        <span className="quiet">{countTopics(scene)}</span>
-        <span className="quiet zoom">{Math.round(viewport.scale * 100)}%</span>
-        <button type="button" onClick={fitToScreen}>
-          Fit
-        </button>
-      </footer>
-    </div>
+      {isExporting && <ExportDialog view={view} name={name} onClose={() => setIsExporting(false)} />}
+    </>
   );
 }
 

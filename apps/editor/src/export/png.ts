@@ -28,12 +28,13 @@ export async function toPng(picture: Picture, scale: number): Promise<Uint8Array
 
 /** The largest size below `below` that this browser can make, or null if there is none. */
 export function largestScale(w: number, h: number, below: number): number | null {
-  const works = (scale: number) => {
-    const canvas = usableCanvas(pixels(w, scale), pixels(h, scale));
-    if (canvas) release(canvas);
-    return canvas !== null;
-  };
-  return SCALES.find(scale => scale < below && works(scale)) ?? null;
+  return SCALES.find(scale => scale < below && canMake(w, h, scale)) ?? null;
+}
+
+export function canMake(w: number, h: number, scale: number): boolean {
+  const canvas = usableCanvas(pixels(w, scale), pixels(h, scale));
+  if (canvas) release(canvas);
+  return canvas !== null;
 }
 
 const pixels = (size: number, scale: number) => Math.max(1, Math.round(size * scale));

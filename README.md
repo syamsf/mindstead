@@ -2,7 +2,7 @@
 
 A self-hosted mind map editor for one person. It uses XMind's `.xmind` files as its own format, so maps can move between the two apps.
 
-**Stage 3 of 6: host.** It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
+**Stage 4 of 6: look and export.** It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
 
 What works now:
 
@@ -12,15 +12,19 @@ What works now:
 - Adding, renaming, deleting, moving, copying and collapsing topics, with undo for everything
 - Adding, renaming, reordering, duplicating and deleting sheets
 - Floating topics
+- As many branch colors as you like, and shapes, fills, borders, text sizes and lines for each topic
+- Labels, XMind's markers, and tasks with a checkbox or with dates and progress
+- Highlighting topics by label, marker or task, and showing one branch alone. Neither changes the file
+- Export as PNG in 1x, 2x or 3x, SVG, Markdown and `.xmind`: the whole map, selected topics, one file for each main branch, or all sheets. Nothing adds a watermark
 - The file's colors and fonts. Rounded rectangle, rectangle, ellipse and underline shapes are drawn, and other shapes as rounded rectangles
 - Balanced, clockwise and one-sided layouts
 - Everything in a file is kept, including parts the app does not show
 
 Not yet:
 
-- Export as a picture
-- Changing colors, shapes and layouts
-- Notes, labels, markers, tasks, images and similar contents appear as small icons
+- Export as PDF
+- Changing layouts and themes
+- Notes, images, summaries and similar contents appear as small icons. Of these, Markdown has only notes and links
 - Other layouts, such as fishbone and timeline, are drawn as a balanced map
 - Files made with XMind 8 or earlier, and password-protected files, cannot be opened
 
@@ -48,6 +52,7 @@ With the mouse:
 - Drag a topic onto another, or between two others. The dashed line shows what it will join. Drag it well away from the map to make it float.
 - Drag over empty canvas to select several topics. Shift or Ctrl adds to the selection.
 - Double-click empty canvas to add a floating topic.
+- Click a checkbox on a topic to tick it.
 - Move the map by scrolling, by dragging with Space held or with the middle button, or with a finger. Zoom with Ctrl+scroll or a trackpad pinch.
 
 ## Run it on your server
@@ -115,6 +120,8 @@ The times are in UTC.
 
 ### Good to know
 
+- Pictures can be at most as large as the browser allows. In Chrome that is 65,535 pixels on a side and 268 million in all. If a map is larger, the app says which size works.
+- An exported branch looks the same as in the whole map. Its styles are written into the file, so a new theme in XMind changes less of it.
 - Other programs may change files in `maps/` at any time. An open map notices when you come back to its tab, or when it saves.
 - Links to other places in `maps/` are ignored.
 - Every save sends the whole file, so maps with many large attachments save slowly over a slow connection. The limit is 1 GB.

@@ -1,4 +1,4 @@
-import type { Scene } from './build.ts';
+import type { Rect, Scene } from './build.ts';
 import { drawScene, type Drawn } from './draw.ts';
 import type { Highlight } from './highlight.ts';
 
@@ -11,11 +11,15 @@ export interface SvgOptions {
   css?: string;
 }
 
+/** The part of the map that a picture of it shows, in whole pixels. */
+export function sceneSize({ bounds }: Scene): Rect {
+  const [x, y] = [Math.floor(bounds.x - MARGIN), Math.floor(bounds.y - MARGIN)];
+  return { x, y, w: Math.ceil(bounds.x + bounds.w + MARGIN) - x, h: Math.ceil(bounds.y + bounds.h + MARGIN) - y };
+}
+
 /** The scene as a complete SVG file, and its size in pixels at 100%. */
 export function sceneSvg(scene: Scene, { isTransparent = false, highlight = null, css = '' }: SvgOptions = {}): { svg: string; w: number; h: number } {
-  const { bounds } = scene;
-  const [x, y] = [Math.floor(bounds.x - MARGIN), Math.floor(bounds.y - MARGIN)];
-  const [w, h] = [Math.ceil(bounds.x + bounds.w + MARGIN) - x, Math.ceil(bounds.y + bounds.h + MARGIN) - y];
+  const { x, y, w, h } = sceneSize(scene);
   const background: Drawn[] = isTransparent ? [] : [{ tag: 'rect', attributes: { x, y, width: w, height: h, fill: scene.background } }];
   const inside = (css && `<style>${css}</style>`) + toMarkup([...background, ...drawScene(scene, highlight)]);
   return { svg: svgFile({ x, y, w, h }, { w, h }, inside), w, h };

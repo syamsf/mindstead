@@ -813,6 +813,68 @@ dialog form p {
   justify-content: flex-end;
 }
 
+dialog fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.choices:has(.choices-label) {
+  flex-wrap: nowrap;
+}
+
+.choices-label {
+  flex: none;
+  width: 52px;
+  color: var(--quiet);
+}
+
+.choices-list {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.choices-list.column {
+  flex-direction: column;
+}
+
+.choices .check {
+  margin: 0;
+}
+
+.choices .check:has(:disabled) {
+  color: var(--quiet);
+}
+
+.choices .check input {
+  margin: 0;
+}
+
+.pixels {
+  flex-basis: 100%;
+}
+
+.progress {
+  align-self: center;
+  margin-right: auto;
+}
+
+.problem .dialog-buttons {
+  margin-top: 10px;
+}
+
 .sign-in {
   display: grid;
   align-content: center;
