@@ -10,14 +10,18 @@
     "dev": "npm run dev -w @mindmap/editor",
     "build": "npm run build -w @mindmap/editor",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p apps/editor"
+    "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p apps/editor && tsc --noEmit -p e2e",
+    "test:e2e": "playwright test",
+    "validate": "node scripts/validate-with-xmind.ts"
   },
   "engines": {
     "node": ">=24"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "fast-check": "5.0.1",
+    "fflate": "0.8.4",
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "vitest": "5.1.2"

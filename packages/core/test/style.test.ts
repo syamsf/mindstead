@@ -29,6 +29,17 @@ test('follows an older theme without a palette', () => {
   expect(floating).toMatchObject({ fill: '#494a46', lineColor: '#f0b67f' });
 });
 
+test('an underline is as thick as the line leading to it unless the file says otherwise', () => {
+  const zen = openXmind(fixture('xmind-zen')).sheets[0]!;
+  const parent = resolveStyle({}, { sheet: zen, parent: null, kind: 'main', mainIndex: 0 });
+  expect(parent.lineWidth).toBe(1);
+  const context = { sheet: zen, parent, kind: 'sub', mainIndex: 0 } as const;
+  expect(resolveStyle({}, context).borderWidth).toBe(1);
+  expect(resolveStyle({ style: { properties: { 'border-line-width': '4pt' } } }, context).borderWidth).toBe(4);
+  const boxed = { style: { properties: { 'shape-class': 'org.xmind.topicShape.roundedRect' } } };
+  expect(resolveStyle(boxed, context).borderWidth).toBe(0);
+});
+
 test('colors repeat after the palette ends', () => {
   const style = resolveStyle({}, { sheet: s2026, parent: central, kind: 'main', mainIndex: 6 });
   expect(style.lineColor).toBe('#f9423a');

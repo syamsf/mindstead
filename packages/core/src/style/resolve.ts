@@ -53,15 +53,14 @@ interface KindDefaults {
   fontSize: number;
   fontWeight: number;
   shape: Shape;
-  borderWidth: number;
   lineWidth: number;
 }
 
 const DEFAULTS: Record<TopicKind, KindDefaults> = {
-  central: { fill: '#1d2329', fontSize: 24, fontWeight: 600, shape: 'roundedRect', borderWidth: 0, lineWidth: 3 },
-  main: { fill: null, fontSize: 16, fontWeight: 600, shape: 'roundedRect', borderWidth: 0, lineWidth: 2 },
-  sub: { fill: null, fontSize: 14, fontWeight: 400, shape: 'underline', borderWidth: 2, lineWidth: 2 },
-  floating: { fill: '#e3e7ea', fontSize: 16, fontWeight: 600, shape: 'roundedRect', borderWidth: 0, lineWidth: 2 },
+  central: { fill: '#1d2329', fontSize: 24, fontWeight: 600, shape: 'roundedRect', lineWidth: 3 },
+  main: { fill: null, fontSize: 16, fontWeight: 600, shape: 'roundedRect', lineWidth: 2 },
+  sub: { fill: null, fontSize: 14, fontWeight: 400, shape: 'underline', lineWidth: 2 },
+  floating: { fill: '#e3e7ea', fontSize: 16, fontWeight: 600, shape: 'roundedRect', lineWidth: 2 },
 };
 
 export function resolveStyle(topic: Topic, { sheet, parent, kind, mainIndex }: StyleContext): TopicStyle {
@@ -81,6 +80,9 @@ export function resolveStyle(topic: Topic, { sheet, parent, kind, mainIndex }: S
 
   const noFill = pick('fill-pattern', parseKeyword) === 'none';
   const fill = noFill ? null : (pick('svg:fill', parseColor) ?? (kind === 'main' ? lineColor : defaults.fill));
+  const shape = pick('shape-class', parseShape) ?? defaults.shape;
+  // An underline continues the line leading to it, so by default it is just as thick.
+  const defaultBorder = shape === 'underline' ? (parent?.lineWidth ?? defaults.lineWidth) : 0;
   const fonts = pick('fo:font-family', parseFontNames);
 
   return {
@@ -93,8 +95,8 @@ export function resolveStyle(topic: Topic, { sheet, parent, kind, mainIndex }: S
     decoration: pick('fo:text-decoration', parseDecoration) ?? 'none',
     align: pick('fo:text-align', parseAlign) ?? (kind === 'central' ? 'center' : 'left'),
     borderColor: pick('border-line-color', parseColor) ?? lineColor,
-    borderWidth: clamp(pick('border-line-width', parseSize) ?? defaults.borderWidth, 0, 20),
-    shape: pick('shape-class', parseShape) ?? defaults.shape,
+    borderWidth: clamp(pick('border-line-width', parseSize) ?? defaultBorder, 0, 20),
+    shape,
     incomingColor,
     lineColor,
     lineWidth: clamp(pick('line-width', parseSize) ?? defaults.lineWidth, 0, 20),
