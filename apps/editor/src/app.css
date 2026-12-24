@@ -26,9 +26,11 @@ body {
 }
 
 .app {
+  position: relative;
+  top: var(--top, 0);
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: var(--height, 100%); /* set while a keyboard lies over the page */
 }
 
 .editor {
@@ -202,6 +204,7 @@ button.primary:hover:enabled {
   flex-direction: column;
   min-width: 140px;
   padding: 4px;
+  overflow-y: auto;
   background: var(--chrome);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1142,4 +1145,270 @@ dialog fieldset {
 
 .save-state:not([data-state='saved'], [data-state='saving']) {
   color: #7a1f17;
+}
+
+/* ---------- phones ---------- */
+
+/* Set by useScreen.ts, because no media query can tell a phone on its side from a tablet with its keyboard up. */
+.phone {
+  /* Room for a finger. */
+  --finger: 44px;
+
+  body {
+    font-size: 15px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .app {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--chrome);
+  }
+
+  button,
+  .button,
+  select,
+  .search,
+  .field input,
+  .picker input,
+  .tab-name {
+    min-height: var(--finger);
+  }
+
+  button {
+    min-width: var(--finger);
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* iPhones zoom the page for a field with smaller text. */
+  input,
+  select,
+  textarea,
+  .note-field,
+  .panel .code,
+  .panel select,
+  .panel input:not([type='checkbox'], [type='color']) {
+    font-size: 16px;
+  }
+
+  .bar {
+    min-height: 48px;
+    padding: 2px 4px;
+  }
+
+  .title {
+    flex: 0 1 auto;
+    min-width: 60px;
+    font-size: 15px;
+  }
+
+  .save-state {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .menu-button {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .menu button {
+    flex: none;
+    padding: 0 14px;
+  }
+
+  .message {
+    padding: 4px 4px 4px 14px;
+  }
+
+  /* ----- the editor ----- */
+
+  footer {
+    border-top: 1px solid var(--line);
+  }
+
+  .tabs {
+    padding: 0 4px;
+    scrollbar-width: none;
+  }
+
+  .phone-bar {
+    display: flex;
+    border-top: 1px solid var(--line);
+  }
+
+  .phone-bar button {
+    flex: 1 1 auto;
+    min-height: 48px;
+    padding: 0 4px;
+    font-weight: 600;
+    border-radius: 0;
+  }
+
+  .workspace {
+    flex-direction: column;
+  }
+
+  .close-panel {
+    flex: none;
+    font-weight: 600;
+    background: var(--chrome);
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  /* With the button above it, the lower half. */
+  .panel {
+    width: auto;
+    height: calc(var(--height, 100dvh) / 2 - var(--finger));
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .row {
+    grid-template-columns: 76px 1fr;
+  }
+
+  .row-label {
+    line-height: var(--finger);
+  }
+
+  .panel select,
+  .panel input:not([type='checkbox'], [type='color']),
+  .chip {
+    height: var(--finger);
+  }
+
+  .panel input[type='number'] {
+    width: 84px;
+  }
+
+  input[type='color'],
+  .panel .icon {
+    width: var(--finger);
+    height: var(--finger);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 20px;
+    height: 20px;
+  }
+
+  .check {
+    min-height: var(--finger);
+  }
+
+  /* The circle stays small, and what can be hit gets larger. */
+  .swatches {
+    gap: 0;
+  }
+
+  .panel .small {
+    min-height: var(--finger);
+  }
+
+  .panel .swatch {
+    width: var(--finger);
+    height: var(--finger);
+    padding: 9px;
+    background-clip: content-box !important; /* the color of each comes with a style of its own */
+  }
+
+  .panel .swatch[aria-pressed='true'] {
+    outline-offset: -6px;
+  }
+
+  .marker-grid button {
+    width: var(--finger);
+    height: var(--finger);
+  }
+
+  .panel .pictures button {
+    font-size: 12px;
+  }
+
+  /* ----- home ----- */
+
+  .home {
+    padding: 14px 12px 32px;
+    background: var(--canvas);
+  }
+
+  .search {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+
+  .search + .grow {
+    display: none;
+  }
+
+  .trail a,
+  .trail strong,
+  .trail .quiet {
+    line-height: var(--finger);
+  }
+
+  .folder a {
+    max-width: 200px;
+    padding-block: 11px;
+  }
+
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    gap: 18px 12px;
+  }
+
+  .card .menu-button {
+    right: -6px;
+    bottom: 0;
+  }
+
+  .card-name,
+  .card a > .quiet {
+    margin-right: 40px;
+  }
+
+  .empty {
+    padding: 0 20px;
+    text-align: center;
+  }
+
+  /* ----- dialogs ----- */
+
+  dialog {
+    max-height: calc(var(--height, 100dvh) - 24px);
+    margin-top: calc(var(--top, 0px) + max(12px, env(safe-area-inset-top)));
+    padding: 16px;
+    overscroll-behavior: contain;
+  }
+
+  .options-label {
+    line-height: var(--finger);
+  }
+
+  .options-list {
+    gap: 0 18px;
+  }
+
+  .options .check {
+    gap: 8px;
+  }
+
+  .picker ul {
+    height: calc(var(--height, 100dvh) - 260px);
+    min-height: 100px;
+    max-height: 400px;
+  }
+
+  .picker li {
+    min-height: var(--finger);
+  }
 }

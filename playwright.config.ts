@@ -15,7 +15,13 @@ export default defineConfig({
       name: 'chrome',
       use: { ...devices['Desktop Chrome'], channel: 'chrome', storageState: SIGNED_IN },
       dependencies: ['sign in'],
-      testIgnore: 'speed.spec.ts',
+      testIgnore: ['speed.spec.ts', 'phone.spec.ts'],
+    },
+    {
+      name: 'phone',
+      testMatch: 'phone.spec.ts',
+      use: { ...devices['Pixel 7'], channel: 'chrome', viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, storageState: SIGNED_IN },
+      dependencies: ['sign in'],
     },
     {
       // Afterwards and one by one, so that nothing else slows them down.

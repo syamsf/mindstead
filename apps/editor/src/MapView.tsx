@@ -20,6 +20,7 @@ interface Props {
   onMove: (keys: string[], to: Place) => void;
   onEditTitle: (key: string) => void;
   onAddFloating: (center: { x: number; y: number }) => void;
+  onTap?: () => void;
   /** The topic a relationship starts at, while the other one is being chosen. */
   relatingFrom: string | null;
   /** The key of the other topic, or null to give up. */

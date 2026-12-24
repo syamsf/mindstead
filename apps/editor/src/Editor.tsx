@@ -43,7 +43,7 @@ import {
   type Trait,
   type Workbook,
 } from '@mindmap/core';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { addTo, locate, readFiles, targetIn, type Point, type Spot } from './addFiles.ts';
 import { isInBranch, isLaidOutAnew, rootAfter, showsAnotherSheet } from './branch.ts';
@@ -64,10 +64,21 @@ import { foldSection } from './panel/Section.tsx';
 import type { Pictures } from './pictures.ts';
 import type { SceneOf } from './scenes.ts';
 import { PictureAddress } from './Shapes.tsx';
+import { Menu } from './Menu.tsx';
+import { PhoneBar } from './PhoneBar.tsx';
 import { SheetTabs } from './SheetTabs.tsx';
 import { TopicPicker } from './TopicPicker.tsx';
 import { Toolbar } from './Toolbar.tsx';
-import { fit, reveal, toMap, type Viewport } from './viewport.ts';
+import { useScreen } from './useScreen.ts';
+import { fit, pan, reveal, toMap, zoomAt, type Viewport } from './viewport.ts';
+
+/** While typing on a phone on its side, less than this is for the map alone. */
+const TIGHT = 300;
+/** iPhones zoom the page for fields with smaller text. */
+const PHONE_TEXT = 16;
+/** Typing on a phone zooms in to at least this, because a whole map on it is too small to read. */
+const LEGIBLE = 0.85;
+const PHONE_MARGIN = 14;
 
 interface Props {
   name: string;
@@ -102,7 +113,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
   const [problem, setProblem] = useState<string | null>(null);
   /** The topic under files that are being dragged over the map. */
   const [dropKey, setDropKey] = useState<string | null>(null);
-  const [isPanelOpen, setIsPanelOpen] = useState(wasPanelOpen);
+  const { isPhone, height: screenHeight } = useScreen();
+  const [isPanelOpen, setIsPanelOpen] = useState(() => !isPhone && wasPanelOpen());
   /** What to highlight by. The sheet being shown does not need to have all of it. */
   const [chosen, setChosen] = useState<Trait[]>([]);
   /** The topics that are to be linked to another one, while that is being chosen. */
@@ -195,7 +207,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     return { w: width, h: height };
   }
   function fitToScreen() {
-    setViewport(fit(scene.bounds, screenSize()));
+    setViewport(fit(scene.bounds, screenSize(), isPhone ? PHONE_MARGIN : undefined));
   }
   useLayoutEffect(fitToScreen, [arrivals]);
 
@@ -206,10 +218,38 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
   }, [present]);
 
   useLayoutEffect(() => {
+    if (draft === null || !titled || !isPhone) return;
+    const { x, y, w, h } = titleArea(titled, measure, draft);
+    setViewport(v => {
+      const middle = { x: (x + w / 2) * v.scale + v.x, y: (y + h / 2) * v.scale + v.y };
+      return v.scale < LEGIBLE ? zoomAt(v, middle, LEGIBLE / v.scale) : v;
+    });
+  }, [draft !== null]);
+
+  useLayoutEffect(() => {
     if (draft === null || !titled) return;
     const box = titleArea(titled, measure, draft);
     setViewport(v => reveal(v, box, screenSize()));
   }, [draft]);
+
+  // Opening a keyboard, turning a phone and opening its options all change how much there is of the map.
+  const onResize = useEffectEvent((before: { w: number; h: number }, now: { w: number; h: number }) => {
+    if (isPhone) setViewport(v => pan(v, (now.w - before.w) / 2, (now.h - before.h) / 2));
+    if (draft !== null && titled) setViewport(v => reveal(v, titleArea(titled, measure, draft), now));
+    else if (isPhone && isPanelOpen && primary) setViewport(v => reveal(v, primary.box, now));
+  });
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    let size = screenSize();
+    const observer = new ResizeObserver(() => {
+      const before = size;
+      size = screenSize();
+      if (size.w === before.w && size.h === before.h) return;
+      flushSync(() => onResize(before, size)); // or the map would be seen at the wrong place for a moment
+    });
+    observer.observe(canvas.current!);
+    return () => observer.disconnect();
+  }, []);
 
   const focusMap = () => field.current!.focus({ preventScroll: true });
   useEffect(focusMap, []);
@@ -471,7 +511,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
   /** The mouse never takes the focus away from the map, and pressing anywhere ends the title being typed. */
   const isOwnField = (target: EventTarget) => [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement].some(kind => target instanceof kind) || (target as Element).closest('[contenteditable]') !== null;
   function onPointerDown(event: PointerEvent) {
-    if (event.target !== field.current) endTitle(true);
+    // The buttons beneath the map end it themselves, so that the keyboard stays for the next title.
+    if (event.target !== field.current && !(event.target as Element).closest('.phone-bar')) endTitle(true);
     // For fingers on the map there is no onMouseDown.
     if (event.pointerType === 'touch' && (event.target as Element).closest('.map')) focusMap();
   }
@@ -528,7 +569,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
 
   function showPanel(isOpen: boolean) {
     setIsPanelOpen(isOpen);
-    rememberPanel(isOpen);
+    if (!isPhone) rememberPanel(isOpen);
   }
   function openHighlight() {
     flushSync(() => {
@@ -538,42 +579,132 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     highlightSection.current!.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Adds a topic whose title can be typed at once. */
+  function addAndType(command: 'after' | 'child') {
+    endTitle(true);
+    const before = latest.current;
+    run(command);
+    if (latest.current !== before) startTitle(latest.current.present.selection.at(-1)!, true);
+  }
+
+  const canUndo = history.done > 0;
+  const canRedo = history.done < history.steps.length;
+  const branch = {
+    label: isWhole ? 'Show branch only' : 'Show whole map',
+    action: () => (isWhole ? showBranch(primary!.key) : showWholeMap()),
+    isEnabled: !isWhole || canShowBranch,
+  };
+  const isTight = isPhone && draft !== null && screenHeight < TIGHT;
+
+  const header = isPhone ? (
+    <header className="bar">
+      <button type="button" aria-label="Maps" onClick={onHome}>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M11 4 6 9l5 5" fill="none" stroke="currentColor" strokeWidth="2" />
+        </svg>
+      </button>
+      <h1 className="title">{name}</h1>
+      <span className="grow" />
+      {status}
+      <Menu
+        label="More"
+        onDone={focusMap}
+        items={[
+          { label: 'Undo', action: () => run('undo'), isEnabled: canUndo },
+          { label: 'Redo', action: () => run('redo'), isEnabled: canRedo },
+          branch,
+          { label: 'Highlight', action: openHighlight },
+          { label: 'Fit', action: fitToScreen },
+          { label: 'Export', action: openExport },
+          { label: 'Download', action: () => void downloadMap() },
+        ]}
+      />
+    </header>
+  ) : (
+    <header className="bar">
+      <button type="button" onClick={onHome}>
+        Maps
+      </button>
+      <span className="divider" />
+      <h1 className="title">{name}</h1>
+      {status}
+      <Toolbar
+        canUndo={canUndo}
+        canRedo={canRedo}
+        canBound={groupable('boundary', root, present.selection).length > 0}
+        canRelate={part === null && [1, 2].includes(present.selection.length)}
+        isRelating={relating !== null}
+        canSum={groupable('summary', root, present.selection).length > 0}
+        onCommand={run}
+      />
+      <span className="grow" />
+      <button type="button" disabled={!branch.isEnabled} onClick={branch.action}>
+        {branch.label}
+      </button>
+      <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
+        Highlight
+      </button>
+      <button type="button" aria-pressed={isPanelOpen} onClick={() => showPanel(!isPanelOpen)}>
+        Panel
+      </button>
+      <button type="button" onClick={downloadMap}>
+        Download
+      </button>
+      <button type="button" className="primary" onClick={openExport}>
+        Export
+      </button>
+    </header>
+  );
+
+  const tabs = (
+    <SheetTabs
+      sheets={present.workbook.sheets}
+      current={present.sheetIndex}
+      onShow={sheetIndex => update(look(latest.current, { sheetIndex }))}
+      onEdit={change => {
+        const after = change(latest.current.present);
+        if (after) update(step(after));
+      }}
+      onDone={focusMap}
+    />
+  );
+
+  const footer = isPhone ? (
+    <footer>
+      {tabs}
+      <PhoneBar
+        onAdd={addAndType}
+        onEdit={() => {
+          endTitle(true);
+          startTitle(latest.current.present.selection.at(-1) ?? latestRoot.current);
+        }}
+        onDelete={() => {
+          endTitle(true);
+          run('delete');
+        }}
+        onOptions={() => {
+          endTitle(true);
+          showPanel(true);
+        }}
+        canDelete={part !== null || selection.some(key => key !== root)}
+      />
+    </footer>
+  ) : (
+    <footer className="bar">
+      {tabs}
+      <span className="grow" />
+      <span className="quiet">{countTopics(scene)}</span>
+      <span className="quiet zoom">{Math.round(viewport.scale * 100)}%</span>
+      <button type="button" onClick={fitToScreen}>
+        Fit
+      </button>
+    </footer>
+  );
+
   return (
     <PictureAddress value={pictures.urlOf}>
       <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
-        <header className="bar">
-          <button type="button" onClick={onHome}>
-            Maps
-          </button>
-          <span className="divider" />
-          <h1 className="title">{name}</h1>
-          {status}
-          <Toolbar
-            canUndo={history.done > 0}
-            canRedo={history.done < history.steps.length}
-            canBound={groupable('boundary', root, present.selection).length > 0}
-            canRelate={part === null && [1, 2].includes(present.selection.length)}
-            isRelating={relating !== null}
-            canSum={groupable('summary', root, present.selection).length > 0}
-            onCommand={run}
-          />
-          <span className="grow" />
-          <button type="button" disabled={isWhole && !canShowBranch} onClick={() => (isWhole ? showBranch(primary!.key) : showWholeMap())}>
-            {isWhole ? 'Show branch only' : 'Show whole map'}
-          </button>
-          <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
-            Highlight
-          </button>
-          <button type="button" aria-pressed={isPanelOpen} onClick={() => showPanel(!isPanelOpen)}>
-            Panel
-          </button>
-          <button type="button" onClick={downloadMap}>
-            Download
-          </button>
-          <button type="button" className="primary" onClick={openExport}>
-            Export
-          </button>
-        </header>
+        {!isTight && header}
         {notice}
         {problem !== null && (
           <div className="message" role="status">
@@ -626,6 +757,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
                 edit(current => addFloating(current, center));
                 startTitle(latest.current.present.selection[0]!, true);
               }}
+              onTap={isPhone && isPanelOpen ? () => showPanel(false) : undefined}
               onFold={fold}
               onTick={tick}
               onFlag={flag}
@@ -644,8 +776,14 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
               onCancel={() => endTitle(false)}
               onCommand={run}
               onClipboard={onClipboard}
+              leastSize={isPhone || HIDES_KEYBOARD ? PHONE_TEXT : 0}
             />
           </main>
+          {isPhone && isPanelOpen && (
+            <button type="button" className="close-panel" onClick={() => showPanel(false)}>
+              Close
+            </button>
+          )}
           {isPanelOpen && (
             <Panel
               key={present.sheetIndex}
@@ -679,24 +817,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
             </Panel>
           )}
         </div>
-        <footer className="bar">
-          <SheetTabs
-            sheets={present.workbook.sheets}
-            current={present.sheetIndex}
-            onShow={sheetIndex => update(look(latest.current, { sheetIndex }))}
-            onEdit={change => {
-              const after = change(latest.current.present);
-              if (after) update(step(after));
-            }}
-            onDone={focusMap}
-          />
-          <span className="grow" />
-          <span className="quiet">{countTopics(scene)}</span>
-          <span className="quiet zoom">{Math.round(viewport.scale * 100)}%</span>
-          <button type="button" onClick={fitToScreen}>
-            Fit
-          </button>
-        </footer>
+        {!isTight && !(isPhone && isPanelOpen) && footer}
       </div>
       {linking && (
         <TopicPicker

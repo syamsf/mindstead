@@ -19,6 +19,8 @@ interface Props {
   onCancel: () => void;
   /** Key presses while no title is being typed. */
   onCommand: (command: Command) => void;
+  /** How large its text is at least, whatever its topic has. Smaller text makes iPhones zoom the page. */
+  leastSize?: number;
   /** Copy, cut and paste while no title is being typed. */
   onClipboard: (event: ClipboardEvent) => void;
 }
@@ -34,7 +36,7 @@ export const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?
  * invisible until the first letter arrives. Because that letter goes into a field that
  * was already there, input methods work and nothing typed quickly is lost.
  */
-export function TitleEditor({ ref, titled, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard }: Props) {
+export function TitleEditor({ ref, titled, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard, leastSize = 0 }: Props) {
   const isTyping = draft !== null;
   const clipboard = isTyping ? undefined : onClipboard;
 
@@ -66,9 +68,10 @@ export function TitleEditor({ ref, titled, viewport, measure, background, draft,
       aria-label="Topic text"
       rows={1}
       autoComplete="off"
+      enterKeyHint="done"
       inputMode={HIDES_KEYBOARD ? (isTyping ? 'text' : 'none') : undefined}
       readOnly={!titled}
-      style={titled ? fieldStyle(titled, viewport, measure, background, draft) : undefined}
+      style={titled ? fieldStyle(titled, viewport, measure, background, draft, leastSize) : undefined}
       onKeyDown={onKeyDown}
       onCopy={clipboard}
       onCut={clipboard}
@@ -140,52 +143,56 @@ export function titleArea(titled: Titled, measure: MeasureText, title: string): 
   return 'rect' in titled ? groupTitleBox(titled, title, measure) : relationshipTitleBox(titled, title, measure);
 }
 
-function fieldStyle(titled: Titled, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
-  return 'box' in titled ? topicFieldStyle(titled, viewport, measure, background, draft) : labelStyle(titled, viewport, measure, background, draft);
+function fieldStyle(titled: Titled, viewport: Viewport, measure: MeasureText, background: string, draft: string | null, leastSize: number): CSSProperties {
+  // Larger, and shown smaller by the same factor, which looks the same.
+  const factor = Math.max(1, leastSize / titled.style.fontSize);
+  const place = (box: Rect) => placedAt(box, viewport, factor);
+  return 'box' in titled ? topicFieldStyle(titled, place, measure, background, draft, factor) : labelStyle(titled, place, measure, background, draft, factor);
 }
 
-const placedAt = ({ x, y }: Rect, { x: left, y: top, scale }: Viewport) => `translate(${x * scale + left}px, ${y * scale + top}px) scale(${scale})`;
+const placedAt = ({ x, y }: Rect, { x: left, y: top, scale }: Viewport, factor: number) =>
+  `translate(${x * scale + left}px, ${y * scale + top}px) scale(${scale / factor})`;
 
 /** The tab of a boundary has one line, and the title of a relationship as many as it needs. */
-function labelStyle(titled: SceneGroup | SceneRelationship, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
+function labelStyle(titled: SceneGroup | SceneRelationship, place: (box: Rect) => string, measure: MeasureText, background: string, draft: string | null, factor: number): CSSProperties {
   const { color, textColor, fontFamily, fontSize, fontWeight } = titled.style;
   const isTab = 'rect' in titled;
   // A new line that is still empty would not count, and the field needs room for it.
   const box = titleArea(titled, measure, isTab ? (draft ?? '') : (draft ?? '').replace(/(?<=^|\n)(?=\n|$)/g, '.'));
   return {
-    width: box.w,
-    height: box.h,
-    transform: placedAt(box, viewport),
+    width: box.w * factor,
+    height: box.h * factor,
+    transform: place(box),
     color: textColor,
     background: isTab ? color : background,
     fontFamily,
-    fontSize,
+    fontSize: fontSize * factor,
     fontWeight,
-    lineHeight: isTab ? `${box.h}px` : 1.35,
-    padding: isTab ? undefined : '2px 0',
+    lineHeight: isTab ? `${box.h * factor}px` : 1.35,
+    padding: isTab ? undefined : `${2 * factor}px 0`,
     textAlign: 'center',
     whiteSpace: isTab ? 'pre' : 'pre-wrap',
   };
 }
 
-function topicFieldStyle(node: SceneNode, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
+function topicFieldStyle(node: SceneNode, place: (box: Rect) => string, measure: MeasureText, background: string, draft: string | null, factor: number): CSSProperties {
   const { style } = node;
   const box = fieldBox(node, measure, draft ?? '');
   const { w, h, size, pad } = box;
   return {
-    width: w,
-    height: h,
-    transform: placedAt(box, viewport),
+    width: w * factor,
+    height: h * factor,
+    transform: place(box),
     // One pixel less than the topic has, so that rounding never wraps a line that just fits.
-    padding: `${pad.top}px ${pad.right - 1}px ${pad.bottom}px ${pad.left - 1}px`,
+    padding: [pad.top, pad.right - 1, pad.bottom, pad.left - 1].map(side => `${side * factor}px`).join(' '),
     color: style.textColor,
     background: style.fill ?? background,
     fontFamily: style.fontFamily,
-    fontSize: style.fontSize,
+    fontSize: style.fontSize * factor,
     fontWeight: style.fontWeight,
     fontStyle: style.italic ? 'italic' : 'normal',
     textDecoration: style.decoration,
     textAlign: style.align,
-    lineHeight: `${size.lineHeight}px`,
+    lineHeight: `${size.lineHeight * factor}px`,
   };
 }

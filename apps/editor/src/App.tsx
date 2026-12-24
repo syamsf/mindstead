@@ -5,6 +5,7 @@ import { MapPage, type Fonts } from './MapPage.tsx';
 import { useRoute } from './route.ts';
 import type { Server } from './server.ts';
 import { SignInPage } from './SignIn.tsx';
+import { useScreenStyles } from './useScreen.ts';
 
 interface Props extends Fonts {
   server: Server;
@@ -13,6 +14,7 @@ interface Props extends Fonts {
 
 export function App({ server, drafts, ...fonts }: Props) {
   const route = useRoute();
+  useScreenStyles();
   // Only the server knows whether the session is good, and says so with the first answer.
   const [isSignedOut, setIsSignedOut] = useState(false);
   const onSignedOut = () => setIsSignedOut(true);

@@ -47,6 +47,8 @@ interface Options {
   onMove: (keys: string[], to: Place) => void;
   onEditTitle: (key: string) => void;
   onAddFloating: (center: Point) => void;
+  /** Called for every press on the map that is not a drag, except on buttons. */
+  onTap?: () => void;
   /** The topic a relationship starts at, while the other one is being chosen. */
   relatingFrom: string | null;
   /** The key of the other topic, or null to give up. */
@@ -95,6 +97,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
     } else {
       isPlainTap.current = true;
       const pressed = key ?? part;
+      on.onTap?.();
       select(pressed === null ? [] : [pressed]);
     }
     return false;
@@ -259,6 +262,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
     gesture.current = null;
     setPicture(null);
     if (!current.isDragging) {
+      on.onTap?.();
       if (current.clickSelection) on.onSelect(current.clickSelection);
     } else if (current.kind === 'topics') {
       // Not from the picture, which may be a moment behind the pointer.

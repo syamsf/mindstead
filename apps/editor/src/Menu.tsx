@@ -30,7 +30,7 @@ export function Menu({ label, items, icon = 'dots', onDone }: Props) {
       const target = event.target as Node;
       if (!menu.current?.contains(target) && !button.current?.contains(target)) setPlace(null);
     }
-    const onScroll = () => setPlace(null);
+    const onScroll = (event: Event) => !menu.current?.contains(event.target as Node) && setPlace(null);
     window.addEventListener('pointerdown', onPress, { capture: true });
     window.addEventListener('scroll', onScroll, { capture: true });
     return () => {
@@ -43,7 +43,7 @@ export function Menu({ label, items, icon = 'dots', onDone }: Props) {
     if (isOpen) return close();
     const { left, right, top, bottom } = button.current!.getBoundingClientRect();
     const across = left > window.innerWidth / 2 ? { right: window.innerWidth - right } : { left };
-    const along = top > window.innerHeight / 2 ? { bottom: window.innerHeight - top + GAP } : { top: bottom + GAP };
+    const along = top > window.innerHeight / 2 ? { bottom: window.innerHeight - top + GAP, maxHeight: top - 2 * GAP } : { top: bottom + GAP, maxHeight: window.innerHeight - bottom - 2 * GAP };
     setPlace({ ...across, ...along });
   }
   function close() {

@@ -8,6 +8,7 @@ import { AppLink, MapCard } from './MapCard.tsx';
 import { Menu, type MenuItem } from './Menu.tsx';
 import { folderOf, inFolder, nameOf, navigate } from './route.ts';
 import { downloadUrl, ServerError, type Library, type MapInfo, type Server } from './server.ts';
+import { useScreen } from './useScreen.ts';
 
 interface Props {
   server: Server;
@@ -30,6 +31,7 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
   const [question, setQuestion] = useState<Question | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastLoad = useRef(0);
+  const { isPhone } = useScreen();
 
   useEffect(() => {
     document.title = folder === '' ? 'Maps' : nameOf(folder);
@@ -110,6 +112,13 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
     ];
   }
 
+  const chooseFiles = () => fileInput.current!.click();
+  const nameFolder = () => setQuestion({ about: 'new-folder' });
+  const rest: MenuItem[] = [
+    { label: 'Upload', action: chooseFiles },
+    { label: 'New folder', action: nameFolder },
+  ];
+
   const isSearching = query.trim() !== '';
   const { folders, maps } = isSearching ? search(library, query) : contentsOf(library, folder);
   const now = new Date();
@@ -140,16 +149,16 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
             event.target.value = ''; // so the same file can be chosen again
           }}
         />
-        <button type="button" onClick={() => fileInput.current!.click()}>
-          Upload
-        </button>
-        <button type="button" onClick={() => setQuestion({ about: 'new-folder' })}>
-          New folder
-        </button>
+        {!isPhone &&
+          rest.map(({ label, action }) => (
+            <button key={label} type="button" onClick={action}>
+              {label}
+            </button>
+          ))}
         <button type="button" className="primary" onClick={() => setQuestion({ about: 'new-map' })}>
           New map
         </button>
-        <Menu label="More" items={[{ label: 'Sign out', action: () => void run('Signing out', () => server.signOut()) }]} />
+        <Menu label="More" items={[...(isPhone ? rest : []), { label: 'Sign out', action: () => void run('Signing out', () => server.signOut()) }]} />
       </header>
       <Leftovers server={server} drafts={drafts} onSignedOut={onSignedOut} onSent={() => void load()} />
       {problem && (

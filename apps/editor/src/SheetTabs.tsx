@@ -46,7 +46,8 @@ export function SheetTabs({ sheets, current, onShow, onEdit, onDone }: Props) {
     return middles.filter(middle => middle < x).length;
   }
   function onPointerDown(event: PointerEvent, index: number) {
-    drag.current = event.button === 0 && event.isPrimary ? { index, startX: event.clientX, isDragging: false } : null;
+    // Fingers scroll the tabs. The menu moves them.
+    drag.current = event.button === 0 && event.pointerType !== 'touch' ? { index, startX: event.clientX, isDragging: false } : null;
   }
   function onPointerMove(event: PointerEvent) {
     if (!drag.current || event.buttons === 0) return;
