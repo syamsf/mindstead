@@ -2,6 +2,7 @@ import type { Edit, SceneNode, Sheet } from '@mindmap/core';
 import { useRef, type ReactNode } from 'react';
 import { ColorSection } from './panel/ColorSection.tsx';
 import { ContentSection } from './panel/ContentSection.tsx';
+import { FileSection, type FileActions } from './panel/FileSection.tsx';
 import { StyleSection } from './panel/StyleSection.tsx';
 
 export interface SectionProps {
@@ -15,11 +16,12 @@ export interface SectionProps {
 }
 
 interface Props extends SectionProps {
+  files: FileActions;
   /** Shown whether or not topics are selected. */
   children?: ReactNode;
 }
 
-export function Panel({ children, ...props }: Props) {
+export function Panel({ children, files, ...props }: Props) {
   const { nodes, onDone } = props;
   /** After a choice with the mouse, keys should act on the map again. With the keyboard, one choice can follow another. */
   const isMouse = useRef(false);
@@ -39,6 +41,7 @@ export function Panel({ children, ...props }: Props) {
         <>
           <StyleSection {...props} />
           <ContentSection key={nodes.map(node => node.key).join(' ')} {...props} />
+          <FileSection key={`files ${nodes.map(node => node.key).join(' ')}`} {...props} {...files} />
         </>
       )}
       {children}

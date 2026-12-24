@@ -233,8 +233,14 @@ function sizeOnMap({ name, width, height }: TopicImage, imageSizeOf: ImageSizeOf
   if (width !== null && height !== null) return { w: width, h: height };
   if (width !== null) return { w: width, h: (width * itself.h) / itself.w };
   if (height !== null) return { w: (height * itself.w) / itself.h, h: height };
-  const scale = Math.min(1, MAX_IMAGE / itself.w, MAX_IMAGE / itself.h);
-  return { w: itself.w * scale, h: itself.h * scale };
+  return naturalSize(itself);
+}
+
+/** How large a picture is shown if nobody has chosen a size. */
+export function naturalSize(itself: Size | null): Size {
+  const { w, h } = itself ?? NO_IMAGE;
+  const scale = Math.min(1, MAX_IMAGE / w, MAX_IMAGE / h);
+  return { w: w * scale, h: h * scale };
 }
 
 const appFont = (size: number): FontSpec => ({ family: FALLBACK_FONTS, size, weight: 400, italic: false });

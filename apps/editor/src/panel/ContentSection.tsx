@@ -14,8 +14,9 @@ import {
 } from '@mindmap/core';
 import { useId, useMemo, useState } from 'react';
 import type { SectionProps } from '../Panel.tsx';
-import { common, DateField, PercentField, Row, Section, SelectField, useDraft } from './fields.tsx';
+import { common, DateField, NumberField, Row, SelectField, useDraft } from './fields.tsx';
 import { MarkerIcon, MarkerPicker } from './MarkerPicker.tsx';
+import { Section } from './Section.tsx';
 
 type Plan = Extract<Task, { kind: 'plan' }>;
 
@@ -29,7 +30,7 @@ export function ContentSection({ sheet, nodes, onEdit }: SectionProps) {
   const isEverywhere = (id: string) => topics.every(topic => markersOf(topic).includes(id));
 
   return (
-    <Section title="Labels, markers and task">
+    <Section title="Labels, markers and task" id="content">
       <Row label="Labels">
         {labels.map(label => (
           <span key={label} className="chip" title={label}>
@@ -155,7 +156,7 @@ function TaskFields({ tasks, onChange }: TaskFieldsProps) {
             <DateField label="Due" value={common(plans.map(task => task.due))} onChange={due => setPlan({ due })} />
           </Row>
           <Row label="Progress">
-            <PercentField label="Progress" value={common(plans.map(task => Math.round(task.progress * 100)))} onChange={value => setPlan({ progress: value / 100 })} />
+            <NumberField label="Progress" min={0} max={100} step={5} value={common(plans.map(task => Math.round(task.progress * 100)))} onChange={value => setPlan({ progress: value / 100 })} />
             <span className="quiet">%</span>
           </Row>
         </>

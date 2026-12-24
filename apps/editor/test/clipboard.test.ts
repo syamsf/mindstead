@@ -10,6 +10,8 @@ function transfer(contents: Record<string, string> = {}): DataTransfer {
     getData: (type: string) => data.get(type) ?? '',
   } as unknown as DataTransfer;
 }
+/** The same clipboard as another tab sees it, which does not know what this one copied last. */
+const elsewhere = (data: DataTransfer) => ours({ ...JSON.parse(data.getData(CLIP_TYPE)), id: 'other' });
 const ours = (value: unknown, text = '') => transfer({ [CLIP_TYPE]: JSON.stringify(value), 'text/plain': text });
 
 const clip: Clip = {
@@ -21,7 +23,7 @@ const clip: Clip = {
 test('topics survive the clipboard, files included, and read as text elsewhere', () => {
   const data = transfer();
   writeClip(data, clip);
-  expect(readClip(data)).toEqual(clip);
+  expect(readClip(elsewhere(data))).toEqual(clip);
   expect(data.getData('text/plain')).toBe('Größe 测试\n\tsub');
 });
 
@@ -29,7 +31,8 @@ test('files beyond 10 MB in total are left out', () => {
   const data = transfer();
   const big = new Uint8Array(6_000_000);
   writeClip(data, { ...clip, resources: { 'resources/1': big, 'resources/2': big, 'resources/3': new Uint8Array(9) } });
-  expect(Object.keys(readClip(data)!.resources)).toEqual(['resources/1', 'resources/3']);
+  expect(Object.keys(readClip(elsewhere(data))!.resources)).toEqual(['resources/1', 'resources/3']);
+  expect(Object.keys(readClip(data)!.resources)).toHaveLength(3); // the same tab still has them all
 });
 
 test('text from other programs becomes topics', () => {

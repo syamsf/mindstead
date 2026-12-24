@@ -1,7 +1,7 @@
-import { strFromU8, strToU8 } from 'fflate';
 import { outermost, rawChildren, topicAt } from '../topic/path.ts';
 import { attached, titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
+import { addResources, mapResources, mapStrings, resourceNames } from '../xmind/resources.ts';
 import type { Topic, Workbook } from '../xmind/types.ts';
 import { newId } from './id.ts';
 import { insertTopics } from './topics.ts';
@@ -98,66 +98,6 @@ export function withNewIds<T>(value: T): T {
     return item.startsWith('xmind:#') ? `xmind:#${newIds.get(item.slice(7)) ?? item.slice(7)}` : item;
   }
   return copy(value, '') as T;
-}
-
-/* ---------- files ---------- */
-
-function mapStrings<T>(value: T, change: (text: string) => string): T {
-  if (typeof value === 'string') return change(value) as T;
-  if (Array.isArray(value)) return value.map(item => mapStrings(item, change)) as T;
-  if (!isObject(value)) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapStrings(item, change)])) as T;
-}
-
-/** Changes the names in `xap:resources/...` references. One can be a whole string, or part of a note's HTML. */
-function mapResources(text: string, rename: (name: string) => string): string {
-  if (/^xap:resources\/[^<>"]+$/.test(text)) return `xap:${rename(text.slice(4))}`;
-  return text.replace(/xap:(resources\/[^\s"'<>]+)/g, (_, name: string) => `xap:${rename(name)}`);
-}
-
-function resourceNames(topics: Topic[]): Set<string> {
-  const names = new Set<string>();
-  mapStrings(topics, text => mapResources(text, name => (names.add(name), name)));
-  return names;
-}
-
-/** Whether a file from elsewhere may be added under this name. */
-export const isSafeResourceName = (name: string) =>
-  /^resources\/[^/\\]+$/.test(name) && name !== 'resources/..' && name !== 'resources/.';
-
-function addResources(entries: Workbook['entries'], resources: Clip['resources']) {
-  const renamed = new Map<string, string>();
-  const added: Workbook['entries'] = {};
-  for (const [name, data] of Object.entries(resources)) {
-    if (!isSafeResourceName(name)) continue;
-    const existing = entries[name];
-    if (existing && isSameBytes(existing, data)) continue;
-    const extension = /\.[A-Za-z0-9]{1,8}$/.exec(name)?.[0] ?? '';
-    const free = existing ? `resources/${newId()}${extension}` : name;
-    if (existing) renamed.set(name, free);
-    added[free] = data;
-  }
-  if (Object.keys(added).length === 0) return { entries, renamed };
-  return { entries: withManifest({ ...entries, ...added }, Object.keys(added)), renamed };
-}
-
-function isSameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i]);
-}
-
-/** Lists new files in manifest.json, if the file has one that can be read. */
-export function withManifest(entries: Workbook['entries'], names: string[]): Workbook['entries'] {
-  const bytes = entries['manifest.json'];
-  if (!bytes) return entries;
-  try {
-    const manifest: unknown = JSON.parse(strFromU8(bytes));
-    if (!isObject(manifest) || !isObject(manifest['file-entries'])) return entries;
-    if (names.every(name => name in (manifest['file-entries'] as object))) return entries;
-    const listed = { ...manifest['file-entries'], ...Object.fromEntries(names.map(name => [name, {}])) };
-    return { ...entries, 'manifest.json': strToU8(JSON.stringify({ ...manifest, 'file-entries': listed })) };
-  } catch {
-    return entries;
-  }
 }
 
 /* ---------- text ---------- */

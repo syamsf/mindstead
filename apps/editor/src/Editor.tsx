@@ -1,8 +1,11 @@
 import {
   addFloating,
+  allTopics,
+  attachmentOf,
   copyTopics,
   deleteTopics,
   highlight,
+  imageType,
   isWithin,
   look,
   moveTopics,
@@ -19,19 +22,23 @@ import {
   traitsOn,
   undo,
   withEdit,
+  withoutUnused,
+  type ContentFlag,
   type Edit,
   type History,
   type MeasureText,
   type Moment,
   type Scene,
   type Sheet,
+  type Topic,
   type Trait,
   type Workbook,
 } from '@mindmap/core';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { addTo, locate, readFiles, targetIn, type Point, type Spot } from './addFiles.ts';
 import { rootAfter, showsAnotherSheet } from './branch.ts';
-import { readClip, writeClip } from './clipboard.ts';
+import { readClip, readPastedFiles, writeClip } from './clipboard.ts';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import { ExportDialog } from './ExportDialog.tsx';
 import { withPreview } from './export/run.ts';
@@ -41,12 +48,13 @@ import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
+import { foldSection } from './panel/Section.tsx';
 import type { Pictures } from './pictures.ts';
 import type { SceneOf } from './scenes.ts';
 import { PictureAddress } from './Shapes.tsx';
 import { SheetTabs } from './SheetTabs.tsx';
 import { Toolbar } from './Toolbar.tsx';
-import { fit, reveal, type Viewport } from './viewport.ts';
+import { fit, reveal, toMap, type Viewport } from './viewport.ts';
 
 interface Props {
   name: string;
@@ -75,7 +83,10 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   const field = useRef<HTMLTextAreaElement>(null);
   /** The title being typed for the last selected topic, or null. */
   const [draft, setDraft] = useState<string | null>(null);
-  const [isMissingFiles, setIsMissingFiles] = useState(false);
+  /** What could not be done with files, for people. */
+  const [fileProblem, setFileProblem] = useState<string | null>(null);
+  /** The topic under files that are being dragged over the map. */
+  const [dropKey, setDropKey] = useState<string | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(wasPanelOpen);
   /** What to highlight by. The sheet being shown does not need to have all of it. */
   const [chosen, setChosen] = useState<Trait[]>([]);
@@ -99,6 +110,14 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     latestRoot.current = center;
     setHistory(latest.current);
     setRoot(center);
+  }
+
+  /** The history with one more step. */
+  function step(after: Moment, merge?: string): History {
+    const { workbook: before } = latest.current.present;
+    const next = withoutUnused(after.workbook, before);
+    if (next.entries !== before.entries) pictures.use(next.entries);
+    return record(latest.current, { ...after, workbook: next }, merge);
   }
 
   const { present } = history;
@@ -146,7 +165,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     const current = moment.workbook.sheets[moment.sheetIndex]!;
     const result = change(current, sceneOf(current, latestRoot.current), moment);
     if (!result) return;
-    update(record(latest.current, withEdit(moment, result)), true);
+    update(step(withEdit(moment, result)), true);
   }
 
   /**
@@ -159,7 +178,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     const result = current && change(current);
     if (!result) return;
     const sheets = moment.workbook.sheets.with(sheetIndex, result.sheet);
-    update(record(latest.current, { ...moment, workbook: { ...moment.workbook, sheets } }, merge));
+    update(step({ ...moment, workbook: { ...moment.workbook, sheets } }, merge));
   }
 
   function select(keys: string[], isRevealing = false) {
@@ -213,18 +232,80 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
 
   function paste(moment: Moment, data: DataTransfer) {
     const { workbook: current, sheetIndex, selection } = moment;
+    const pastedFiles = readPastedFiles(data);
     try {
-      const clip = readClip(data);
-      const pasted = clip && pasteTopics(current, sheetIndex, selection.at(-1) ?? latestRoot.current, clip);
+      const clip = pastedFiles.length > 0 ? null : readClip(data);
+      if (!clip) return void addFiles(pastedFiles, spotOn(selection.at(-1)) ?? emptySpot());
+      const pasted = pasteTopics(current, sheetIndex, selection.at(-1) ?? latestRoot.current, clip);
       if (!pasted) return;
       pictures.use(pasted.workbook.entries);
       sceneOf(pasted.workbook.sheets[sheetIndex]!); // so that what cannot be drawn is never pasted
-      update(record(latest.current, { ...moment, workbook: pasted.workbook, selection: pasted.selection }), true);
-      setIsMissingFiles(pasted.missing.length > 0);
+      update(step({ ...moment, workbook: pasted.workbook, selection: pasted.selection }), true);
+      setFileProblem(describeMissing(pasted.missing, pasted.selection.map(key => topicAt(pasted.workbook.sheets[sheetIndex]!, key)!)));
     } catch (error) {
       console.warn('The clipboard holds topics that cannot be pasted', error);
     }
   }
+
+  /** Where something goes that is not meant for a topic. Around a branch that is shown alone, nothing can float. */
+  function emptySpot(at?: Point): Spot {
+    if (latestRoot.current !== 'r') return { under: latestRoot.current };
+    const { w, h } = screenSize();
+    return toMap(viewport, at ?? { x: w / 2, y: h / 2 });
+  }
+
+  const spotOn = (key: string | null | undefined) => (key == null ? null : { on: key });
+
+  /** `isShown` says whether pictures are shown on the map, or attached like other files. */
+  async function addFiles(files: File[], to: Spot, isShown = true) {
+    if (files.length === 0) return;
+    const target = targetIn(latest.current.present, to);
+    const { added, problems } = await readFiles(files, latest.current.present.workbook.entries, isShown);
+    const moment = latest.current.present;
+    const place = locate(moment.workbook, target);
+    const result = place && addTo(moment.workbook, place.sheetIndex, place.spot, added);
+    if (!place && added.length > 0) problems.push('The topic was deleted before its files could be added.');
+    if (result) {
+      const isInView = place!.sheetIndex === moment.sheetIndex;
+      update(step({ ...moment, workbook: result.workbook, selection: isInView ? result.selection : moment.selection }), isInView);
+    }
+    setFileProblem(problems.length > 0 ? problems.join('\n') : null);
+  }
+
+  /** Only a picture will do, and it goes on the topic itself. */
+  async function addPicture(key: string, file: File) {
+    const start = new Uint8Array(await file.slice(0, 100_000).arrayBuffer().catch(() => new ArrayBuffer(0)));
+    if (imageType(start)) await addFiles([file], { on: key });
+    else setFileProblem(`“${file.name}” is not a picture that can be shown here.`);
+  }
+
+  function saveFile(key: string) {
+    const { workbook: current, sheetIndex } = latest.current.present;
+    const topic = topicAt(current.sheets[sheetIndex]!, key);
+    const attachment = topic && attachmentOf(topic, current.entries);
+    if (!attachment) return;
+    if (attachment.bytes) download(attachment.bytes, attachment.name);
+    else setFileProblem(`The file “${attachment.name}” is missing in this map.`);
+  }
+
+  function onDragOver(event: DragEvent) {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.dataTransfer.dropEffect = 'copy';
+    setDropKey(topicUnder(event.target));
+  }
+  function onDrop(event: DragEvent) {
+    event.preventDefault();
+    setDropKey(null);
+    const files = [...event.dataTransfer.files];
+    if (files.length === 0) return;
+    endTitle(true);
+    const { left, top } = canvas.current!.getBoundingClientRect();
+    void addFiles(files, spotOn(topicUnder(event.target)) ?? emptySpot({ x: event.clientX - left, y: event.clientY - top }));
+    focusMap();
+  }
+  /** The field for a title that is being typed lies over its topic. */
+  const topicUnder = (target: EventTarget) =>
+    target === field.current ? (primary?.key ?? null) : ((target as Element).closest('[data-key]')?.getAttribute('data-key') ?? null);
 
   /** The mouse never takes the focus away from the map, and pressing anywhere ends the title being typed. */
   const isOwnField = (target: EventTarget) => [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement].some(kind => target instanceof kind);
@@ -243,7 +324,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   }
 
   // Topics are only drawn again when this changes, so it reaches the current state through refs.
-  const now = useRef<{ fold: (key: string, isFolded: boolean) => void; tick: (key: string) => void }>(null);
+  const now = useRef<{ fold: (key: string, isFolded: boolean) => void; tick: (key: string) => void; flag: (key: string, flag: ContentFlag) => void }>(null);
   useLayoutEffect(() => {
     now.current = {
       fold: (key, isFolded) => edit(current => setFolded(current, [key], isFolded)),
@@ -252,10 +333,12 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
           current => setTask(current, [key], task => (task?.kind === 'check' ? { ...task, isDone: !task.isDone } : task)),
           latest.current.present.sheetIndex,
         ),
+      flag: (key, flag) => flag === 'attachment' && saveFile(key),
     };
   });
   const fold = useCallback((key: string, isFolded: boolean) => now.current!.fold(key, isFolded), []);
   const tick = useCallback((key: string) => now.current!.tick(key), []);
+  const flag = useCallback((key: string, which: ContentFlag) => now.current!.flag(key, which), []);
 
   function showBranch(key: string) {
     update(look(latest.current, { selection: [key] }), true, key);
@@ -281,7 +364,10 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     rememberPanel(isOpen);
   }
   function openHighlight() {
-    flushSync(() => showPanel(true));
+    flushSync(() => {
+      showPanel(true);
+      foldSection('highlight', false);
+    });
     highlightSection.current!.scrollIntoView({ block: 'nearest' });
   }
 
@@ -318,10 +404,10 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
           </button>
         </header>
         {notice}
-        {isMissingFiles && (
+        {fileProblem !== null && (
           <div className="message" role="status">
-            <span>Some images or attachments were too large to copy. Open the original map to get them.</span>
-            <button type="button" onClick={() => setIsMissingFiles(false)}>
+            <span>{fileProblem}</span>
+            <button type="button" onClick={() => setFileProblem(null)}>
               Dismiss
             </button>
           </div>
@@ -343,7 +429,13 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
           </div>
         )}
         <div className="workspace">
-          <main className="canvas" ref={canvas}>
+          <main
+            className="canvas"
+            ref={canvas}
+            onDragOver={onDragOver}
+            onDragLeave={event => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropKey(null)}
+            onDrop={onDrop}
+          >
             <MapView
               scene={scene}
               selection={present.selection}
@@ -361,6 +453,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
               }}
               onFold={fold}
               onTick={tick}
+              onFlag={flag}
+              target={dropKey}
             />
             <TitleEditor
               ref={field}
@@ -383,6 +477,12 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
               nodes={scene.nodes.filter(node => present.selection.includes(node.key))}
               onEdit={(change, merge) => editInPlace(change, present.sheetIndex, merge)}
               onDone={focusMap}
+              files={{
+                entries: present.workbook.entries,
+                onPicture: (key, file) => void addPicture(key, file),
+                onAttach: (key, files) => void addFiles(files, { under: key }, false),
+                onSaveFile: saveFile,
+              }}
             >
               <div ref={highlightSection}>
                 <HighlightSection traits={traits} chosen={chosenHere} onChoose={setChosen} />
@@ -397,7 +497,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
             onShow={sheetIndex => update(look(latest.current, { sheetIndex }))}
             onEdit={change => {
               const after = change(latest.current.present);
-              if (after) update(record(latest.current, after));
+              if (after) update(step(after));
             }}
             onDone={focusMap}
           />
@@ -412,6 +512,18 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
       {isExporting && <ExportDialog view={view} name={name} onClose={() => setIsExporting(false)} />}
     </PictureAddress>
   );
+}
+
+/** Names the files that were left behind when `topics` were copied in another tab. */
+function describeMissing(missing: string[], topics: Topic[]): string | null {
+  if (missing.length === 0) return null;
+  const attachments = topics
+    .flatMap(topic => allTopics({ rootTopic: topic }))
+    .flatMap(topic => attachmentOf(topic, {}) ?? [])
+    .filter(({ resource }) => missing.includes(resource));
+  const others = missing.length - new Set(attachments.map(({ resource }) => resource)).size;
+  const names = [...new Set(attachments.map(({ name }) => name)), ...(others > 0 ? [`${others} ${others === 1 ? 'picture' : 'pictures'}`] : [])];
+  return `Too large to copy: ${new Intl.ListFormat('en').format(names)}. Open the original map to get what is missing.`;
 }
 
 function countTopics(scene: Scene): string {

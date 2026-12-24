@@ -1,6 +1,7 @@
 import { branchPalette, setBranchColor } from '@mindmap/core';
 import type { SectionProps } from '../Panel.tsx';
-import { ColorField, common, Section } from './fields.tsx';
+import { ColorField, common } from './fields.tsx';
+import { Section } from './Section.tsx';
 
 export function ColorSection({ sheet, nodes, onEdit, onDone }: SectionProps) {
   const branches = nodes.filter(node => node.kind !== 'central');
@@ -8,7 +9,7 @@ export function ColorSection({ sheet, nodes, onEdit, onDone }: SectionProps) {
   const color = common(branches.map(node => node.style.lineColor));
   const set = (chosen: string | null, merge?: string) => onEdit(current => setBranchColor(current, keys, chosen), merge);
   return (
-    <Section title="Branch color">
+    <Section title="Branch color" id="color">
       <div className="swatches">
         {branchPalette(sheet).map(choice => (
           <button

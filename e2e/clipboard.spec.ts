@@ -90,7 +90,7 @@ test('says so when a file was too large to copy', async ({ page }) => {
   await open(page, built([picture], 'one.xmind', { 'resources/big.png': new Uint8Array(11_000_000) }));
   await topic(page, 'photo').click();
   await press(page, 'Control+c', 'Control+v');
-  const message = page.getByText('Some images or attachments were too large to copy. Open the original map to get them.');
+  const message = page.getByText('Too large to copy: 1 picture. Open the original map to get what is missing.');
   await expect(message).toHaveCount(0); // the same map still has it
   await press(page, 'Control+z');
   page.on('dialog', dialog => void dialog.accept());

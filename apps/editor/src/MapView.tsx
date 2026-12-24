@@ -1,4 +1,4 @@
-import { drawEdge, FADED, isWithin, type Highlight, type Place, type Rect, type Scene } from '@mindmap/core';
+import { drawEdge, FADED, isWithin, type ContentFlag, type Highlight, type Place, type Rect, type Scene } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { Shapes } from './Shapes.tsx';
 import { TopicNode } from './TopicNode.tsx';
@@ -23,9 +23,13 @@ interface Props {
   onFold: (key: string, isFolded: boolean) => void;
   /** Called for the checkbox on a topic. Must stay the same function as well. */
   onTick: (key: string) => void;
+  /** Called for an icon on a topic. Must stay the same function as well. */
+  onFlag: (key: string, flag: ContentFlag) => void;
+  /** The topic that files would go to if they were let go now. */
+  target: string | null;
 }
 
-export function MapView({ scene, highlight, onFold, onTick, ...props }: Props) {
+export function MapView({ scene, highlight, onFold, onTick, onFlag, target, ...props }: Props) {
   const { selection, viewport, onViewport } = props;
   const svg = useRef<SVGSVGElement>(null);
   const { picture, isSpaceHeld, handlers } = usePointer({ view: svg, scene, ...props });
@@ -60,10 +64,13 @@ export function MapView({ scene, highlight, onFold, onTick, ...props }: Props) {
     return new Set(dragged && keys.filter(key => dragged.some(top => isWithin(key, top))));
   }, [scene, dragged]);
 
+  const targeted = target === null ? undefined : scene.nodes.find(node => node.key === target);
+
   return (
     <svg ref={svg} className="map" data-space={isSpaceHeld} style={{ background: scene.background }} {...handlers}>
       <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} onFold={onFold} onTick={onTick} />
+        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} onFold={onFold} onTick={onTick} onFlag={onFlag} />
+        {targeted && <rect className="drop-target" {...outlineOf(targeted.box)} />}
       </g>
       {picture && (
         <g className="drag" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
@@ -74,13 +81,13 @@ export function MapView({ scene, highlight, onFold, onTick, ...props }: Props) {
   );
 }
 
-interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'onTick'> {
+interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'onTick' | 'onFlag'> {
   selected: ReadonlySet<string>;
   faded: ReadonlySet<string>;
 }
 
 /** Separate so that panning and zooming do not redraw every topic. */
-const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick }: ContentProps) {
+const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick, onFlag }: ContentProps) {
   return (
     <>
       {scene.edges.map(edge => (
@@ -99,6 +106,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
           isHolding={highlight?.holding.has(node.key) ?? false}
           onFold={onFold}
           onTick={onTick}
+          onFlag={onFlag}
         />
       ))}
     </>
@@ -129,11 +137,13 @@ function Drag({ scene, picture, scale }: { scene: Scene; picture: DragPicture; s
           Release to detach
         </text>
       )}
-      {into && <rect className="drop-mark" x={into.x - 3} y={into.y - 3} width={into.w + 6} height={into.h + 6} rx={11} />}
+      {into && <rect className="drop-mark" {...outlineOf(into)} />}
       {drop?.line && <path className="drop-mark" d={`M${drop.line.x1} ${drop.line.y}H${drop.line.x2}`} />}
     </>
   );
 }
+
+const outlineOf = ({ x, y, w, h }: Rect) => ({ x: x - 3, y: y - 3, width: w + 6, height: h + 6, rx: 11 });
 
 /** A line between the sides of two boxes that face each other. */
 function joining(from: Rect, to: Rect): string {

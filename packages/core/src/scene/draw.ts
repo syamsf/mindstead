@@ -192,15 +192,24 @@ function drawLabels({ box, size }: SceneNode, scene: Surroundings): Drawn[] {
   });
 }
 
-function drawFlags({ box, size, style, flags }: SceneNode): Drawn[] {
+const FLAG_SIZE = 14;
+
+/** Where the icon for this content is, or null if the topic has none. */
+export function flagBox({ box, size, flags }: Pick<SceneNode, 'box' | 'size' | 'flags'>, flag: ContentFlag): Rect | null {
+  const at = flags.indexOf(flag);
+  if (at === -1) return null;
   const left = box.x + box.w - size.padX - flags.length * FLAG_WIDTH;
-  const top = box.y + size.title.y + size.title.h / 2 - 7;
-  return flags.map((flag, i): Drawn => ({
+  return { x: left + at * FLAG_WIDTH + 4, y: box.y + size.title.y + size.title.h / 2 - FLAG_SIZE / 2, w: FLAG_SIZE, h: FLAG_SIZE };
+}
+
+function drawFlags(node: SceneNode): Drawn[] {
+  const { style, flags } = node;
+  return flags.map((flag): Drawn => ({
     tag: 'g',
-    attributes: { transform: `translate(${left + i * FLAG_WIDTH + 4} ${top})`, opacity: 0.75 },
+    attributes: { transform: `translate(${flagBox(node, flag)!.x} ${flagBox(node, flag)!.y})`, opacity: 0.75 },
     hint: FLAGS[flag].hint,
     children: [
-      { tag: 'rect', attributes: { width: 14, height: 14, fill: 'none', pointerEvents: 'all' } }, // the hint shows between the lines too
+      { tag: 'rect', attributes: { width: FLAG_SIZE, height: FLAG_SIZE, fill: 'none', pointerEvents: 'all' } }, // the hint shows between the lines too
       {
         tag: 'path',
         attributes: { d: FLAGS[flag].path, fill: 'none', stroke: style.textColor, strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' },

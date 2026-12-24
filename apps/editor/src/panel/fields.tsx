@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 /** What several topics have in common, or undefined if they differ. */
 export function common<T>(values: T[]): T | undefined {
@@ -8,19 +8,6 @@ export function common<T>(values: T[]): T | undefined {
 let visits = 0;
 /** A mark for changes that belong together as one step to undo, see `record` in the core. */
 const newMark = () => `field ${++visits}`;
-
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id}>
-      <div className="section-head">
-        <h2 id={id}>{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -143,19 +130,29 @@ export function useDraft(commit: (text: string) => unknown) {
   return { draft, change, finish, onKeyDown };
 }
 
-/** A whole number from 0 to 100. */
-export function PercentField({ label, value, onChange }: { label: string; value: number | undefined; onChange: (value: number) => void }) {
+interface NumberFieldProps {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  /** Undefined if the selected topics differ. */
+  value: number | undefined;
+  onChange: (value: number) => void;
+}
+
+/** A whole number. */
+export function NumberField({ label, min, max, step, value, onChange }: NumberFieldProps) {
   const { draft, change, finish, onKeyDown } = useDraft(text => {
     const number = Number(text);
-    if (text.trim() !== '' && Number.isFinite(number)) onChange(Math.min(100, Math.max(0, Math.round(number))));
+    if (text.trim() !== '' && Number.isFinite(number)) onChange(Math.min(max, Math.max(min, Math.round(number))));
   });
   return (
     <input
       type="number"
       aria-label={label}
-      min={0}
-      max={100}
-      step={5}
+      min={min}
+      max={max}
+      step={step}
       placeholder={value === undefined ? 'Mixed' : undefined}
       value={draft ?? value ?? ''}
       onChange={event => change(event.target.value)}

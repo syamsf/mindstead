@@ -1,11 +1,16 @@
-import { isSafeResourceName, parseKeeping, textToTopics, topicsToText, type Clip, type Topic } from '@mindmap/core';
+import { isSafeResourceName, newId, parseKeeping, textToTopics, topicsToText, type Clip, type Topic } from '@mindmap/core';
 
 /** Read by this app only, in any tab. Other programs get the plain text. */
 export const CLIP_TYPE = 'application/x-mindmap-topics';
 const MAX_RESOURCE_BYTES = 10_000_000;
 
+/** The last topics copied in this tab. Pasting them here needs nothing from the clipboard, so files of any size come along. */
+let last: { id: string; clip: Clip } | null = null;
+
 /** Files that would take the clipboard past its limit are left out. */
-export function writeClip(data: DataTransfer, { topics, relationships, resources }: Clip): void {
+export function writeClip(data: DataTransfer, clip: Clip): void {
+  const { topics, relationships, resources } = clip;
+  last = { id: newId(), clip };
   let room = MAX_RESOURCE_BYTES;
   const encoded: Record<string, string> = {};
   for (const [name, bytes] of Object.entries(resources)) {
@@ -14,7 +19,7 @@ export function writeClip(data: DataTransfer, { topics, relationships, resources
     encoded[name] = toBase64(bytes);
   }
   data.setData('text/plain', topicsToText(topics));
-  data.setData(CLIP_TYPE, JSON.stringify({ topics, relationships, resources: encoded }));
+  data.setData(CLIP_TYPE, JSON.stringify({ id: last.id, topics, relationships, resources: encoded }));
 }
 
 /** The topics on the clipboard, from this app or made from text. Any page can write there, so nothing is taken on trust. */
@@ -25,6 +30,23 @@ export function readClip(data: DataTransfer): Clip | null {
   return topics.length > 0 ? { topics, relationships: [], resources: {} } : null;
 }
 
+/** Pictures and other files on the clipboard. Office programs offer a picture of the text as well, which nobody wants. */
+export function readPastedFiles(data: DataTransfer): File[] {
+  const files = [...(data.files ?? [])];
+  const lines = data.getData('text/plain').split('\n').map(line => decoded(line.trim())).filter(Boolean);
+  // File managers add the names or paths of the files as text.
+  const isText = lines.some(line => !files.some(({ name }) => line === name || line.endsWith(`/${name}`) || line.endsWith(`\\${name}`)));
+  return isText ? [] : files;
+}
+
+function decoded(line: string): string {
+  try {
+    return line.startsWith('file://') ? decodeURIComponent(line) : line;
+  } catch {
+    return line;
+  }
+}
+
 function parseClip(text: string): Clip | null {
   let value: unknown;
   try {
@@ -33,6 +55,7 @@ function parseClip(text: string): Clip | null {
     return null;
   }
   if (!isRecord(value) || !Array.isArray(value.topics)) return null;
+  if (last && value.id === last.id) return last.clip;
   const topics = value.topics.filter(isRecord) as Topic[];
   if (topics.length === 0) return null;
   const resources: Clip['resources'] = {};

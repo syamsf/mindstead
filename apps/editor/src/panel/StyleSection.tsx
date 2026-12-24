@@ -1,6 +1,7 @@
 import { hasOtherShape, resetStyle, setTopicStyle, type LineShape, type Shape, type StylePatch } from '@mindmap/core';
 import type { SectionProps } from '../Panel.tsx';
-import { ColorField, common, Row, Section, SelectField } from './fields.tsx';
+import { ColorField, common, Row, SelectField } from './fields.tsx';
+import { Section } from './Section.tsx';
 
 const SHAPES: { value: Shape | 'other'; name: string }[] = [
   { value: 'roundedRect', name: 'Rounded' },
@@ -42,6 +43,7 @@ export function StyleSection({ nodes, onEdit, onDone }: SectionProps) {
   return (
     <Section
       title="Topic style"
+      id="style"
       action={
         <button type="button" className="small" onClick={() => onEdit(current => resetStyle(current, keys))}>
           Reset

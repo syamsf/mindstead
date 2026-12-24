@@ -1,4 +1,4 @@
-import { drawBadge, drawCollapse, drawTopic, FADED, ICON_SIZE, type SceneNode } from '@mindmap/core';
+import { attachmentOf, drawBadge, drawCollapse, drawTopic, FADED, flagBox, ICON_SIZE, type ContentFlag, type SceneNode } from '@mindmap/core';
 import { memo, type ReactNode } from 'react';
 import { Shapes } from './Shapes.tsx';
 
@@ -16,10 +16,11 @@ interface Props {
   isHolding: boolean;
   onFold: (key: string, isFolded: boolean) => void;
   onTick: (key: string) => void;
+  onFlag: (key: string, flag: ContentFlag) => void;
 }
 
 /** Every edit builds a new scene, but only topics that look different are drawn again. */
-export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, isDimmed, isHolding, onFold, onTick }: Props) {
+export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, isDimmed, isHolding, onFold, onTick, onFlag }: Props) {
   const { box, hiddenCount } = node;
   const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
@@ -40,6 +41,7 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
           onClick={() => onTick(node.key)}
         />
       )}
+      <FlagButton node={node} flag="attachment" label={`Save the file ${attachmentOf(node.topic, {})?.name}`} onFlag={onFlag} />
       {isSelected && (
         <rect
           className="selection"
@@ -66,10 +68,12 @@ function Dimmed({ when, children }: { when: boolean; children: ReactNode }) {
 function looksTheSame(a: Props, b: Props): boolean {
   if (a.isSelected !== b.isSelected || a.isFaded !== b.isFaded) return false;
   if (a.isDimmed !== b.isDimmed || a.isHolding !== b.isHolding) return false;
-  if (a.background !== b.background || a.onFold !== b.onFold || a.onTick !== b.onTick) return false;
+  if (a.background !== b.background || a.onFold !== b.onFold || a.onTick !== b.onTick || a.onFlag !== b.onFlag) return false;
   const [p, q] = [a.node, b.node];
   return (
     p.key === q.key &&
+    p.topic.href === q.topic.href &&
+    p.topic.title === q.topic.title &&
     p.kind === q.kind &&
     p.hiddenCount === q.hiddenCount &&
     p.canFold === q.canFold &&
@@ -85,6 +89,18 @@ function isEqual(a: unknown, b: unknown): boolean {
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   const [entries, others] = [Object.entries(a), b as Record<string, unknown>];
   return entries.length === Object.keys(b).length && entries.every(([key, value]) => isEqual(value, others[key]));
+}
+
+/** Over an icon that does something when it is clicked. */
+function FlagButton({ node, flag, label, onFlag }: Pick<Props, 'node' | 'onFlag'> & { flag: ContentFlag; label: string }) {
+  const place = flagBox(node, flag);
+  if (!place) return null;
+  const { x, y, w, h } = place;
+  return (
+    <rect role="button" aria-label={label} className="tick" x={x - 2} y={y - 2} width={w + 4} height={h + 4} onClick={() => onFlag(node.key, flag)}>
+      <title>{label}</title>
+    </rect>
+  );
 }
 
 /** Sits on the outer side of a topic, where its subtopics are or would be. */

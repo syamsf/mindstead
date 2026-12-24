@@ -1,7 +1,7 @@
 import { markerName, type Trait } from '@mindmap/core';
 import type { ReactNode } from 'react';
-import { Section } from './fields.tsx';
 import { MarkerIcon } from './MarkerPicker.tsx';
+import { Section } from './Section.tsx';
 
 interface Props {
   /** All that this sheet can be highlighted by. */
@@ -31,7 +31,7 @@ export function HighlightSection({ traits, chosen, onChoose }: Props) {
     </button>
   );
   return (
-    <Section title="Highlight" action={chosen.length > 0 && clear}>
+    <Section title="Highlight" id="highlight" action={chosen.length > 0 && clear}>
       {traits.length === 0 && <p className="quiet">Topics can be highlighted by the labels, markers and tasks they have. This sheet has none yet.</p>}
       <div className="row-fields">
         {traits.map(({ trait, count }) => {

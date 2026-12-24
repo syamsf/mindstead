@@ -6,6 +6,7 @@ import { styledTopics } from '../style/tree.ts';
 import { rawChildren, topicAt } from '../topic/path.ts';
 import { attached, titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
+import { isMentioned } from '../xmind/resources.ts';
 import type { Sheet, Topic, Workbook } from '../xmind/types.ts';
 import type { Piece } from './pieces.ts';
 
@@ -103,7 +104,7 @@ function differences(is: TopicStyle, want: TopicStyle, isCentral: boolean): Reco
 function entriesFor({ entries }: Workbook, sheet: Sheet): Workbook['entries'] {
   const text = JSON.stringify(sheet);
   const isNeeded = (name: string) =>
-    name.startsWith('resources/') ? text.includes(name) || text.includes(encodeURI(name)) : name !== 'content.xml' && !name.startsWith('Thumbnails/');
+    name.startsWith('resources/') ? isMentioned(name, text) : name !== 'content.xml' && !name.startsWith('Thumbnails/');
   const kept = Object.fromEntries(Object.entries(entries).filter(([name]) => isNeeded(name)));
   const isListed = (name: string) => name === 'content.json' || name in kept;
   changeJson(kept, 'manifest.json', manifest => {

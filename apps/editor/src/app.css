@@ -237,7 +237,8 @@ button.primary:hover:enabled {
   white-space: pre-line;
 }
 
-.message .one-line {
+.one-line {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -371,6 +372,13 @@ p.problem {
   stroke-width: 3;
 }
 
+.drop-target {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 3;
+  pointer-events: none;
+}
+
 .empty {
   display: grid;
   height: 100%;
@@ -424,6 +432,14 @@ p.problem {
   min-height: 26px;
 }
 
+.panel h2 button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: -6px;
+  padding: 3px 6px;
+  font: inherit;
+}
 .panel h2,
 .panel h3 {
   margin: 0;
