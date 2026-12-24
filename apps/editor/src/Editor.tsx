@@ -58,7 +58,7 @@ import { layoutNotice } from './layouts.ts';
 import { linkState } from './links.ts';
 import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
-import { titleArea, TitleEditor } from './TitleEditor.tsx';
+import { HIDES_KEYBOARD, titleArea, TitleEditor } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
 import { foldSection } from './panel/Section.tsx';
 import type { Pictures } from './pictures.ts';
@@ -214,6 +214,20 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
   const focusMap = () => field.current!.focus({ preventScroll: true });
   useEffect(focusMap, []);
 
+  const isRefocusing = useRef(false);
+  /**
+   * Phones bring up the keyboard only for a new focus that a person caused, and put it away the same way,
+   * so the field loses the focus for a moment. That does not end the title.
+   */
+  function showKeyboard(isShown: boolean) {
+    if (!HIDES_KEYBOARD) return;
+    isRefocusing.current = true;
+    field.current!.inputMode = isShown ? 'text' : 'none';
+    field.current!.blur();
+    focusMap();
+    isRefocusing.current = false;
+  }
+
   /** Applies an edit to the sheet being shown, as one step to undo. */
   function edit(change: (sheet: Sheet, scene: Scene, moment: Moment) => Edit | null) {
     const moment = latest.current.present;
@@ -273,13 +287,16 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     select([key], true);
     const { workbook: current, sheetIndex } = latest.current.present;
     const title = titleAt(current.sheets[sheetIndex]!, key);
+    showKeyboard(true);
     field.current!.value = title;
     field.current!.setSelectionRange(isReplacing ? 0 : title.length, title.length);
     setDraft(title);
   }
 
   function endTitle(isKept: boolean) {
-    if (draft === null) return;
+    if (draft === null || isRefocusing.current) return;
+    // Something else that has the focus by now keeps it.
+    if (document.activeElement === field.current) showKeyboard(false);
     const title = field.current!.value;
     field.current!.value = '';
     setDraft(null);
@@ -455,6 +472,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
   const isOwnField = (target: EventTarget) => [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement].some(kind => target instanceof kind) || (target as Element).closest('[contenteditable]') !== null;
   function onPointerDown(event: PointerEvent) {
     if (event.target !== field.current) endTitle(true);
+    // For fingers on the map there is no onMouseDown.
+    if (event.pointerType === 'touch' && (event.target as Element).closest('.map')) focusMap();
   }
   function onMouseDown(event: MouseEvent) {
     if (isOwnField(event.target)) return;
@@ -620,7 +639,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
               measure={measure}
               background={scene.background}
               draft={draft}
-              onDraft={setDraft}
+              onDraft={title => isRefocusing.current || setDraft(title)}
               onCommit={() => endTitle(true)}
               onCancel={() => endTitle(false)}
               onCommand={run}

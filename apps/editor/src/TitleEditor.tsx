@@ -27,7 +27,7 @@ interface Props {
 const CLEAR = 2;
 
 /** On a touch screen the keyboard should come up for typing only, not for every selected topic. */
-const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?.('(pointer: coarse)').matches;
+export const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?.('(pointer: coarse)').matches;
 
 /**
  * The field that receives everything typed on the map. It always has the focus, and is
@@ -66,7 +66,7 @@ export function TitleEditor({ ref, titled, viewport, measure, background, draft,
       aria-label="Topic text"
       rows={1}
       autoComplete="off"
-      inputMode={HIDES_KEYBOARD && !isTyping ? 'none' : undefined}
+      inputMode={HIDES_KEYBOARD ? (isTyping ? 'text' : 'none') : undefined}
       readOnly={!titled}
       style={titled ? fieldStyle(titled, viewport, measure, background, draft) : undefined}
       onKeyDown={onKeyDown}

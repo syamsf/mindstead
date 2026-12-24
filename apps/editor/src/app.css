@@ -295,6 +295,7 @@ p.problem {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
   resize: none;
+  touch-action: none; /* two fingers on it would zoom the page */
   transform-origin: 0 0;
   overflow-wrap: anywhere;
 }
@@ -310,6 +311,7 @@ p.problem {
   width: 100%;
   height: 100%;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
