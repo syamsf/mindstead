@@ -46,6 +46,21 @@ export function resourceIn(address: string): string | null {
   return address.startsWith('xap:') ? address.slice(4) : null;
 }
 
+/** The text of a note, without empty lines at its end. */
+export function plainNote({ notes }: Topic): string {
+  if (!isObject(notes)) return '';
+  const { plain, html } = notes;
+  if (isObject(plain) && typeof plain.content === 'string') return plain.content.trimEnd().replace(/\r\n?/g, '\n');
+  const paragraphs = isObject(html) && isObject(html.content) ? objectsIn(html.content.paragraphs) : [];
+  const lines = paragraphs.map(({ spans }) => objectsIn(spans).map(({ text }) => (typeof text === 'string' ? text : '')).join(''));
+  return lines.join('\n').trimEnd();
+}
+
+/** The note as it is shown on the map, or nothing if only an icon stands for it. */
+export function shownNote(topic: Topic): string {
+  return topic.notesDisplay === 'block' ? plainNote(topic) : '';
+}
+
 export function taskOf(topic: Topic): Task | null {
   const content = objectsIn(topic.extensions).find(extension => extension.provider === TASK_PROVIDER)?.content;
   if (!isObject(content)) return null;

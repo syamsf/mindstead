@@ -118,7 +118,7 @@ export function fieldBox(node: SceneNode, measure: MeasureText, title: string): 
   const pad = {
     top: image ? CLEAR : text.y,
     right: node.flags.length > 0 ? CLEAR : w - text.x - text.w,
-    bottom: size.card || image ? CLEAR : h - text.y - text.h,
+    bottom: size.card || size.note || image ? CLEAR : h - text.y - text.h,
     left: size.icons.length > 0 ? CLEAR : text.x,
   };
   return {

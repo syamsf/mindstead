@@ -44,6 +44,7 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
         />
       )}
       <FlagButton node={node} flag="attachment" label={`Save the file ${attachmentOf(node.topic, {})?.name}`} onFlag={onFlag} />
+      <FlagButton node={node} flag="note" label="Open the note" onFlag={onFlag} />
       {link && <FlagButton node={node} flag="link" label={link.label} isBroken={link.isBroken} onFlag={onFlag} />}
       {isSelected && (
         <rect

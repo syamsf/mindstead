@@ -100,12 +100,19 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   /** The topics that are to be linked to another one, while that is being chosen. */
   const [linking, setLinking] = useState<string[] | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const noteField = useRef<{ focus: () => void }>(null);
   const highlightSection = useRef<HTMLDivElement>(null);
 
   // Handlers read the history from here, so that several changes within one event build on each other.
   const latest = useRef(history);
   const latestRoot = useRef(root);
   const shouldReveal = useRef(false);
+  /** What is still being typed somewhere is handed over last of all, when nothing is drawn any more. */
+  const isClosing = useRef(false);
+  useLayoutEffect(() => {
+    isClosing.current = false;
+    return () => void (isClosing.current = true);
+  }, []);
   function update(next: History, isRevealing = false, nextRoot?: string) {
     if (next === latest.current) return;
     const { present: before } = latest.current;
@@ -115,6 +122,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     shouldReveal.current = isRevealing;
     // Nothing out of sight may stay selected, because keys would act on it.
     const seen = next.present.selection.filter(key => center === 'r' || isWithin(key, center));
+    if (isClosing.current && next.present.workbook !== before.workbook) onChange(next.present.workbook);
     latest.current = seen.length < next.present.selection.length ? look(next, { selection: seen }) : next;
     latestRoot.current = center;
     setHistory(latest.current);
@@ -321,6 +329,14 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     const next = { ...moment, sheetIndex: place.sheetIndex, selection: [] };
     update(step(withEdit(next, unfolded)), true);
   }
+  function openNote(key: string) {
+    flushSync(() => {
+      select([key]);
+      showPanel(true);
+      foldSection('note', false);
+    });
+    noteField.current?.focus();
+  }
   function linkTo(keys: string[], place: { sheetIndex: number; key: string }) {
     setLinking(null);
     const moment = latest.current.present;
@@ -348,7 +364,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     target === field.current ? (primary?.key ?? null) : ((target as Element).closest('[data-key]')?.getAttribute('data-key') ?? null);
 
   /** The mouse never takes the focus away from the map, and pressing anywhere ends the title being typed. */
-  const isOwnField = (target: EventTarget) => [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement].some(kind => target instanceof kind);
+  const isOwnField = (target: EventTarget) => [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement].some(kind => target instanceof kind) || (target as Element).closest('[contenteditable]') !== null;
   function onPointerDown(event: PointerEvent) {
     if (event.target !== field.current) endTitle(true);
   }
@@ -376,6 +392,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
       flag: (key, which) => {
         if (which === 'attachment') saveFile(key);
         if (which === 'link') follow(key);
+        if (which === 'note') openNote(key);
       },
     };
   });
@@ -527,6 +544,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
                 onAttach: (key, files) => void addFiles(files, { under: key }, false),
                 onSaveFile: saveFile,
               }}
+              noteField={noteField}
               links={{
                 stateOf: key => links.get(key) ?? null,
                 onFollow: follow,

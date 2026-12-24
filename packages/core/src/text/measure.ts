@@ -1,6 +1,6 @@
 import { FALLBACK_FONTS, type TopicStyle } from '../style/resolve.ts';
 import type { Size } from '../image/size.ts';
-import { dayCount, imageOf, labelsOf, markersOf, taskOf, type Day, type Task, type TopicImage } from '../topic/content.ts';
+import { dayCount, imageOf, labelsOf, markersOf, shownNote, taskOf, type Day, type Task, type TopicImage } from '../topic/content.ts';
 import { titleOf, type TopicKind } from '../topic/tree.ts';
 import type { Topic } from '../xmind/types.ts';
 
@@ -38,6 +38,8 @@ export interface TopicSize {
   title: Rect;
   /** Before the title, each ICON_SIZE wide. */
   icons: Icon[];
+  /** Beneath the title, if the note is shown on the map. `y` is the middle of the first line. */
+  note: { lines: string[]; x: number; y: number; lineHeight: number } | null;
   card: Card | null;
   /** Beneath the box. */
   labels: Label[];
@@ -91,6 +93,13 @@ const PERCENT_WIDTH = 34;
 const BAR_HEIGHT = 4;
 /** From the title to the bar's row, and from there to the row with the dates. */
 const [BAR_ROW, DATES_ROW] = [22, 22];
+
+export const NOTE_FONT = 12;
+const NOTE_LINE = 17;
+const NOTE_GAP = 4;
+const MAX_NOTE_LINES = 12;
+/** What is beyond this is never on the map, however narrow its letters are. */
+const MAX_NOTE_LENGTH = 10_000;
 
 const MAX_IMAGE = 320;
 /** For pictures that are missing or cannot be read. */
@@ -177,6 +186,7 @@ export function measureTopic(
   const lineHeight = style.fontSize * LINE_HEIGHT;
   const task = taskOf(topic);
   const card = task?.kind === 'plan' ? contentsOf(task, measure) : null;
+  const note = noteLines(shownNote(topic), maxTextWidth(topic), measure);
   const labels = labelsOf(topic).map(label => tagFor(label, measure));
   const ids: Pick<Icon, 'kind' | 'id'>[] = markersOf(topic).map(id => ({ kind: 'marker', id }));
   if (task?.kind === 'check') ids.unshift({ kind: 'check', id: task.isDone ? 'done' : 'todo' });
@@ -186,25 +196,26 @@ export function measureTopic(
   const flagsW = flagCount * FLAG_WIDTH;
   const titleW = Math.max(MIN_WIDTH - 2 * pad.x, ...lines.map(widthOf));
   // Wide enough for the widest label, which then never reaches into the next column.
-  const widest = Math.max(card?.width ?? 0, image?.w ?? 0, ...labels.map(({ rect }) => rect.w - 2 * pad.x));
+  const widest = Math.max(card?.width ?? 0, image?.w ?? 0, note.width, ...labels.map(({ rect }) => rect.w - 2 * pad.x));
   const contentW = Math.max(iconsW + titleW + flagsW, widest);
 
   const titleH = lines.length * lineHeight;
   const rowH = Math.max(titleH, ids.length > 0 || (image && flagCount > 0) ? ICON_SIZE : 0);
-  const imageH = image ? image.h + (rowH > 0 || card ? IMAGE_GAP : 0) : 0;
+  const noteH = note.lines.length > 0 ? NOTE_GAP + note.lines.length * NOTE_LINE : 0;
+  const imageH = image ? image.h + (rowH > 0 || card || noteH > 0 ? IMAGE_GAP : 0) : 0;
   const cardH = card ? BAR_ROW + (card.dates === null ? 0 : DATES_ROW) : 0;
-  const contentH = Math.max(MIN_HEIGHT - 2 * pad.y, imageH + rowH + cardH);
+  const contentH = Math.max(MIN_HEIGHT - 2 * pad.y, imageH + rowH + noteH + cardH);
   const inset = style.shape === 'ellipse' ? ELLIPSE_INSET : 0;
   const padX = pad.x + inset * contentW;
   const padY = pad.y + inset * contentH;
   const w = contentW + 2 * padX;
   const h = contentH + 2 * padY;
 
-  const imageY = padY + (contentH - imageH - rowH - cardH) / 2;
+  const imageY = padY + (contentH - imageH - rowH - noteH - cardH) / 2;
   const top = imageY + imageH;
   const title = { x: padX + iconsW, y: top + (rowH - titleH) / 2, w: contentW - iconsW - flagsW, h: titleH };
   const iconY = top + (rowH - ICON_SIZE) / 2;
-  const barY = top + rowH + BAR_ROW - 8;
+  const barY = top + rowH + noteH + BAR_ROW - 8;
   return {
     w,
     h,
@@ -215,6 +226,7 @@ export function measureTopic(
     image: image && { name: image.name, rect: { x: (w - image.w) / 2, y: imageY, w: image.w, h: image.h }, isEquation: image.isEquation },
     title,
     icons: ids.map((icon, i) => ({ ...icon, x: padX + i * (ICON_SIZE + ICON_GAP), y: iconY })),
+    note: noteH > 0 ? { lines: note.lines, x: padX, y: top + rowH + NOTE_GAP + NOTE_LINE / 2, lineHeight: NOTE_LINE } : null,
     card: card && {
       bar: { x: padX, y: barY - BAR_HEIGHT / 2, w: contentW - PERCENT_WIDTH, h: BAR_HEIGHT },
       percent: card.percent,
@@ -225,6 +237,19 @@ export function measureTopic(
     },
     ...inRows(labels, w, h),
   };
+}
+
+function noteLines(note: string, maxWidth: number, measure: MeasureText): { lines: string[]; width: number } {
+  if (note === '') return { lines: [], width: 0 };
+  const widthOf = (text: string) => measure(text, appFont(NOTE_FONT));
+  const all: string[] = [];
+  for (const paragraph of note.slice(0, MAX_NOTE_LENGTH).split('\n')) {
+    all.push(...wrapText(paragraph, maxWidth, widthOf));
+    if (all.length > MAX_NOTE_LINES) break;
+  }
+  const lines = all.slice(0, MAX_NOTE_LINES);
+  if (all.length > MAX_NOTE_LINES) lines.push(`${lines.pop()}…`);
+  return { lines, width: Math.max(...lines.map(widthOf)) };
 }
 
 /** The size in the file, with a missing side by proportion. Without either, the picture's own size within limits. */

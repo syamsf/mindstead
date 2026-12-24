@@ -1,9 +1,10 @@
 import type { Edit, SceneNode, Sheet } from '@mindmap/core';
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type Ref } from 'react';
 import { ColorSection } from './panel/ColorSection.tsx';
 import { ContentSection } from './panel/ContentSection.tsx';
 import { FileSection, type FileActions } from './panel/FileSection.tsx';
 import { LinkSection, type LinkActions } from './panel/LinkSection.tsx';
+import { NoteSection } from './panel/NoteSection.tsx';
 import { StyleSection } from './panel/StyleSection.tsx';
 
 export interface SectionProps {
@@ -19,16 +20,19 @@ export interface SectionProps {
 interface Props extends SectionProps {
   files: FileActions;
   links: LinkActions;
+  /** The field for the note, while there is one. */
+  noteField: Ref<{ focus: () => void }>;
   /** Shown whether or not topics are selected. */
   children?: ReactNode;
 }
 
-export function Panel({ children, files, links, ...props }: Props) {
+export function Panel({ children, files, links, noteField, ...props }: Props) {
   const { nodes, onDone } = props;
   /** After a choice with the mouse, keys should act on the map again. With the keyboard, one choice can follow another. */
   const isMouse = useRef(false);
   const chooses = (target: EventTarget) =>
     target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === 'checkbox');
+  const chosen = nodes.map(node => node.key).join(' ');
   return (
     <aside
       className="panel"
@@ -42,9 +46,10 @@ export function Panel({ children, files, links, ...props }: Props) {
       {nodes.length > 0 && (
         <>
           <StyleSection {...props} />
-          <ContentSection key={nodes.map(node => node.key).join(' ')} {...props} />
-          {nodes.every(node => !node.flags.includes('attachment')) && <LinkSection key={`link ${nodes.map(node => node.key).join(' ')}`} {...props} {...links} />}
-          <FileSection key={`files ${nodes.map(node => node.key).join(' ')}`} {...props} {...files} />
+          <ContentSection key={chosen} {...props} />
+          <NoteSection key={`note ${chosen}`} {...props} field={noteField} />
+          {nodes.every(node => !node.flags.includes('attachment')) && <LinkSection key={`link ${chosen}`} {...props} {...links} />}
+          <FileSection key={`files ${chosen}`} {...props} {...files} />
         </>
       )}
       {children}

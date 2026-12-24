@@ -1,5 +1,6 @@
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
+import { shownNote } from './content.ts';
 import { topicAt } from './path.ts';
 
 export type TopicKind = 'central' | 'main' | 'sub' | 'floating';
@@ -53,7 +54,7 @@ export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
   const isLinked = (end: unknown) => topic.id !== undefined && end === topic.id;
 
   const present: Record<ContentFlag, boolean> = {
-    note: hasNote(topic.notes),
+    note: hasNote(topic.notes) && shownNote(topic) === '',
     link: href !== '' && !isAttachment,
     attachment: isAttachment,
     equation: hasExtension('org.xmind.ui.mathJax') && !isObject(topic.image), // otherwise its picture is drawn

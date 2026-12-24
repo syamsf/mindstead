@@ -7,7 +7,7 @@ export function common<T>(values: T[]): T | undefined {
 
 let visits = 0;
 /** A mark for changes that belong together as one step to undo, see `record` in the core. */
-const newMark = () => `field ${++visits}`;
+export const newMark = () => `field ${++visits}`;
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (

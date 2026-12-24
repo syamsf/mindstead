@@ -1,6 +1,6 @@
 import { LIGHT_TEXT, mix, readableOn } from '../style/color.ts';
 import { FALLBACK_FONTS } from '../style/resolve.ts';
-import { CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT } from '../text/measure.ts';
+import { CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT, NOTE_FONT } from '../text/measure.ts';
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
 import { isOnCard, joinY } from './edge.ts';
@@ -62,6 +62,7 @@ export function drawTopic(node: SceneNode, scene: Surroundings, hasDates = true)
     ...drawImage(node, scene),
     ...drawTitle(node),
     ...drawIcons(node),
+    ...drawNote(node, scene),
     ...drawCard(node, scene, hasDates),
     ...drawFlags(node),
     ...drawLabels(node, scene),
@@ -156,6 +157,13 @@ function note(text: string, x: number, y: number, fontSize: number, fill: string
 
 /** In a group, because the title is the only text directly on a topic. */
 const group = (children: Drawn[], hint?: string): Drawn => ({ tag: 'g', attributes: {}, ...(hint !== undefined && { hint }), children });
+
+function drawNote({ box, size, style }: SceneNode, scene: Surroundings): Drawn[] {
+  if (!size.note) return [];
+  const { lines, x, y, lineHeight } = size.note;
+  const color = mix(style.textColor, style.fill ?? scene.background, 0.75);
+  return [group(lines.map((text, i) => note(text.replace(/^ +/, spaces => '\u00a0'.repeat(spaces.length)), box.x + x, box.y + y + i * lineHeight, NOTE_FONT, color)))];
+}
 
 function drawCard({ box, size, style }: SceneNode, scene: Surroundings, hasDates: boolean): Drawn[] {
   if (!size.card) return [];
