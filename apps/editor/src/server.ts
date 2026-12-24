@@ -47,6 +47,8 @@ export interface Server {
   versionOf(path: string): Promise<string>;
   /** Replaces the map if it is still at version `base`. Gives the new version. */
   save(path: string, bytes: Uint8Array, base: string): Promise<string>;
+  /** The same with only what changed since `base`, see `updateOf`. */
+  update(path: string, update: Uint8Array, base: string): Promise<string>;
   /** Adds a map. The path has a number added if the name was taken. */
   create(path: string, bytes: Uint8Array): Promise<{ path: string; version: string }>;
   duplicate(path: string): Promise<string>;
@@ -160,6 +162,11 @@ async function collect(response: Response, onProgress: () => void): Promise<Uint
 const isText = (value: unknown) => typeof value === 'string' && value !== '';
 const versionIn = (response: Response) => read(Promise.resolve(response.headers.get('X-Map-Version') ?? ''), isText);
 
+async function sendMap(method: string, path: string, bytes: Uint8Array, base: string): Promise<string> {
+  const response = await send(method, mapUrl(path), bytes, { headers: { 'X-Map-Version': base } });
+  return (await read(response.json() as Promise<{ version: string }>, value => isText(value?.version))).version;
+}
+
 export const server: Server = {
   async signIn(password) {
     await send('POST', '/api/session', { password });
@@ -182,10 +189,8 @@ export const server: Server = {
     }
   },
   versionOf: async path => versionIn(await send('HEAD', mapUrl(path))),
-  async save(path, bytes, base) {
-    const response = await send('PUT', mapUrl(path), bytes, { headers: { 'X-Map-Version': base } });
-    return (await read(response.json() as Promise<{ version: string }>, value => isText(value?.version))).version;
-  },
+  save: (path, bytes, base) => sendMap('PUT', path, bytes, base),
+  update: (path, update, base) => sendMap('PATCH', path, update, base),
   async create(path, bytes) {
     const response = await send('POST', mapUrl(path), bytes);
     return read(response.json() as Promise<{ path: string; version: string }>, value => isText(value?.path) && isText(value.version));

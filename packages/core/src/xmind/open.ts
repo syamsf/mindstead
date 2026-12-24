@@ -1,8 +1,9 @@
 import { strFromU8, unzipSync, type Unzipped } from 'fflate';
-import { crc32, readDirectory } from './checksum.ts';
+import { crc32 } from './checksum.ts';
 import { isObject } from './guards.ts';
 import { parseKeeping } from './numbers.ts';
 import type { Sheet, Workbook } from './types.ts';
+import { readDirectory, type Listed } from './zip.ts';
 
 export type XmindErrorCode = 'not-xmind' | 'legacy' | 'encrypted' | 'damaged' | 'too-large' | 'unsafe-path';
 
@@ -86,24 +87,40 @@ export function isXmind(bytes: Uint8Array): boolean {
   }
 }
 
-function unzip(bytes: Uint8Array, isWanted: (file: FileInfo) => boolean = () => true): { files: Unzipped; checksums: Map<string, number> } {
-  try {
+/** Every file in the zip under its real name, in order. Throws if anything about them is not acceptable. */
+export function listZip(bytes: Uint8Array): (Listed & { name: string; nameInZip: string })[] {
+  return explained(bytes, () => {
     // This reads only the file list, so limits apply before anything is unpacked.
     const listed = listFiles(bytes);
     assertWithinLimits(listed);
     if (listed.some(file => isUnsafePath(file.name))) throw new XmindError('unsafe-path');
     const directory = readDirectory(bytes);
+    return listed.map(({ name }, i) => {
+      const file = directory[i]!;
+      return { ...file, nameInZip: name, name: file.isUtf8 ? name : (decodeName(name) ?? name) };
+    });
+  });
+}
+
+function unzip(bytes: Uint8Array, isWanted: (file: FileInfo) => boolean = () => true): { files: Unzipped; checksums: Map<string, number> } {
+  const listed = listZip(bytes);
+  return explained(bytes, () => {
     const unpacked = unzipSync(bytes, { filter: isWanted });
     const files: Unzipped = {};
     const checksums = new Map<string, number>();
-    for (const [i, { name }] of listed.entries()) {
-      const { checksum, isUtf8 } = directory[i]!;
-      if (!unpacked[name]) continue;
-      const realName = isUtf8 ? name : (decodeName(name) ?? name);
-      files[realName] = unpacked[name];
-      checksums.set(realName, checksum);
+    for (const { nameInZip, name, checksum } of listed) {
+      if (!unpacked[nameInZip]) continue;
+      files[name] = unpacked[nameInZip];
+      checksums.set(name, checksum);
     }
     return { files, checksums };
+  });
+}
+
+/** Says what is wrong with the bytes when `read` cannot make sense of them. */
+export function explained<T>(bytes: Uint8Array, read: () => T): T {
+  try {
+    return read();
   } catch (cause) {
     if (cause instanceof XmindError) throw cause;
     const looksLikeZip = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"

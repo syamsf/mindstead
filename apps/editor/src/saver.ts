@@ -1,4 +1,4 @@
-import { openXmind, saveXmind, type Workbook } from '@mindmap/core';
+import { openXmind, saveXmind, updateOf, type Workbook } from '@mindmap/core';
 import { contentOf, fingerprintOf, newDraftId, type Draft, type Drafts } from './drafts.ts';
 import { folderOf, inFolder, nameOf } from './route.ts';
 import { ServerError, type Server } from './server.ts';
@@ -31,7 +31,7 @@ export interface Saver {
 }
 
 interface Options {
-  server: Pick<Server, 'open' | 'versionOf' | 'save' | 'create'>;
+  server: Pick<Server, 'open' | 'versionOf' | 'save' | 'update' | 'create'>;
   drafts: Drafts;
   path: string;
   /** What is on the server. The map is null if it could not be read, and then there has to be a draft. */
@@ -126,12 +126,13 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
     const attempted = current;
     if (saved && sent.length === 0 && isDirty() && isSameMap(attempted, saved)) saved = attempted; // such as a finished title that was saved half-typed
     if (isDirty()) {
-      const bytes = saveXmind(attempted);
+      const update = saved && updateOf(attempted, saved);
+      const bytes = update ?? saveXmind(attempted);
       sent = [...new Set([...sent, fingerprintOf(contentOf(attempted))])];
       firstUnsaved = null;
       await atMost(DRAFT_PATIENCE, keepDraft());
       try {
-        base = await server.save(path, bytes, base);
+        base = await (update ? sendUpdate(update, attempted) : server.save(path, bytes, base));
         saved = attempted;
         sent = []; // whatever is still on its way was meant for an older version, and will be turned away
       } catch (error) {
@@ -148,6 +149,15 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
       firstUnsaved = null;
       setState('saved');
     }
+  }
+
+  /** Only what changed, or everything if the server cannot do anything with that. */
+  function sendUpdate(update: Uint8Array, whole: Workbook): Promise<string> {
+    return server.update(path, update, base).catch((error: unknown) => {
+      if (!(error instanceof ServerError && error.problem === 'refused')) throw error;
+      console.warn('An update was refused', error.reason);
+      return server.save(path, saveXmind(whole), base);
+    });
   }
 
   /**

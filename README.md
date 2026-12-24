@@ -124,7 +124,7 @@ The times are in UTC.
 - An exported branch looks the same as in the whole map. Its styles are written into the file, so a new theme in XMind changes less of it.
 - Other programs may change files in `maps/` at any time. An open map notices when you come back to its tab, or when it saves.
 - Links to other places in `maps/` are ignored.
-- Every save sends the whole file, so maps with many large attachments save slowly over a slow connection. The limit is 1 GB.
+- A save sends only what changed, so a large attachment is sent once. A map can be at most 1 GB. Each of its earlier versions is a complete file, so a map with large attachments takes up to 11 times its size on the disk.
 - After several wrong passwords, signing in has to wait a moment.
 - Changes that were not sent yet stay in the browser where you made them. Clearing its data deletes them.
 

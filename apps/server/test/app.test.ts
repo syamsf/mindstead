@@ -5,6 +5,7 @@ import { createServer, request as rawRequest } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
+import { openXmind, updateOf } from '@mindmap/core';
 import { fixture } from '../../../packages/core/test/helpers.ts';
 import { createApp } from '../src/app.ts';
 import { openStore } from '../src/store.ts';
@@ -47,6 +48,7 @@ const blob = (title: string) => new Blob([new Uint8Array(mapOf(title))]);
 
 const CHANGES: [string, string, object | null][] = [
   ['PUT', at('Plan.xmind'), null],
+  ['PATCH', at('Plan.xmind'), null],
   ['POST', at('New.xmind'), null],
   ['DELETE', at('Plan.xmind'), null],
   ['POST', '/api/duplicate', { path: 'Plan.xmind' }],
@@ -148,6 +150,23 @@ test.each(['Plan.xmind', 'v1.2 100% #1? a+b&c.xmind', 'Cafe\u0301 🚀.xmind'])(
   expect((await call('DELETE', at(`Work/${name}`))).status).toBe(204);
   expect((await call('DELETE', at('Work'))).status).toBe(204);
   expect(readdirSync(root)).not.toContain('Work');
+});
+
+test('takes updates under the same rules as whole files', async () => {
+  const { call, signIn, root } = await setUp();
+  await signIn();
+  writeFileSync(join(root, 'Plan.xmind'), fixture('xmind-2026'));
+  const version = (await call('HEAD', at('Plan.xmind'))).headers.get('x-map-version')!;
+  const saved = openXmind(fixture('xmind-2026'));
+  const next = { ...saved, sheets: [{ rootTopic: { title: 'new' } }] };
+  const update = new Blob([updateOf(next, saved)! as Uint8Array<ArrayBuffer>]);
+  expect((await call('PATCH', at('Plan.xmind'), update)).status).toBe(428);
+  const answer = await call('PATCH', at('Plan.xmind'), update, { 'X-Map-Version': version });
+  expect(answer.status).toBe(200);
+  const now = (await call('HEAD', at('Plan.xmind'))).headers.get('x-map-version');
+  expect(await answer.json()).toEqual({ version: now });
+  expect(openXmind(new Uint8Array(readFileSync(join(root, 'Plan.xmind'))))).toEqual(next);
+  expect((await call('PATCH', at('Plan.xmind'), update, { 'X-Map-Version': version })).status).toBe(412);
 });
 
 test('explains what went wrong', async () => {

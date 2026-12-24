@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chmod, copyFile, link, lstat, mkdir, open, readdir, readFile, rename, rmdir, unlink } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { isXmind } from '@mindmap/core';
+import { applyUpdate, isXmind, XmindError } from '@mindmap/core';
 import { copyName, isMapName, isNewName, isPath, numbered } from './names.ts';
 import { createPainter } from './pictures.ts';
 
@@ -31,6 +31,8 @@ export interface Store {
   read(path: string): Promise<{ bytes: Uint8Array; version: string }>;
   /** Replaces a map if it is still at version `base`. Gives the new version. */
   save(path: string, bytes: Uint8Array, base: string): Promise<string>;
+  /** The same with only what changed since `base`, see `updateOf`. */
+  update(path: string, update: Uint8Array, base: string): Promise<string>;
   /** Adds a map under this name, or with a number added if the name is taken. */
   create(path: string, bytes: Uint8Array): Promise<{ path: string; version: string }>;
   duplicate(path: string): Promise<string>;
@@ -128,6 +130,26 @@ export async function openStore(root: string, now: () => Date = () => new Date()
     for (const name of kept.slice(0, Math.max(0, kept.length + 1 - VERSIONS_KEPT))) await unlink(join(folder, name));
   }
 
+  /** Puts `bytes` in the place of a map that is still at version `base`. */
+  async function replace(path: string, { place, stats }: { place: string; stats: Stats }, bytes: Uint8Array, base: string): Promise<string> {
+    const temporary = await writeTemporary(dirname(place), bytes);
+    try {
+      await chmod(temporary, stats.mode & 0o777);
+      const current = versionOf(await readFile(place).catch(missingIfGone));
+      if (current !== base) throw new StoreError('conflict');
+      await keepVersion(path, place);
+      // Copying may have taken a while, and other programs do not wait for us.
+      const after = await statOf(place);
+      if (!after || after.ino !== stats.ino || after.mtimeMs !== stats.mtimeMs) throw new StoreError('conflict');
+      await rename(temporary, place);
+    } catch (error) {
+      await unlink(temporary).catch(() => {});
+      throw error;
+    }
+    await syncFolder(dirname(place));
+    return versionOf(bytes);
+  }
+
   return {
     async list() {
       const folders: string[] = [];
@@ -153,24 +175,17 @@ export async function openStore(root: string, now: () => Date = () => new Date()
 
     save: (path, bytes, base) =>
       oneAtATime(async () => {
-        const { place, stats } = await findMap(path);
+        const found = await findMap(path);
         if (!isXmind(bytes)) throw new StoreError('not-a-map');
-        const temporary = await writeTemporary(dirname(place), bytes);
-        try {
-          await chmod(temporary, stats.mode & 0o777);
-          const current = versionOf(await readFile(place).catch(missingIfGone));
-          if (current !== base) throw new StoreError('conflict');
-          await keepVersion(path, place);
-          // Copying may have taken a while, and other programs do not wait for us.
-          const after = await statOf(place);
-          if (!after || after.ino !== stats.ino || after.mtimeMs !== stats.mtimeMs) throw new StoreError('conflict');
-          await rename(temporary, place);
-        } catch (error) {
-          await unlink(temporary).catch(() => {});
-          throw error;
-        }
-        await syncFolder(dirname(place));
-        return versionOf(bytes);
+        return replace(path, found, bytes, base);
+      }),
+
+    update: (path, update, base) =>
+      oneAtATime(async () => {
+        const found = await findMap(path);
+        const { bytes, version } = await read(path);
+        if (version !== base) throw new StoreError('conflict');
+        return replace(path, found, updated(bytes, update), base);
       }),
 
     create: (path, bytes) =>
@@ -246,6 +261,14 @@ export async function openStore(root: string, now: () => Date = () => new Date()
 }
 
 /* ---------- helpers ---------- */
+
+function updated(bytes: Uint8Array, update: Uint8Array): Uint8Array {
+  try {
+    return applyUpdate(bytes, update);
+  } catch (cause) {
+    throw cause instanceof XmindError ? new StoreError('not-a-map', { cause }) : cause;
+  }
+}
 
 const versionOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 

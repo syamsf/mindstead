@@ -1,3 +1,4 @@
+import { applyUpdate } from '@mindmap/core';
 import { folderOf, inFolder, nameOf } from '../src/route.ts';
 import { ServerError, type Problem, type Server } from '../src/server.ts';
 
@@ -16,6 +17,8 @@ export interface FakeServer extends Server {
   password: string;
   /** Puts a file there, or changes it, as another program would. */
   put(path: string, bytes: Uint8Array, modified?: number): void;
+  /** How many bytes each save sent. */
+  sizes: number[];
   /** What was asked for, such as 'save Plan.xmind'. */
   calls: string[];
   /** Runs before each save, while the browser waits. */
@@ -48,12 +51,24 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
     if (fake.trouble) throw new ServerError(fake.trouble, { seconds: 3 });
   }
 
+  async function replace(path: string, base: string, makeBytes: () => Uint8Array) {
+    await request(`save ${path}`);
+    await fake.beforeSave();
+    if (find(path).version !== base) throw new ServerError('conflict');
+    fake.put(path, makeBytes());
+    if (fake.losesNextAnswer) {
+      fake.losesNextAnswer = false;
+      throw new ServerError('offline');
+    }
+  }
+
   const fake: FakeServer = {
     maps,
     folders,
     trouble: null,
     password: 'right',
     calls: [],
+    sizes: [],
     beforeSave: async () => {},
     losesNextAnswer: false,
     put(path, bytes, modified = Date.now()) {
@@ -88,14 +103,13 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
       return find(path).version;
     },
     async save(path, bytes, base) {
-      await request(`save ${path}`);
-      await fake.beforeSave();
-      if (find(path).version !== base) throw new ServerError('conflict');
-      fake.put(path, bytes);
-      if (fake.losesNextAnswer) {
-        fake.losesNextAnswer = false;
-        throw new ServerError('offline');
-      }
+      fake.sizes.push(bytes.length);
+      await replace(path, base, () => bytes);
+      return find(path).version;
+    },
+    async update(path, update, base) {
+      fake.sizes.push(update.length);
+      await replace(path, base, () => applyUpdate(find(path).bytes, update));
       return find(path).version;
     },
     async create(path, bytes) {

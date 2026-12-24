@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { openXmind } from '@mindmap/core';
+import { openXmind, saveXmind, updateOf } from '@mindmap/core';
 import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
 import { openStore, StoreError } from '../src/store.ts';
 import { mapOf, temporaryFolder } from './helpers.ts';
@@ -57,6 +57,25 @@ test('reads and saves', async () => {
   expect(titleIn('Work/Plan.xmind')).toBe('two');
   expect((await store.read('Work/Plan.xmind')).version).toBe(next);
   expect(statSync(join(root, 'Work/Plan.xmind')).mode & 0o777).toBe(0o640);
+  expect(leftovers()).toEqual([]);
+});
+
+test('an update changes only what is in it', async () => {
+  const film = new Uint8Array(50_000).fill(7);
+  const { root, store, leftovers, filesIn } = await setUp({ 'Plan.xmind': buildXmind([{ rootTopic: { title: 'one' } }], { 'resources/film.bin': film }) });
+  const { bytes, version } = await store.read('Plan.xmind');
+  const saved = openXmind(bytes);
+  const next = { sheets: [{ rootTopic: { title: 'two' } }], entries: { ...saved.entries, new: new Uint8Array([1]) } };
+  const update = updateOf(next, saved)!;
+  const newVersion = await store.update('Plan.xmind', update, version);
+  expect(openXmind(new Uint8Array(readFileSync(join(root, 'Plan.xmind'))))).toEqual(next);
+  expect((await store.read('Plan.xmind')).version).toBe(newVersion);
+  expect(filesIn('.mindmap/versions/Plan.xmind')).toHaveLength(1);
+  await expect(store.update('Plan.xmind', update, version)).rejects.toEqual(code('conflict'));
+  await expect(store.update('No.xmind', update, version)).rejects.toEqual(code('missing'));
+  await expect(store.update('Plan.xmind', saveXmind(next), newVersion)).rejects.toEqual(code('not-a-map'));
+  await expect(store.update('Plan.xmind', update.subarray(0, -1), newVersion)).rejects.toEqual(code('not-a-map'));
+  expect((await store.read('Plan.xmind')).version).toBe(newVersion);
   expect(leftovers()).toEqual([]);
 });
 

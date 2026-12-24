@@ -88,10 +88,12 @@ export function createApp({ store, password, assets, now = () => new Date() }: O
         res.setHeader('Content-Length', bytes.length);
         return void res.end(bytes);
       }
-      case 'PUT /api/map': {
+      case 'PUT /api/map':
+      case 'PATCH /api/map': {
         const base = req.headers['x-map-version'];
         if (typeof base !== 'string') throw new Refusal(428, 'version-needed');
-        return json(res, { version: await store.save(path, await readBody(req, MAX_MAP_BYTES), base) });
+        const save = req.method === 'PUT' ? store.save : store.update;
+        return json(res, { version: await save(path, await readBody(req, MAX_MAP_BYTES), base) });
       }
       case 'POST /api/map':
         return json(res, await store.create(path, await readBody(req, MAX_MAP_BYTES)));

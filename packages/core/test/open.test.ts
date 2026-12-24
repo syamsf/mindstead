@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { expect, test } from 'vitest';
 import { openSheets, openXmind, saveXmind, XmindError } from '../src/index.ts';
 import { assertWithinLimits } from '../src/xmind/open.ts';
-import { buildXmind, fixture } from './helpers.ts';
+import { asZip64, buildXmind, fixture, unmarkedName } from './helpers.ts';
 
 test('opens a 2026 file', () => {
   const wb = openXmind(fixture('xmind-2026'));
@@ -63,24 +63,6 @@ test('notices damage that still unpacks', () => {
   expect(code(damage(file, 'attachment text'))).toBe('damaged');
 });
 
-/** Rewrites the end of a zip the way zip64 writers do: the real numbers move to a record of their own. */
-function asZip64(bytes: Uint8Array): Uint8Array {
-  const end = bytes.length - 22;
-  const old = new DataView(bytes.buffer, bytes.byteOffset + end, 22);
-  const out = new Uint8Array(end + 56 + 20 + 22);
-  out.set(bytes.subarray(0, end));
-  out.set(bytes.subarray(end), end + 76);
-  const view = new DataView(out.buffer);
-  view.setUint32(end, 0x06064b50, true);
-  view.setUint32(end + 32, old.getUint16(8, true), true);
-  view.setUint32(end + 48, old.getUint32(16, true), true);
-  view.setUint32(end + 56, 0x07064b50, true);
-  view.setUint32(end + 64, end, true);
-  view.setUint16(end + 76 + 8, 0xffff, true);
-  view.setUint32(end + 76 + 16, 0xffffffff, true);
-  return out;
-}
-
 test('checks zip64 files too', () => {
   const file = asZip64(zipSync({ 'content.json': strToU8('[{"rootTopic":{"title":"Budget 1000"}}]') }, { level: 0 }));
   expect(code(file)).toBe('ok');
@@ -115,14 +97,6 @@ test('refuses oversized files before unpacking them', () => {
   expect(codeOf([{ name: 'a', originalSize: 1024 ** 3 + 1 }])).toBe('too-large');
   expect(codeOf(Array.from({ length: 10_001 }, (_, i) => ({ name: `${i}`, originalSize: 1 })))).toBe('too-large');
 });
-
-/** Zips a file under this name, marked as not being UTF-8. */
-function unmarkedName(name: Uint8Array): Uint8Array {
-  const zip = zipSync({ 'content.json': strToU8('[{"rootTopic":{}}]'), ['x'.repeat(name.length)]: strToU8('data') });
-  const at = (from: number) => zip.findIndex((_, i) => i >= from && zip.subarray(i, i + name.length).every(byte => byte === 120));
-  for (let i = at(0); i !== -1; i = at(i + name.length)) zip.set(name, i);
-  return zip;
-}
 
 test('reads UTF-8 file names that are not marked as such', () => {
   const name = 'resources/图é.png';

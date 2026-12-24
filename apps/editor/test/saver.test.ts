@@ -1,4 +1,4 @@
-import { openXmind, type Workbook } from '@mindmap/core';
+import { openXmind, saveXmind, type Workbook } from '@mindmap/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
 import type { Draft } from '../src/drafts.ts';
@@ -397,4 +397,55 @@ test('stopping does not wait for a hanging save, and the next page recognizes it
   later.change(mapOf('three'));
   await wait(5000);
   expect([states.includes('conflict'), onServer(), drafts.stored.size]).toEqual([false, 'three', 0]);
+});
+
+/* ---------- files inside the map ---------- */
+
+const film = Uint8Array.from({ length: 2_000_000 }, () => Math.floor(Math.random() * 256));
+const withFilm = (title: string, entries: Workbook['entries'] = { film }): Workbook => ({ sheets: [{ rootTopic: { title } }], entries });
+
+test('a large file is sent once', async () => {
+  const { saver, server } = setUp();
+  const [one, two] = [withFilm('one'), withFilm('two')];
+  saver.change(one);
+  await wait(1000);
+  saver.change({ ...two, entries: one.entries });
+  await wait(1000);
+  expect(server.sizes[0]).toBeGreaterThan(film.length);
+  expect(server.sizes[1]).toBeLessThan(5_000);
+  expect(openXmind(server.maps.get('Work/Plan.xmind')!.bytes)).toEqual(two);
+});
+
+test('a file that was removed, saved and brought back is complete again', async () => {
+  const { saver, server } = setUp();
+  const note = new Uint8Array([1, 2]);
+  for (const entries of [{ film, note }, { note }, { film, note }] as Workbook['entries'][]) {
+    saver.change(withFilm(`with ${Object.keys(entries).length}`, entries));
+    await wait(1000);
+    expect(openXmind(server.maps.get('Work/Plan.xmind')!.bytes).entries).toEqual(entries);
+  }
+});
+
+test('after a lost answer the server still ends with all files', async () => {
+  const { saver, server } = setUp();
+  saver.change(withFilm('one'));
+  await wait(1000);
+  server.losesNextAnswer = true;
+  saver.change(withFilm('two', { film, more: new Uint8Array([1]) }));
+  await wait(1000);
+  saver.change(withFilm('three', { film, more: new Uint8Array([2]) }));
+  await wait(5000);
+  expect(openXmind(server.maps.get('Work/Plan.xmind')!.bytes)).toEqual(withFilm('three', { film, more: new Uint8Array([2]) }));
+});
+
+test('sends the whole file when an update is refused', async () => {
+  const server = fakeServer({ 'Work/Plan.xmind': saveXmind(withFilm('one')) });
+  server.update = async () => {
+    throw new ServerError('refused');
+  };
+  const { saver, workbook, onServer, states } = setUp(server);
+  saver.change({ ...workbook, sheets: withFilm('two').sheets });
+  await wait(1000);
+  expect(onServer()).toBe('two');
+  expect(states).toEqual(['saving', 'saved']);
 });
