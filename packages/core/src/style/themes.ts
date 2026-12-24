@@ -1,9 +1,7 @@
 import { newId } from '../edit/id.ts';
 import type { Edit } from '../edit/topics.ts';
 import type { Sheet, StyleRef } from '../xmind/types.ts';
-import { contrast, parseColor } from './color.ts';
-import { propertiesOf, sheetBackground, type LineShape, type Shape } from './resolve.ts';
-import { styledTopics } from './tree.ts';
+import { propertiesOf, type LineShape, type Shape } from './resolve.ts';
 
 type Properties = Record<string, string>;
 
@@ -171,16 +169,4 @@ export function themeOf(sheet: Sheet): string | null {
   const isSame = (a: Record<string, unknown>, b: Properties) => Object.keys(a).length === Object.keys(b).length && Object.entries(b).every(([name, value]) => a[name] === value);
   if (sheet.theme?.level3 !== undefined) return null;
   return THEMES.find(({ theme: entries }) => Object.entries(entries).every(([kind, { properties }]) => isSame(propertiesOf(sheet.theme?.[kind]), properties)))?.id ?? null;
-}
-
-const LEAST_CONTRAST = 2;
-
-/** The topics with a text color of their own that is hard to see on what the theme or the sheet puts behind it. */
-export function hardToRead(sheet: Sheet): string[] {
-  const behind = sheetBackground(sheet);
-  return styledTopics(sheet, 'r', true).flatMap(({ key, topic, style }) => {
-    const own = propertiesOf(topic.style);
-    const [color, isOwnFill] = [parseColor(own['fo:color']), parseColor(own['svg:fill']) !== null && style.fill !== null];
-    return color !== null && !isOwnFill && contrast(color, style.fill ?? behind) < LEAST_CONTRAST ? [key] : [];
-  });
 }

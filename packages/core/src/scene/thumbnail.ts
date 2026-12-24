@@ -1,7 +1,7 @@
 import type { MeasureText } from '../text/measure.ts';
 import type { Sheet } from '../xmind/types.ts';
 import { buildScene, type Rect, type SceneNode } from './build.ts';
-import { drawBack, drawBadge, drawBrackets, drawEdge, drawFront, drawOutline, drawTopic, type Drawn } from './draw.ts';
+import { drawBack, drawBadge, drawBrackets, drawEdge, drawFront, drawOutline, drawTabs, drawTopic, type Drawn } from './draw.ts';
 import { svgFile, toMarkup } from './svg.ts';
 
 const WIDTH = 480;
@@ -31,7 +31,7 @@ export function thumbnailSvg(sheet: Sheet): string {
     return `<g data-topic="">${toMarkup([...topic, ...badge], DECIMALS)}</g>`;
   });
   const background: Drawn = { tag: 'rect', attributes: { x: view.x, y: view.y, width: view.w, height: view.h, fill: scene.background } };
-  return svgFile(view, { w: WIDTH, h: HEIGHT }, toMarkup([background, ...drawBack(scene, null, isReadable), ...scene.edges.map(drawEdge), ...drawBrackets(scene)], DECIMALS) + topics.join('') + toMarkup(drawFront(scene, null, isReadable), DECIMALS));
+  return svgFile(view, { w: WIDTH, h: HEIGHT }, toMarkup([background, ...drawBack(scene), ...scene.edges.map(drawEdge), ...drawTabs(scene, null, isReadable), ...drawBrackets(scene)], DECIMALS) + topics.join('') + toMarkup(drawFront(scene, null, isReadable), DECIMALS));
 }
 
 function barFor({ box, size, style }: SceneNode): Drawn[] {

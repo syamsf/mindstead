@@ -7,11 +7,12 @@ export { isSafeResourceName, withManifest, withoutUnused } from './xmind/resourc
 export { applyUpdate, updateOf } from './xmind/update.ts';
 export type { Extension, Sheet, StyleRef, Topic, TopicChildren, Workbook } from './xmind/types.ts';
 export { buildScene, groupTitleBox, type Rect, type Scene, type SceneEdge, type SceneGroup, type SceneNode, type SceneRelationship } from './scene/build.ts';
-export { drawBack, drawBadge, drawBrackets, drawCollapse, drawEdge, drawFront, drawOutline, drawScene, drawTopic, flagBox, missingImage, type Drawn } from './scene/draw.ts';
+export { drawBack, drawBadge, drawBrackets, drawCollapse, drawEdge, drawFront, drawOutline, drawScene, drawTabs, drawTopic, flagBox, missingImage, type Drawn } from './scene/draw.ts';
 export { sceneSize, sceneSvg, type AddressOf, type SvgOptions } from './scene/svg.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
 export { hasOtherShape, ownBackground, sheetBackground, type GroupStyle, type LineShape, type RelationshipStyle, type Shape, type TopicStyle } from './style/resolve.ts';
-export { hardToRead, setTheme, themeOf, THEMES, type Theme } from './style/themes.ts';
+export { hardToRead, resetHardToRead } from './edit/readable.ts';
+export { setTheme, themeOf, THEMES, type Theme } from './style/themes.ts';
 export { ICON_SIZE, measureTopic, type FontSpec, type ImageSizeOf, type MeasureText, type TopicSize } from './text/measure.ts';
 export { allTopics, detached, titleOf, type ContentFlag, type TopicKind } from './topic/tree.ts';
 export { relationshipTitleBox } from './scene/relationship.ts';

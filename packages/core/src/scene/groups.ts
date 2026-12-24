@@ -6,17 +6,17 @@ const CORNER = 8;
 export const DASHES = { solid: null, dash: '6 4', dot: '1.5 4' };
 
 /** All boundaries, which belong beneath everything else. First the fills, so that none covers the line of another. */
-export function drawBack({ groups }: Pick<Scene, 'groups'>, highlight: Highlight | null = null, isReadable: (fontSize: number) => boolean = () => true): Drawn[] {
+export function drawBack({ groups }: Pick<Scene, 'groups'>, highlight: Highlight | null = null): Drawn[] {
   const boundaries = groups.filter(({ kind }) => kind === 'boundary');
   return [
     ...boundaries.flatMap(({ key, rect, style }) => fade(highlight, key, style.fill === null ? [] : [frame(rect, { fill: style.fill })])),
-    ...boundaries.flatMap(group =>
-      fade(highlight, group.key, [
-        ...(group.style.width > 0 ? [frame(group.rect, { fill: 'none', ...stroke(group) })] : []),
-        ...drawTab(group, isReadable(group.style.fontSize)),
-      ]),
-    ),
+    ...boundaries.flatMap(group => fade(highlight, group.key, group.style.width > 0 ? [frame(group.rect, { fill: 'none', ...stroke(group) })] : [])),
   ];
+}
+
+/** The titles of all boundaries. They are in front of the lines, which can come down right there. */
+export function drawTabs({ groups }: Pick<Scene, 'groups'>, highlight: Highlight | null = null, isReadable: (fontSize: number) => boolean = () => true): Drawn[] {
+  return groups.flatMap(group => (group.kind === 'boundary' ? fade(highlight, group.key, drawTab(group, isReadable(group.style.fontSize))) : []));
 }
 
 const frame = ({ x, y, w, h }: SceneGroup['rect'], attributes: Drawn['attributes']): Drawn => ({

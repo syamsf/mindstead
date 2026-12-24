@@ -347,3 +347,14 @@ test('what is half entered is kept when the tab closes', async () => {
   expect((await child(0)).extensions![0]!.content).toHaveProperty('due');
   expect(field('Due')).toHaveValue('2027-03-02');
 });
+
+test('looking at another tab adds no half-typed label', async () => {
+  const user = await openAndSelect(t('root', t('a')), 'a');
+  await user.type(field('Add a label'), 'hal');
+  const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  visible.mockRestore();
+  expect(field('Add a label')).toHaveValue('hal');
+  await user.type(field('Add a label'), 'f{Enter}');
+  expect((await child(0)).labels).toEqual(['half']);
+});

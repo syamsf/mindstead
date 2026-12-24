@@ -7,11 +7,11 @@ export function common<T>(values: T[]): T | undefined {
 }
 
 /** Calls `keep` when the page is hidden or about to close, which may be the last chance. */
-export function useLastChance(keep: () => void) {
-  const onLeave = useEffectEvent(() => flushSync(keep));
+export function useLastChance(keep: (isClosing: boolean) => void) {
+  const onLeave = useEffectEvent((isClosing: boolean) => flushSync(() => keep(isClosing)));
   useEffect(() => {
-    const onHide = () => document.visibilityState === 'hidden' && onLeave();
-    const onClose = () => onLeave();
+    const onHide = () => document.visibilityState === 'hidden' && onLeave(false);
+    const onClose = () => onLeave(true);
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('beforeunload', onClose, { capture: true }); // before the page looks whether all is safe
     return () => {
@@ -115,7 +115,7 @@ export function SelectField<T extends string | number>({ label, value, options, 
 /**
  * Text that is being entered. It is handed over when the field is left in any way, also when
  * the field disappears because another topic was selected. Escape gives it up.
- * That also happens when the page is hidden, unless `keep` takes the text then, after which typing goes on.
+ * That also happens when the page closes. When it is only hidden, typing goes on afterwards, and `keep` gets the text.
  */
 export function useDraft(commit: (text: string) => unknown, keep?: (text: string) => unknown) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -140,10 +140,10 @@ export function useDraft(commit: (text: string) => unknown, keep?: (text: string
     },
     [],
   );
-  useLastChance(() => {
+  useLastChance(isClosing => {
     if (pending.current === null) return;
     if (keep) keep(pending.current);
-    else finish();
+    else if (isClosing) finish();
   });
   function onKeyDown({ key }: KeyboardEvent) {
     if (key === 'Enter') finish();

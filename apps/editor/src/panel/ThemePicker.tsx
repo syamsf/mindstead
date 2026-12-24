@@ -1,4 +1,4 @@
-import { buildScene, drawEdge, drawOutline, hardToRead, setLayout, setTheme, setTopicStyle, themeOf, THEMES, type Scene } from '@mindmap/core';
+import { buildScene, drawEdge, drawOutline, hardToRead, resetHardToRead, setLayout, setTheme, themeOf, THEMES, type Scene } from '@mindmap/core';
 import { memo, useMemo } from 'react';
 import type { SectionProps } from '../Panel.tsx';
 import { Shapes } from '../Shapes.tsx';
@@ -15,8 +15,8 @@ export function ThemeSection({ sheet, onEdit }: Pick<SectionProps, 'sheet' | 'on
       <Pictures label="Theme" choices={CHOICES} value={themeOf(sheet) ?? undefined} onChoose={id => onEdit(current => setTheme(current, id))} picture={id => <Picture id={id} />} />
       {lost.length > 0 && (
         <>
-          <p>Some topics have colors of their own that are hard to read on this theme.</p>
-          <button type="button" className="small" onClick={() => onEdit(current => setTopicStyle(current, hardToRead(current), { textColor: null }))}>
+          <p>Some titles have colors of their own that are hard to read on this theme.</p>
+          <button type="button" className="small" onClick={() => onEdit(resetHardToRead)}>
             Reset those
           </button>
         </>

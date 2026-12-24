@@ -215,7 +215,7 @@ test('says when the text of some topics cannot be read on a theme, and can put i
   const user = userEvent.setup();
   const own = { ...t('a'), style: { properties: { 'fo:color': '#222222', 'fill-pattern': 'none', 'fo:font-size': '20pt' } } };
   await openMap(t('root', own));
-  const hint = 'Some topics have colors of their own that are hard to read on this theme.';
+  const hint = 'Some titles have colors of their own that are hard to read on this theme.';
   expect(panel().queryByText(hint)).toBeNull();
   await user.click(theme('Slate'));
   expect(panel().getByText(hint)).toBeVisible();

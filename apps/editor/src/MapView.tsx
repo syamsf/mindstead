@@ -1,4 +1,4 @@
-import { drawBack, drawBrackets, drawEdge, drawFront, FADED, isWithin, partOf, titleOf, type ContentFlag, type Highlight, type Place, type Rect, type Scene, type SceneGroup, type SceneRelationship } from '@mindmap/core';
+import { drawBack, drawBrackets, drawEdge, drawFront, drawTabs, FADED, isWithin, partOf, titleOf, type ContentFlag, type Highlight, type Place, type Rect, type Scene, type SceneGroup, type SceneRelationship } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import type { LinkState } from './links.ts';
 import { Shapes } from './Shapes.tsx';
@@ -110,6 +110,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
           <Shapes shapes={[drawEdge(edge)]} />
         </g>
       ))}
+      <Shapes shapes={drawTabs(scene, highlight)} />
       <Shapes shapes={drawBrackets(scene, highlight)} />
       {scene.groups.map((group, i) => group.kind === 'boundary' && <Frame key={`${group.key} ${i}`} group={group} isSelected={selected.has(group.key)} />)}
       {scene.relationships.map(line => (

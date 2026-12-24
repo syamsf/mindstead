@@ -5,7 +5,7 @@ import { BASELINE, CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT, NOTE_FONT, type
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
 import { isOnCard, joinY } from './edge.ts';
-import { drawBack, drawBrackets } from './groups.ts';
+import { drawBack, drawBrackets, drawTabs } from './groups.ts';
 import { fade, type Highlight } from './highlight.ts';
 import { drawCheck, drawMarker } from './icons.ts';
 import { drawFront } from './relationship.ts';
@@ -20,7 +20,7 @@ export interface Drawn {
   children?: Drawn[];
 }
 
-export { drawBack, drawBrackets, drawFront };
+export { drawBack, drawBrackets, drawFront, drawTabs };
 
 const INK = '#1d2329';
 const CORNER = 8;
@@ -47,7 +47,7 @@ export function drawScene(scene: Scene, highlight: Highlight | null = null): Dra
     return isHolding ? [...fade(highlight, node.key, topic), ...badge] : fade(highlight, node.key, [...topic, ...badge]);
   });
   const edges = scene.edges.flatMap(edge => fade(highlight, edge.key, [drawEdge(edge)]));
-  return [...drawBack(scene, highlight), ...edges, ...drawBrackets(scene, highlight), ...topics, ...drawFront(scene, highlight)];
+  return [...drawBack(scene, highlight), ...edges, ...drawTabs(scene, highlight), ...drawBrackets(scene, highlight), ...topics, ...drawFront(scene, highlight)];
 }
 
 /**

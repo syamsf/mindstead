@@ -16,6 +16,8 @@ export interface PartPatch {
   dash?: 'solid' | 'dash' | 'dot' | null;
   /** Boundaries only. */
   fill?: string | 'none' | null;
+  /** Of its title. */
+  textColor?: string | null;
 }
 
 /** Puts a boundary around these topics, one for each run of neighbors. Other topics than subtopics get one of their own. */
@@ -150,8 +152,8 @@ export function setBracketStyle(sheet: Sheet, summaryKey: string, patch: Pick<Pa
   return { sheet: replaceTopic(sheet, above!, topic => ({ ...topic, summaries: summaries.with(summary.index, changed) })), selection: [summaryKey] };
 }
 
-function styled(entry: Entry, { color, width, dash, fill }: PartPatch): Entry {
-  const changes = propertiesFor({ fill, lineColor: color, lineWidth: width, dash });
+function styled(entry: Entry, { color, width, dash, fill, textColor }: PartPatch): Entry {
+  const changes = propertiesFor({ fill, textColor, lineColor: color, lineWidth: width, dash });
   return withChanges(entry as Topic, changes) as Entry;
 }
 

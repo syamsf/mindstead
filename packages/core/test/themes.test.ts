@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { addSheet, buildScene, hardToRead, newWorkbook, openXmind, saveXmind, setBackground, setTheme, setTopicStyle, startHistory, themeOf, THEMES, type MeasureText, type Sheet, type Topic } from '../src/index.ts';
+import { addSheet, buildScene, hardToRead, resetHardToRead, newWorkbook, openXmind, saveXmind, setBackground, setTheme, setTopicStyle, startHistory, themeOf, THEMES, type MeasureText, type Sheet, type Topic } from '../src/index.ts';
 import { deepFreeze, everything, fixture } from './helpers.ts';
 import { lineContrasts, textContrasts } from './readable.ts';
 
@@ -89,10 +89,43 @@ test('finds topics whose own text color cannot be read on the theme', () => {
   expect(hardToRead(withTheme(sheet, 'paper'))).toEqual(['r.2']);
   const slate = withTheme(sheet, 'slate');
   expect(hardToRead(slate)).toEqual(['r.0', 'r.0.0', 'r.0.0.0', 'f0']);
-  expect(hardToRead(setTopicStyle(slate, hardToRead(slate), { textColor: null })!.sheet)).toEqual([]);
+  expect(hardToRead(resetHardToRead(slate)!.sheet)).toEqual([]);
 });
 
 test('colors a person chose for a topic and its fill together are left alone', () => {
   const own = { 'fo:color': '#777777', 'svg:fill': '#666666', 'fill-pattern': 'solid' };
   expect(hardToRead(withTheme({ rootTopic: { style: { properties: own } } }, 'slate'))).toEqual([]);
+});
+
+test('parts of a title whose color cannot be read are found, and lose only that color', () => {
+  const [first, second, light] = [
+    { text: 'black ', 'fo:color': '#000000', 'fo:font-weight': '700' },
+    { text: 'inside ', style: { id: 'x', properties: { 'fo:color': '#101010', 'fo:font-style': 'italic' } } },
+    { text: 'light', 'fo:color': '#ffffff' },
+  ];
+  const slate = withTheme({ rootTopic: { title: 'root', children: { attached: [{ title: 'main', children: { attached: [{ title: 'black inside light', attributedTitle: [first, second, light] } as Topic, { title: 'other', attributedTitle: [first] } as Topic] } }] } } }, 'slate');
+  expect(hardToRead(slate)).toEqual(['r.0.0']); // the second is not shown, because it is not the title
+  const { sheet } = resetHardToRead(slate)!;
+  const beneath = ({ rootTopic }: Sheet) => rootTopic.children!.attached![0]!.children!.attached!;
+  expect(beneath(sheet)[0]!.attributedTitle).toEqual([
+    { text: 'black ', 'fo:font-weight': '700' },
+    { text: 'inside ', style: { id: 'x', properties: { 'fo:font-style': 'italic' } } },
+    light,
+  ]);
+  expect(beneath(sheet)[1]).toBe(beneath(slate)[1]);
+  expect(hardToRead(sheet)).toEqual([]);
+  expect(resetHardToRead(sheet)).toBeNull();
+});
+
+test('titles of relationships and boundaries that cannot be read are found too', () => {
+  const black = { properties: { 'fo:color': '#000000', 'line-width': '3pt' } };
+  const relationships = [{ id: 'x', end1Id: 'a', end2Id: 'b', title: 'needs', style: black }, { id: 'y', end1Id: 'a', end2Id: 'b', style: black }];
+  const boundaries = [{ range: '(0,0)', title: 'group', style: { properties: { 'fo:color': '#4a5563' } } }, { range: '(0,1)', title: 'own', style: { properties: { 'fo:color': '#111111', 'line-color': '#222222' } } }];
+  const slate = withTheme({ rootTopic: { title: 'root', boundaries, children: { attached: [{ title: 'a', id: 'a' }, { title: 'b', id: 'b' }] } }, relationships } as unknown as Sheet, 'slate');
+  const { sheet } = resetHardToRead(slate)!;
+  expect(hardToRead(slate)).toContain('relationship:0');
+  expect(hardToRead(slate)).not.toContain('relationship:1'); // there is no title
+  expect(hardToRead(slate)).not.toContain('boundary:r:1');
+  expect(sheet.relationships![0]).toHaveProperty('style.properties', { 'line-width': '3pt' });
+  expect(hardToRead(sheet)).toEqual([]);
 });

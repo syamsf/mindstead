@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { allTopics, buildScene, cropScene, keyOfId, openXmind, outermost, parentKey, thumbnailSvg, topicAt, type MeasureText, type Rect, type Scene, type Sheet, type Topic } from '../src/index.ts';
 import { dropAt } from '../src/layout/drop.ts';
 import { neighbor } from '../src/layout/navigate.ts';
-import { drawBack, drawScene } from '../src/scene/draw.ts';
+import { drawBack, drawEdge, drawScene, drawTabs } from '../src/scene/draw.ts';
 import { toMarkup } from '../src/scene/svg.ts';
 import { boundariesOf, masterBoundariesOf, summariesOf } from '../src/topic/groups.ts';
 import { isWithin, replaceTopic } from '../src/topic/path.ts';
@@ -209,7 +209,7 @@ test('groups are drawn, beneath the topics, and also in thumbnails', () => {
   const sheet = { rootTopic: { ...t('root', parent), structureClass: RIGHT } };
   const scene = buildScene(sheet, measure);
   const back = toMarkup(drawBack(scene));
-  expect(back).toContain('A &lt;tab&gt;');
+  expect(toMarkup(drawTabs(scene))).toContain('A &lt;tab&gt;');
   expect(back).toContain('stroke-dasharray="6 4"');
   expect(toMarkup(drawScene(scene)).startsWith(back)).toBe(true);
   expect(thumbnailSvg(sheet)).toContain('stroke-dasharray');
@@ -315,3 +315,16 @@ test('nothing overlaps, and every boundary holds exactly its topics', async () =
   );
   expect(Math.min(...Object.values(counts))).toBeGreaterThan(100);
 }, 30_000);
+
+test('the title of a boundary is in front of the lines, which come down through it in an org chart', () => {
+  const sheet = { rootTopic: { ...t('root', t('a'), t('b')), structureClass: 'org.xmind.ui.org-chart.down', boundaries: [{ range: '(0,1)', title: 'Tab' }] } };
+  const scene = buildScene(sheet, measure);
+  const picture = toMarkup(drawScene(scene));
+  const places = [toMarkup([drawEdge(scene.edges.at(-1)!)]), '>Tab<', '>a<'].map(part => picture.indexOf(part));
+  expect(places[0]).toBeGreaterThan(0);
+  expect(places).toEqual(places.toSorted((a, b) => a - b));
+  const small = thumbnailSvg(sheet);
+  const { stroke } = drawEdge(scene.edges[0]!).attributes;
+  expect(small.indexOf('>Tab<')).toBeGreaterThan(small.lastIndexOf(` stroke="${stroke}"`, small.indexOf('data-topic')));
+  expect(small.lastIndexOf(` stroke="${stroke}"`, small.indexOf('data-topic'))).toBeGreaterThan(0);
+});
