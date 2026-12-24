@@ -4,7 +4,7 @@ import { resolveGroupStyle, resolveRelationshipStyle, sheetBackground, type Grou
 import { styledTopics } from '../style/tree.ts';
 import { measureGroupTitle, measureTopic, type ImageSizeOf, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
 import { attached, contentFlags, countHidden, isFolded, titleOf, type ContentFlag, type TopicKind } from '../topic/tree.ts';
-import { boundariesOf, partOf, relationshipsOf, summariesOf } from '../topic/groups.ts';
+import { boundariesOf, keysIn, partOf, relationshipsOf, summariesOf } from '../topic/groups.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { BADGE_LINE, badgeBox, badgeRoom } from './draw.ts';
@@ -47,6 +47,8 @@ export interface SceneGroup {
   side: Box['side'];
   /** The key of the topic a bracket leads to. */
   leadsTo: string | null;
+  /** The keys of the topics it is around, each with everything beneath it. */
+  members: string[];
 }
 
 export interface SceneEdge {
@@ -116,9 +118,11 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
   const keys = new Map(all.map(({ topic, key }) => [topic, key]));
   const groups = layout.groups.map(({ kind, owner, index, rect, title, side }): SceneGroup => {
     const [key, look] = [keys.get(owner)!, lookOf(owner, kind, index)];
-    const step = kind === 'summary' ? summariesOf(owner).find(summary => summary.index === index)?.key : undefined;
-    const leadsTo = step === undefined ? null : `${key}.${step}`;
-    return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side, leadsTo };
+    const summary = kind === 'summary' ? summariesOf(owner).find(each => each.index === index) : undefined;
+    const leadsTo = summary === undefined ? null : `${key}.${summary.key}`;
+    const range = summary ?? boundariesOf(owner).find(each => each.index === index);
+    const members = range ? keysIn(key, range) : [key];
+    return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side, leadsTo, members };
   });
 
   const endAt = (key: string | null) => {
@@ -143,7 +147,7 @@ function endsAlone(relationships: ReturnType<typeof relationshipsOf>, shown: Map
     const owner = shown.get(part.topic);
     if (!owner) return false;
     const boundary = boundariesOf(owner).find(({ index }) => index === part.index);
-    return !boundary || Array.from({ length: boundary.to - boundary.from + 1 }, (_, i) => `${part.topic}.${boundary.from + i}`).some(each => shown.has(each));
+    return !boundary || keysIn(part.topic, boundary).some(each => shown.has(each));
   }
   return new Set(relationships.flatMap(({ from, to }) => (isShown(from) === isShown(to) ? [] : [isShown(from) ? from : to])));
 }

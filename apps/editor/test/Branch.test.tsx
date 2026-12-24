@@ -184,3 +184,20 @@ test('a title that is not text does not get in the way', async () => {
   await user.click(show());
   expect(notice()).toHaveTextContent('Showing only one branch');
 });
+
+test('a branch has only the boundaries, summaries and relationships that are all in it', async () => {
+  const user = userEvent.setup();
+  const finance = { ...id(t('Finance', id(t('Costs')), id(t('Funding')))), boundaries: [{ id: 'b', range: '(0,1)', title: 'Money' }], summaries: [{ id: 's', range: '(0,1)', topicId: 'id Total' }] };
+  finance.children!.summary = [id(t('Total'))];
+  const root = { ...t('root', id(t('Sales')), finance), boundaries: [{ id: 'c', range: '(0,1)', title: 'All' }] };
+  const link = (from: string, to: string, title: string) => ({ id: title, end1Id: `id ${from}`, end2Id: `id ${to}`, title });
+  await openFile('map.xmind', buildXmind([{ rootTopic: root, relationships: [link('Sales', 'Costs', 'pays'), link('Costs', 'Total', 'counts')] }]));
+  await screen.findByRole('treeitem', { name: 'Finance' });
+  // A boundary around topics on both sides of the map is there twice.
+  const parts = () => [...new Set([...document.querySelectorAll('[data-part]')].map(part => part.getAttribute('aria-label')))];
+  expect(parts()).toHaveLength(4);
+  await user.click(topic('Finance'));
+  await user.click(show());
+  expect(titles()).toEqual(['Finance', 'Costs', 'Funding', 'Total']);
+  expect(parts()).toEqual(['Boundary “Money”', 'Relationship “counts” from “Costs” to “Total”']);
+});

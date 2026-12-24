@@ -12,10 +12,10 @@ export { sceneSize, sceneSvg, type AddressOf, type SvgOptions } from './scene/sv
 export { thumbnailSvg } from './scene/thumbnail.ts';
 export { hasOtherShape, type GroupStyle, type LineShape, type RelationshipStyle, type Shape, type TopicStyle } from './style/resolve.ts';
 export { ICON_SIZE, measureTopic, type FontSpec, type ImageSizeOf, type MeasureText, type TopicSize } from './text/measure.ts';
-export { allTopics, titleOf, type ContentFlag, type TopicKind } from './topic/tree.ts';
+export { allTopics, detached, titleOf, type ContentFlag, type TopicKind } from './topic/tree.ts';
 export { relationshipTitleBox } from './scene/relationship.ts';
-export { boundariesOf, ownerOf, partOf, relationshipsOf, type Part } from './topic/groups.ts';
-export { canMove, isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
+export { boundariesOf, ownerOf, partOf, relationshipsOf, summariesOf, type Part } from './topic/groups.ts';
+export { canMove, childrenOf, isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { attachFiles, attachmentOf, removeImage, setImage, setImageWidth, type Attachment, type FileEdit, type NewFile } from './edit/images.ts';
 export { numbersOf, plainNote, setNote, showNote, withSoundLevels, writeNote, type Block, type Marks, type Span } from './edit/notes.ts';

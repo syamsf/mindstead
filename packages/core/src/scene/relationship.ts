@@ -2,6 +2,7 @@ import type { RelationshipStyle } from '../style/resolve.ts';
 import { measureRelationshipTitle, type MeasureText, type Rect } from '../text/measure.ts';
 import type { Drawn } from './draw.ts';
 import { DASHES } from './groups.ts';
+import { fade, type Highlight } from './highlight.ts';
 
 interface Point {
   x: number;
@@ -147,8 +148,8 @@ function turns([a, b, c, d]: [number, number, number, number]): number[] {
 }
 
 /** All relationships, which belong above everything else. */
-export function drawFront({ relationships, background }: { relationships: SceneRelationship[]; background: string }, isReadable: (fontSize: number) => boolean = () => true): Drawn[] {
-  return relationships.flatMap(relationship => drawRelationship(relationship, background, isReadable(relationship.style.fontSize)));
+export function drawFront({ relationships, background }: { relationships: SceneRelationship[]; background: string }, highlight: Highlight | null = null, isReadable: (fontSize: number) => boolean = () => true): Drawn[] {
+  return relationships.flatMap(line => fade(highlight, line.key, drawRelationship(line, background, isReadable(line.style.fontSize))));
 }
 
 function drawRelationship({ d, arrows, label, style }: SceneRelationship, background: string, isReadable: boolean): Drawn[] {

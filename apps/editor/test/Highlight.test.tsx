@@ -108,3 +108,12 @@ test('tasks and markers can be chosen by name', async () => {
   await user.click(choice('Priority 1, 1 topic'));
   expect(faded()).toEqual(['root', 'c']);
 });
+
+test('boundaries around topics without the label fade as well', async () => {
+  const user = userEvent.setup();
+  const boundaries = [{ id: '1', range: '(0,0)', title: 'With' }, { id: '2', range: '(1,1)', title: 'Without' }];
+  await openMap({ ...t('root', labeled('a', 'buy'), t('b')), boundaries } as Topic);
+  await user.click(choice('buy, 1 topic'));
+  const isFaded = (title: string) => screen.getByText(title).closest('[opacity="0.2"]') !== null;
+  expect([isFaded('With'), isFaded('Without')]).toEqual([false, true]);
+});

@@ -31,7 +31,7 @@ export function thumbnailSvg(sheet: Sheet): string {
     return `<g data-topic="">${toMarkup([...topic, ...badge], DECIMALS)}</g>`;
   });
   const background: Drawn = { tag: 'rect', attributes: { x: view.x, y: view.y, width: view.w, height: view.h, fill: scene.background } };
-  return svgFile(view, { w: WIDTH, h: HEIGHT }, toMarkup([background, ...drawBack(scene, isReadable), ...scene.edges.map(drawEdge), ...drawBrackets(scene)], DECIMALS) + topics.join('') + toMarkup(drawFront(scene, isReadable), DECIMALS));
+  return svgFile(view, { w: WIDTH, h: HEIGHT }, toMarkup([background, ...drawBack(scene, null, isReadable), ...scene.edges.map(drawEdge), ...drawBrackets(scene)], DECIMALS) + topics.join('') + toMarkup(drawFront(scene, null, isReadable), DECIMALS));
 }
 
 function barFor({ box, size, style }: SceneNode): Drawn[] {

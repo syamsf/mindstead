@@ -1,9 +1,10 @@
 import { labelsOf, markersOf, taskOf } from '../topic/content.ts';
 import { canonicalMarker, MARKER_GROUPS } from '../topic/markers.ts';
-import { childrenOf } from '../topic/path.ts';
+import { childrenOf, parentKey } from '../topic/path.ts';
 import { allTopics } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import type { Scene } from './build.ts';
+import type { Drawn } from './draw.ts';
 
 /** Something that topics can be highlighted by. */
 export type Trait = `label:${string}` | `marker:${string}` | 'task:todo' | 'task:doing' | 'task:done';
@@ -38,7 +39,7 @@ export function traitsOn(sheet: Sheet, root = 'r'): { trait: Trait; count: numbe
 }
 
 export interface Highlight {
-  /** Keys of the topics that have none of the chosen traits. */
+  /** Keys of the topics that have none of the chosen traits, and of the groups and relationships that belong to them. */
   faded: Set<string>;
   /** Keys of collapsed topics that hide one with a chosen trait. */
   holding: Set<string>;
@@ -53,7 +54,23 @@ export function highlight(scene: Scene, traits: Trait[]): Highlight | null {
     if (!matches(topic)) result.faded.add(key);
     if (hiddenCount > 0 && beneath(topic).some(matches)) result.holding.add(key);
   }
+  // Everything that a topic with a match is beneath.
+  const around = new Set<string>();
+  for (const { key } of scene.nodes) {
+    if (result.faded.has(key)) continue;
+    for (let at: string | null = key; at !== null && !around.has(at); at = parentKey(at)) around.add(at);
+  }
+  for (const { key, members, leadsTo } of scene.groups) {
+    const hasMatch = members.some(member => around.has(member)) || (leadsTo !== null && !result.faded.has(leadsTo));
+    if (!hasMatch) result.faded.add(key);
+  }
+  for (const { key, from, to } of scene.relationships) if (result.faded.has(from) || result.faded.has(to)) result.faded.add(key);
   return result;
+}
+
+/** These shapes of what has this key, faded if it is. */
+export function fade(highlight: Highlight | null, key: string, shapes: Drawn[]): Drawn[] {
+  return shapes.length > 0 && highlight?.faded.has(key) ? [{ tag: 'g', attributes: { opacity: FADED }, children: shapes }] : shapes;
 }
 
 /** What a collapsed topic hides. */

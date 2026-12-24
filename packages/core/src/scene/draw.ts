@@ -5,7 +5,7 @@ import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
 import { isOnCard, joinY } from './edge.ts';
 import { drawBack, drawBrackets } from './groups.ts';
-import { FADED, type Highlight } from './highlight.ts';
+import { fade, type Highlight } from './highlight.ts';
 import { drawCheck, drawMarker } from './icons.ts';
 import { drawFront } from './relationship.ts';
 
@@ -42,14 +42,13 @@ const isDark = ({ background }: Surroundings) => readableOn(background) === LIGH
 
 /** Everything on the map, without what only the editor shows. */
 export function drawScene(scene: Scene, highlight: Highlight | null = null): Drawn[] {
-  const fade = (key: string, shapes: Drawn[]): Drawn[] =>
-    highlight?.faded.has(key) ? [{ tag: 'g', attributes: { opacity: FADED }, children: shapes }] : shapes;
   const topics = scene.nodes.flatMap(node => {
     const [topic, isHolding] = [drawTopic(node, scene), highlight?.holding.has(node.key) ?? false];
     const badge = drawBadge(node, scene, isHolding);
-    return isHolding ? [...fade(node.key, topic), ...badge] : fade(node.key, [...topic, ...badge]);
+    return isHolding ? [...fade(highlight, node.key, topic), ...badge] : fade(highlight, node.key, [...topic, ...badge]);
   });
-  return [...drawBack(scene), ...scene.edges.flatMap(edge => fade(edge.key, [drawEdge(edge)])), ...drawBrackets(scene), ...topics, ...drawFront(scene)];
+  const edges = scene.edges.flatMap(edge => fade(highlight, edge.key, [drawEdge(edge)]));
+  return [...drawBack(scene, highlight), ...edges, ...drawBrackets(scene, highlight), ...topics, ...drawFront(scene, highlight)];
 }
 
 /**

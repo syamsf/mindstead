@@ -87,3 +87,25 @@ test('what can be highlighted is what the branch has', () => {
   expect(traitsOn(sheet, 'r.0')).toEqual([]);
   expect(traitsOn(sheet)).toHaveLength(1);
 });
+
+test('a branch shows only the boundaries, summaries and relationships that are all in it', () => {
+  const id = (title: string, ...attached: Topic[]): Topic => ({ ...t(title, ...attached), id: title });
+  const a = {
+    ...id('a', id('a0'), id('a1')),
+    boundaries: [{ range: '(0,1)' }],
+    summaries: [{ range: '(0,1)', topicId: 'inner' }],
+  };
+  Object.assign(a.children!, { summary: [id('inner')], callout: [id('call')] });
+  const rootTopic: Topic = {
+    ...id('root', a, id('b')),
+    boundaries: [{ range: '(0,0)' }, { range: '(0,1)' }],
+    summaries: [{ range: '(0,1)', topicId: 'outer' }],
+  };
+  rootTopic.children!.summary = [id('outer')];
+  const link = (end1Id: string, end2Id: string) => ({ end1Id, end2Id });
+  const mixed: Sheet = { rootTopic, relationships: [link('a', 'b'), link('a0', 'inner'), link('call', 'outer')] };
+  const scene = buildScene(mixed, measure, 'r.0');
+  expect(scene.nodes.map(({ topic }) => topic.title)).toEqual(['a', 'a0', 'a1', 'inner', 'call']);
+  expect(scene.groups.map(({ key }) => key).sort()).toEqual(['boundary:r.0:0', 'summary:r.0:0']);
+  expect(scene.relationships.map(({ key }) => key)).toEqual(['relationship:1']);
+});

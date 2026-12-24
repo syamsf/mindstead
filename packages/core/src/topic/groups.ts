@@ -8,6 +8,9 @@ export interface Range {
   to: number;
 }
 
+/** The keys of these subtopics of the topic at `parent`. */
+export const keysIn = (parent: string, { from, to }: Range): string[] => Array.from({ length: to - from + 1 }, (_, i) => `${parent}.${from + i}`);
+
 export interface Boundary extends Range {
   /** Its position in `boundaries`. */
   index: number;

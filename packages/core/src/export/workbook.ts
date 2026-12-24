@@ -1,10 +1,12 @@
 import { strFromU8, strToU8 } from 'fflate';
-import { collectIds, onOneLine } from '../edit/clip.ts';
+import { onOneLine } from '../edit/clip.ts';
 import { propertiesFor, withProperties } from '../edit/style.ts';
+import { childrenInTree } from '../layout/tree.ts';
 import { FALLBACK_FONTS, propertiesOf, resolveStyle, type StyleContext, type TopicStyle } from '../style/resolve.ts';
 import { styledTopics } from '../style/tree.ts';
-import { rawChildren, topicAt } from '../topic/path.ts';
-import { attached, titleOf } from '../topic/tree.ts';
+import { ownerOf, relationshipsOf } from '../topic/groups.ts';
+import { childrenOf, isWithin, rawChildren, topicAt } from '../topic/path.ts';
+import { titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import { isMentioned } from '../xmind/resources.ts';
 import type { Sheet, Topic, Workbook } from '../xmind/types.ts';
@@ -20,7 +22,7 @@ export function pieceWorkbook(workbook: Workbook, { sheetIndex, root, crop }: Pi
 
 function withoutFloating(sheet: Sheet): Sheet {
   const { detached: _, ...children } = sheet.rootTopic.children ?? {};
-  return withOwnRelationships({ ...sheet, rootTopic: { ...sheet.rootTopic, children } });
+  return { ...sheet, ...relationshipsIn(sheet, 'r'), rootTopic: { ...sheet.rootTopic, children } };
 }
 
 function branchSheet(sheet: Sheet, key: string): Sheet {
@@ -28,14 +30,15 @@ function branchSheet(sheet: Sheet, key: string): Sheet {
   const styles = new Map(styledTopics(sheet, key, true).map(styled => [styled.key, styled.style]));
   const context: StyleContext = { sheet, parent: null, parentKind: null, kind: 'central', mainIndex: 0 };
   const rootTopic = restyled({ ...topic, structureClass: 'org.xmind.ui.logic.right' }, key, styles, context);
-  return withOwnRelationships({ ...sheet, ...(titleOf(topic) && { title: onOneLine(titleOf(topic)) }), rootTopic });
+  return { ...sheet, ...relationshipsIn(sheet, key), ...(titleOf(topic) && { title: onOneLine(titleOf(topic)) }), rootTopic };
 }
 
-function withOwnRelationships(sheet: Sheet): Sheet {
-  if (!Array.isArray(sheet.relationships)) return sheet;
-  const ids = collectIds(sheet.rootTopic);
-  const isInside = (end: unknown) => typeof end === 'string' && ids.has(end);
-  return { ...sheet, relationships: sheet.relationships.filter(r => isObject(r) && isInside(r.end1Id) && isInside(r.end2Id)) };
+/** Those with both ends at the topic with this key or beneath it. */
+function relationshipsIn(sheet: Sheet, key: string): Pick<Sheet, 'relationships'> {
+  if (!Array.isArray(sheet.relationships)) return {};
+  const isInside = (end: string | null) => end !== null && isWithin(ownerOf(end), key);
+  const inside = relationshipsOf(sheet).filter(({ from, to }) => isInside(from) && isInside(to));
+  return { relationships: inside.map(({ index }) => sheet.relationships![index]!) };
 }
 
 /* ---------- styles ---------- */
@@ -46,16 +49,19 @@ function withOwnRelationships(sheet: Sheet): Sheet {
  */
 function restyled(topic: Topic, key: string, styles: Map<string, TopicStyle>, context: StyleContext): Topic {
   const { topic: own, style } = matching(topic, styles.get(key)!, context);
-  const list = rawChildren(topic);
-  if (list.length === 0) return own;
-  const mains = attached(topic);
-  const isCentral = context.kind === 'central';
-  const children = list.map((child, i) => {
-    if (!isObject(child)) return child as unknown as Topic;
-    const mainIndex = isCentral ? mains.indexOf(child) : context.mainIndex;
-    return restyled(child, `${key}.${i}`, styles, { ...context, parent: style, parentKind: context.kind, kind: isCentral ? 'main' : 'sub', mainIndex });
-  });
-  return { ...own, children: { ...topic.children, attached: children } };
+  const found = childrenOf(topic);
+  if (found.length === 0) return own;
+  const inTree = new Map(childrenInTree(topic).map((child, i) => [child, i]));
+  const changed = new Map<unknown, Topic>();
+  for (const { step, list, topic: child } of found) {
+    const index = inTree.get(child);
+    const kind = index === undefined ? (list === 'callout' ? 'callout' : 'summary') : context.kind === 'central' ? 'main' : 'sub';
+    const mainIndex = kind === 'main' ? index! : context.mainIndex;
+    changed.set(child, restyled(child, `${key}.${step}`, styles, { ...context, parent: style, parentKind: context.kind, kind, mainIndex }));
+  }
+  const children = { ...topic.children };
+  for (const list of new Set(found.map(each => each.list))) children[list] = rawChildren(topic, list).map(child => changed.get(child) ?? (child as Topic));
+  return { ...own, children };
 }
 
 function matching(topic: Topic, want: TopicStyle, context: StyleContext): { topic: Topic; style: TopicStyle } {

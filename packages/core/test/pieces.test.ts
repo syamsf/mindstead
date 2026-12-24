@@ -92,3 +92,24 @@ test('a title that is not text counts as none', () => {
   expect(piece!.name).toBe('');
   expect(pieceWorkbook(workbook, piece!).sheets[0]).toMatchObject({ title: 'S', rootTopic: { title: 2027 } });
 });
+
+test('a cropped scene has a summary only with all it sums up', () => {
+  const id = (title: string, ...attached: Topic[]): Topic => ({ ...t(title, ...attached), id: title });
+  const p: Topic = { ...id('p', id('a', id('a0')), id('b')), summaries: [{ range: '(0,1)', topicId: 'sum' }], boundaries: [{ range: '(0,0)' }] };
+  p.children!.summary = [id('sum', id('more'))];
+  const scene = buildScene({ rootTopic: t('root', p), relationships: [{ end1Id: 'a', end2Id: 'a0' }, { end1Id: 'a', end2Id: 'sum' }] }, measure);
+  const kept = (key: string) => {
+    const { groups, relationships } = cropScene(scene, key);
+    return [...groups, ...relationships].map(each => each.key).sort();
+  };
+  expect(kept('r.0')).toEqual(['boundary:r.0:0', 'relationship:0', 'relationship:1', 'summary:r.0:0']);
+  expect(kept('r.0.0')).toEqual(['relationship:0']);
+  expect(kept('r.0.s0')).toEqual([]);
+  expect(cropScene(scene, 'r.0.s0').nodes.map(({ topic }) => topic.title)).toEqual(['sum', 'more']);
+});
+
+test('topics shown like main branches are pieces like them', () => {
+  const rootTopic: Topic = { title: 'root', children: { attached: [t('a')], summary: [t('lost')] } };
+  const pieces = piecesOf({ workbook: { sheets: [{ rootTopic }], entries: {} }, sheetIndex: 0, root: 'r', selection: [] }, 'Plan', 'branches');
+  expect(pieces.map(({ name, root }) => [name, root])).toEqual([['a', 'r.0'], ['lost', 'r.s0']]);
+});

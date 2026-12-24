@@ -310,3 +310,25 @@ test('a selected topic without a match is not faded entirely', async () => {
   await arrived();
   expect(strFromU8(downloads[0]!.bytes)).not.toContain('opacity="0.2"');
 });
+
+test('names the topics that are in no branch', async () => {
+  const sheet = (more: Topic) => ({ id: '1', title: 'One', rootTopic: { ...root(), ...more, children: { ...root().children, ...more.children } } });
+  const summary = { summaries: [{ id: 's', range: '(0,1)', topicId: 'both' }] };
+  const both = { ...t('Both'), id: 'both' };
+  const user = await openExport([sheet({ ...summary, children: { summary: [both], callout: [t('Look')] } })]);
+  const hint = () => dialog().queryByText(/belong to no branch/)?.textContent;
+  expect(hint()).toBeUndefined();
+  await user.click(radio('One file per main branch (3)'));
+  expect(hint()).toBe('Summaries of main branches and callouts of the central topic belong to no branch, so they are in none of the files.');
+});
+
+test('a branch as Markdown has its summaries', async () => {
+  const sales: Topic = { ...t('Sales', t('s1')), summaries: [{ id: 's', range: '(0,0)', topicId: 'sum' }] } as Topic;
+  sales.children!.summary = [{ ...t('Sum'), id: 'sum' }];
+  const user = await openExport([{ id: '1', title: 'One', rootTopic: t('root', sales, t('b')) }]);
+  await user.click(radio('One file per main branch (2)'));
+  await user.click(radio('Markdown'));
+  await go(user);
+  await arrived();
+  expect(strFromU8(inZip()['Sales.md']!)).toBe('# Sales\n\n- *Summary of "s1":* Sum\n\n## s1\n');
+});

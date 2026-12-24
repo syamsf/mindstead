@@ -2,11 +2,11 @@ import { zipSync } from 'fflate';
 import { sheetTitle } from '../edit/sheets.ts';
 import { boundsOf, type Scene } from '../scene/build.ts';
 import { isWithin, outermost, rawChildren, topicAt } from '../topic/path.ts';
-import { ownerOf } from '../topic/groups.ts';
+import { ownerOf, straysOf } from '../topic/groups.ts';
 import { titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import { ALREADY_COMPRESSED } from '../xmind/save.ts';
-import type { Workbook } from '../xmind/types.ts';
+import type { Topic, Workbook } from '../xmind/types.ts';
 
 export type What = 'map' | 'selected' | 'branches' | 'sheets';
 
@@ -37,12 +37,16 @@ export function piecesOf({ workbook, sheetIndex, root, selection }: View, name: 
     case 'selected':
       return outermost(selection.filter(key => topicAt(sheet, key))).map(key => ({ name: titleAt(key), sheetIndex, root, crop: key }));
     case 'branches':
-      return rawChildren(sheet.rootTopic).flatMap((topic, i) =>
-        isObject(topic) ? [{ name: titleAt(`r.${i}`), sheetIndex, root: `r.${i}`, crop: null }] : [],
-      );
+      return mainKeys(sheet.rootTopic).map(key => ({ name: titleAt(key), sheetIndex, root: key, crop: null }));
     case 'sheets':
       return workbook.sheets.map((each, i) => ({ name: sheetTitle(each, i), sheetIndex: i, root: 'r', crop: null }));
   }
+}
+
+/** The keys of the topics that lines lead to from the central one. */
+function mainKeys(central: Topic): string[] {
+  const attached = rawChildren(central).flatMap((topic, i) => (isObject(topic) ? [`r.${i}`] : []));
+  return [...attached, ...straysOf(central).map(({ key }) => `r.${key}`)];
 }
 
 /** The scene without everything that is not beneath one topic. */

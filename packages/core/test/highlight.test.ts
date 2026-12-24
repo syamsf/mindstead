@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { buildScene, highlight, traitsOn, type MeasureText, type Sheet, type Topic, type Trait } from '../src/index.ts';
+import { buildScene, FADED, highlight, traitsOn, type Drawn, type MeasureText, type Sheet, type Topic, type Trait } from '../src/index.ts';
+import { drawScene } from '../src/scene/draw.ts';
 import { deepFreeze } from './helpers.ts';
 
 const measure: MeasureText = (text, font) => [...text].length * font.size * 0.6;
@@ -82,4 +83,67 @@ test('a collapsed topic tells whether there is a match beneath it', () => {
     t('open', {}, t('four', x)),
   );
   expect(namesOf(sheet, ['label:x'])).toEqual({ faded: ['root', 'with', 'without', 'open'], holding: ['with', 'both'] });
+});
+
+/** `p` has the topics a, b and c, a summary of a and b, a boundary around b and c, and a callout. */
+const grouped = (more: Record<string, Partial<Topic>> = {}): Sheet => {
+  const topic = (id: string, ...attached: Topic[]) => t(id, { id, ...more[id] }, ...attached);
+  const p = {
+    ...topic('p', topic('a'), topic('b'), topic('c', topic('c0'))),
+    boundaries: [{ range: '(1,2)', title: 'Box' }],
+    summaries: [{ range: '(0,1)', topicId: 'sum' }],
+  };
+  Object.assign(p.children!, { summary: [topic('sum')], callout: [topic('call')] });
+  return deepFreeze({
+    rootTopic: { ...t('root', {}, p, topic('q')), structureClass: 'org.xmind.ui.logic.right' },
+    relationships: [{ end1Id: 'q', end2Id: 'a' }, { end1Id: 'a', end2Id: 'b' }],
+  });
+};
+const x: Partial<Topic> = { labels: ['x'] };
+const fadedParts = (sheet: Sheet) => [...highlight(buildScene(sheet, measure), ['label:x'])!.faded].filter(key => key.includes(':')).sort();
+
+test('summary topics and callouts are found too', () => {
+  const sheet = grouped({ sum: markers('star-red'), call: task({ status: 'done' }) });
+  expect(traitsOn(sheet).map(({ trait }) => trait)).toEqual(['task:done', 'marker:star-red']);
+  expect(namesOf(sheet, ['marker:star-red']).faded).not.toContain('sum');
+  expect(namesOf(sheet, ['task:done']).faded).toEqual(expect.arrayContaining(['p', 'sum']));
+  expect(namesOf(sheet, ['task:done']).faded).not.toContain('call');
+});
+
+test('a group fades when all its topics do, a relationship when either end does', () => {
+  const all = ['boundary:r.0:0', 'relationship:0', 'relationship:1', 'summary:r.0:0'];
+  const without = (...keys: string[]) => all.filter(key => !keys.includes(key));
+  expect(fadedParts(grouped({ q: x }))).toEqual(all);
+  expect(fadedParts(grouped({ a: x }))).toEqual(without('summary:r.0:0'));
+  expect(fadedParts(grouped({ a: x, b: x }))).toEqual(without('boundary:r.0:0', 'summary:r.0:0', 'relationship:1'));
+  expect(fadedParts(grouped({ c0: x }))).toEqual(without('boundary:r.0:0'));
+  expect(fadedParts(grouped({ sum: x }))).toEqual(without('summary:r.0:0'));
+  expect(fadedParts(grouped({ p: x }))).toEqual(all);
+});
+
+test('a boundary around a topic with everything beneath it fades with all of them', () => {
+  const sheet = (more: Partial<Topic>): Sheet => ({ rootTopic: t('root', {}, { ...t('p', {}, t('a', more)), boundaries: [{ range: 'master' }] }) });
+  expect(fadedParts(sheet({}))).toEqual(['boundary:r.0:0']);
+  expect(fadedParts(sheet(x))).toEqual([]);
+});
+
+test('a relationship that ends on a boundary fades with it', () => {
+  const sheet = (more: Record<string, Partial<Topic>>) => {
+    const { rootTopic } = structuredClone(grouped(more));
+    (rootTopic.children!.attached![0]!.boundaries as Topic[])[0]!.id = 'box';
+    return { rootTopic, relationships: [{ end1Id: 'q', end2Id: 'box' }] };
+  };
+  expect(fadedParts(sheet({ q: x }))).toContain('relationship:0');
+  expect(fadedParts(sheet({ q: x, c: x }))).not.toContain('relationship:0');
+});
+
+test('faded groups and relationships are drawn faded', () => {
+  const scene = buildScene(grouped({ a: x, b: x }), measure);
+  const fadedShapes = (traits: Trait[]) => drawScene(scene, highlight(scene, traits)).filter(({ attributes }) => attributes.opacity === FADED);
+  const textIn = (shapes: Drawn[]) => JSON.stringify(shapes);
+  expect(textIn(fadedShapes(['label:x']))).not.toContain('Box');
+  expect(textIn(fadedShapes(['label:other']))).toContain('Box');
+  const lineOf = (index: number) => scene.relationships[index]!.d;
+  expect(textIn(fadedShapes(['label:x']))).toContain(lineOf(0));
+  expect(textIn(fadedShapes(['label:x']))).not.toContain(lineOf(1));
 });

@@ -1,4 +1,4 @@
-import { piecesOf, type What } from '@mindmap/core';
+import { childrenOf, detached, piecesOf, summariesOf, type Topic, type What } from '@mindmap/core';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog } from './Dialog.tsx';
 import { NoFont } from './export/fonts.ts';
@@ -42,7 +42,7 @@ export function ExportDialog({ view, name, onClose }: Props) {
     const count = (each: What) => piecesOf(view, name, each).length;
     return { selected: count('selected'), branches: count('branches'), sheets: count('sheets') };
   }, [view, name]);
-  const hasFloating = view.sceneOf(view.workbook.sheets[view.sheetIndex]!, view.root).nodes.some(({ kind, key }) => kind === 'floating' && key !== view.root);
+  const leftOut = useMemo(() => inNoBranch(view.workbook.sheets[view.sheetIndex]!.rootTopic), [view]);
 
   async function run(chosen: Choices) {
     if (running.current) return;
@@ -88,7 +88,7 @@ export function ExportDialog({ view, name, onClose }: Props) {
             {option('selected', 'Selected topics', counts.selected)}
             {isWhole && option('branches', 'One file per main branch', counts.branches)}
             {isWhole && option('sheets', 'All sheets', counts.sheets)}
-            {what === 'branches' && hasFloating && <p className="quiet">Floating topics belong to no branch, so they are in none of the files.</p>}
+            {what === 'branches' && leftOut && <p className="quiet">{leftOut} belong to no branch, so they are in none of the files.</p>}
           </Group>
           <Group label="Format">
             {FORMATS.map(({ value, label }) => (
@@ -159,6 +159,17 @@ export function ExportDialog({ view, name, onClose }: Props) {
       </form>
     </Dialog>
   );
+}
+
+/** Which topics are not in any file if there is one for each main branch. */
+function inNoBranch(central: Topic): string {
+  const kinds = [
+    detached(central).length > 0 && 'floating topics',
+    summariesOf(central).length > 0 && 'summaries of main branches',
+    childrenOf(central).some(({ list }) => list === 'callout') && 'callouts of the central topic',
+  ].filter(kind => kind !== false);
+  const text = new Intl.ListFormat('en').format(kinds);
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function explainSize({ scale, file, works }: Extract<State, { kind: 'too-large' }>): string {

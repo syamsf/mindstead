@@ -1,6 +1,6 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { expect, test } from 'vitest';
-import { openXmind, pieceWorkbook, saveXmind, setBranchColor, setTopicStyle, topicAt, type Sheet, type Topic, type Workbook } from '../src/index.ts';
+import { keyOfId, linkOf, openXmind, pieceWorkbook, saveXmind, setBranchColor, setTopicStyle, topicAt, type Sheet, type Topic, type Workbook } from '../src/index.ts';
 import { styledTopics } from '../src/style/tree.ts';
 import { attached, countHidden } from '../src/topic/tree.ts';
 import { deepFreeze, fixture } from './helpers.ts';
@@ -142,4 +142,72 @@ test('a selected topic within a shown branch is what counts', () => {
 test('files with unreadable lists of contents can be exported', () => {
   const broken = { ...withFiles, entries: { ...withFiles.entries, 'manifest.json': strToU8('{'), 'metadata.json': strToU8('null') } };
   expect(() => branchOf(broken, 'r.0')).not.toThrow();
+});
+
+/** `a` has two topics that are summed up, in a boundary, and a callout. `b` is another branch. */
+const rich: Workbook = {
+  sheets: [
+    {
+      id: 's',
+      theme: {
+        summaryTopic: { properties: { 'svg:fill': '#224466', 'fo:font-size': '20pt' } },
+        calloutTopic: { properties: { 'svg:fill': '#ffee00' } },
+        level3: { properties: { 'fo:font-weight': '700' } },
+      },
+      rootTopic: {
+        id: 'root',
+        title: 'root',
+        boundaries: [{ id: 'around', range: '(0,0)' }],
+        children: {
+          attached: [
+            {
+              id: 'a',
+              title: 'a',
+              boundaries: [{ id: 'box', range: '(0,1)', title: 'Box' }],
+              summaries: [{ id: 'sum!', range: '(0,1)', topicId: 'sum' }],
+              children: {
+                attached: [
+                  { id: 'a0', title: 'a0', href: 'xmind:#b' },
+                  { id: 'a1', title: 'a1', href: 'xmind:#a0', children: { attached: [{ id: 'a10', title: 'a10' }], callout: [{ id: 'deep', title: 'deep' }] } },
+                ],
+                summary: [{ id: 'sum', title: 'sum', image: { src: 'xap:resources/sum.png' }, children: { attached: [{ id: 'more', title: 'more' }] } }],
+                callout: [{ id: 'call', title: 'call', children: { attached: [{ id: 'c0', title: 'c0' }] } }],
+              },
+            },
+            { id: 'b', title: 'b', href: 'xap:resources/b.pdf' },
+          ],
+        },
+      },
+      relationships: [
+        { id: 'r0', end1Id: 'a0', end2Id: 'box' },
+        { id: 'r1', end1Id: 'sum!', end2Id: 'call' },
+        { id: 'r2', end1Id: 'a0', end2Id: 'b' },
+        { id: 'r3', end1Id: 'around', end2Id: 'a0' },
+        { id: 'r4', end1Id: 'a0', end2Id: 'gone' },
+      ],
+    },
+  ],
+  entries: { 'resources/sum.png': new Uint8Array([1]), 'resources/b.pdf': new Uint8Array([2]) },
+};
+
+test('a branch keeps its boundaries, summaries, callouts and relationships', () => {
+  const { sheets, entries } = branchOf(rich, 'r.0');
+  const [sheet] = sheets as [Sheet];
+  const { rootTopic } = sheet;
+  expect(rootTopic).toMatchObject({ boundaries: [{ id: 'box' }], summaries: [{ topicId: 'sum' }], children: { summary: [{ id: 'sum' }], callout: [{ id: 'call' }] } });
+  expect((sheet.relationships as Topic[]).map(({ id }) => id)).toEqual(['r0', 'r1']);
+  expect(Object.keys(entries)).toEqual(['resources/sum.png']);
+  expectSameStyles(rich.sheets[0]!, 'r.0', sheet);
+});
+
+test('summary topics and callouts look the same as maps of their own', () => {
+  for (const root of ['r.0.s0', 'r.0.c0', 'r.0.1', 'r.0.1.c0']) expectSameStyles(rich.sheets[0]!, root, branchOf(rich, root).sheets[0]!);
+});
+
+test('links to topics outside of the branch lead nowhere', () => {
+  const [sheet] = branchOf(rich, 'r.0').sheets as [Sheet];
+  const linkAt = (key: string) => linkOf(topicAt(sheet, key)!);
+  expect(linkAt('r.0')).toEqual({ kind: 'topic', id: 'b' });
+  expect(keyOfId(sheet, 'b')).toBeNull();
+  expect(keyOfId(sheet, (linkAt('r.1') as { id: string }).id)).toBe('r.0');
 });

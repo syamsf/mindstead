@@ -1,18 +1,21 @@
 import type { Scene, SceneGroup } from './build.ts';
 import type { Drawn } from './draw.ts';
+import { fade, type Highlight } from './highlight.ts';
 
 const CORNER = 8;
 export const DASHES = { solid: null, dash: '6 4', dot: '1.5 4' };
 
 /** All boundaries, which belong beneath everything else. First the fills, so that none covers the line of another. */
-export function drawBack({ groups }: Pick<Scene, 'groups'>, isReadable: (fontSize: number) => boolean = () => true): Drawn[] {
+export function drawBack({ groups }: Pick<Scene, 'groups'>, highlight: Highlight | null = null, isReadable: (fontSize: number) => boolean = () => true): Drawn[] {
   const boundaries = groups.filter(({ kind }) => kind === 'boundary');
   return [
-    ...boundaries.flatMap(({ rect, style }) => (style.fill === null ? [] : [frame(rect, { fill: style.fill })])),
-    ...boundaries.flatMap(group => [
-      ...(group.style.width > 0 ? [frame(group.rect, { fill: 'none', ...stroke(group) })] : []),
-      ...drawTab(group, isReadable(group.style.fontSize)),
-    ]),
+    ...boundaries.flatMap(({ key, rect, style }) => fade(highlight, key, style.fill === null ? [] : [frame(rect, { fill: style.fill })])),
+    ...boundaries.flatMap(group =>
+      fade(highlight, group.key, [
+        ...(group.style.width > 0 ? [frame(group.rect, { fill: 'none', ...stroke(group) })] : []),
+        ...drawTab(group, isReadable(group.style.fontSize)),
+      ]),
+    ),
   ];
 }
 
@@ -37,10 +40,10 @@ function drawTab({ title, text, style }: SceneGroup, isReadable: boolean): Drawn
 }
 
 /** The brackets of all summaries. */
-export function drawBrackets({ groups }: Pick<Scene, 'groups'>): Drawn[] {
+export function drawBrackets({ groups }: Pick<Scene, 'groups'>, highlight: Highlight | null = null): Drawn[] {
   return groups.flatMap(group => {
     if (group.kind !== 'summary' || group.style.width === 0) return [];
-    return [{ tag: 'path', attributes: { d: bracket(group), fill: 'none', ...stroke(group) } }];
+    return fade(highlight, group.key, [{ tag: 'path', attributes: { d: bracket(group), fill: 'none', ...stroke(group) } }]);
   });
 }
 

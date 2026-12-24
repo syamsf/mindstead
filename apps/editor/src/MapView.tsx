@@ -103,13 +103,13 @@ interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'o
 const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick, onFlag, links }: ContentProps) {
   return (
     <>
-      <Shapes shapes={drawBack(scene)} />
+      <Shapes shapes={drawBack(scene, highlight)} />
       {scene.edges.map(edge => (
         <g key={edge.key} className={faded.has(edge.key) ? 'faded' : undefined} opacity={highlight?.faded.has(edge.key) ? FADED : undefined}>
           <Shapes shapes={[drawEdge(edge)]} />
         </g>
       ))}
-      <Shapes shapes={drawBrackets(scene)} />
+      <Shapes shapes={drawBrackets(scene, highlight)} />
       {scene.groups.map((group, i) => group.kind === 'boundary' && <Frame key={`${group.key} ${i}`} group={group} isSelected={selected.has(group.key)} />)}
       {scene.relationships.map(line => (
         <Line key={line.key} scene={scene} line={line} isSelected={selected.has(line.key)} />
@@ -130,7 +130,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
         />
       ))}
       <g className="front">
-        <Shapes shapes={drawFront(scene)} />
+        <Shapes shapes={drawFront(scene, highlight)} />
       </g>
     </>
   );

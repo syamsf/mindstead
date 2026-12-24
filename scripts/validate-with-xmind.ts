@@ -101,6 +101,24 @@ function edited(workbook: Workbook): Workbook {
   return moment.workbook;
 }
 
+/** With a boundary, a summary and relationships in the branch at r.1, and one that leads out of it. */
+function grouped(workbook: Workbook): Workbook {
+  let sheet = workbook.sheets[0]!;
+  const steps: ((sheet: Sheet) => Edit | null)[] = [
+    s => addChild(s, 'r.1'),
+    s => addBoundary(s, ['r.1.0']),
+    s => addSummary(s, ['r.1.0']),
+    s => relate(s, 'r.1', 'r.1.0'),
+    s => relate(s, 'r.1', 'r.0'),
+  ];
+  for (const [i, step] of steps.entries()) {
+    const edit = step(sheet);
+    if (!edit) throw new Error(`Step ${i} for the branch did nothing`);
+    ({ sheet } = edit);
+  }
+  return { ...workbook, sheets: [sheet, ...workbook.sheets.slice(1)] };
+}
+
 /** The first topic that a summary covers. */
 function summarizedKey(topic: Topic, key: string): string | null {
   const range = /^\((\d+),\d+\)$/.exec(String((topic.summaries as { range?: string }[] | undefined)?.[0]?.range));
@@ -140,10 +158,13 @@ for (const name of SAMPLES) {
   report(fresh.length === 0, `${name}, edited: ${fresh.length} new kinds of error`);
   for (const error of fresh) console.log(error);
 
-  const branch = pieceWorkbook(workbook, { name: '', sheetIndex: 0, root: 'r.1', crop: null });
-  const own = save('branch', branch).filter(error => !known.has(kindOf(error)));
-  report(own.length === 0, `${name}, one branch: ${own.length} new kinds of error`);
-  for (const error of own) console.log(error);
+  const groups = Object.entries({ branch: workbook, 'branch with groups': grouped(workbook) });
+  for (const [what, from] of groups) {
+    const branch = pieceWorkbook(from, { name: '', sheetIndex: 0, root: 'r.1', crop: null });
+    const own = save(what.replaceAll(' ', '-'), branch).filter(error => !known.has(kindOf(error)));
+    report(own.length === 0, `${name}, one ${what}: ${own.length} new kinds of error`);
+    for (const error of own) console.log(error);
+  }
 }
 const made = join(folder, 'new.xmind');
 writeFileSync(made, saveXmind(newWorkbook('New map')));
