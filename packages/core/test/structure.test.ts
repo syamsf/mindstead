@@ -54,7 +54,9 @@ test('the skeleton speaks for each kind of topic, and what is below inherits', (
   const org = sheetWith(root, { centralTopic: 'org.xmind.ui.org-chart.down', mainTopic: 'org.xmind.ui.tree.right' });
   expect([at(org, 'r'), at(org, 'r.0'), at(org, 'r.0.0')]).toEqual(['org', 'tree', 'tree']);
   const timeline = sheetWith(root, { centralTopic: 'org.xmind.ui.timeline.horizontal' });
-  expect([at(timeline, 'r.0'), at(timeline, 'r.0.0')]).toEqual(['tree', 'tree']);
+  expect([at(timeline, 'r.0'), at(timeline, 'r.0.0')]).toEqual(['tree', 'beside']);
+  const own = sheetWith({ children: { attached: [{ ...main, structureClass: 'org.xmind.ui.tree.right' }] } }, { centralTopic: 'org.xmind.ui.timeline.horizontal' });
+  expect(at(own, 'r.0.0')).toBe('tree');
   const fish = sheetWith(root, { centralTopic: 'org.xmind.ui.fishbone.rightHeaded' });
   expect([at(fish, 'r.0'), at(fish, 'r.0.0')]).toEqual(['twigs', 'beside']);
 });

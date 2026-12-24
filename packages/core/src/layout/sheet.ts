@@ -52,7 +52,9 @@ export function layoutSheet(sheet: Sheet, sizeOf: SizeOf, root = 'r', titleSizeO
     const isLeft = center.x < 0;
     topics.place(topic, center.x + (isLeft ? size.w / 2 : -size.w / 2), center.y, isLeft ? 'left' : 'right', 1, layout);
   }
-  return { ...layout, unsupported: unsupportedStructures(structures, layout), reversed: new Set(reversed) };
+  // Beneath the axis of a fishbone, a topic is at the bottom and its first subtopic is the lowest.
+  const lower = [...layout.boxes].filter(([, { flow, isUp }]) => flow === 'twigs' && !isUp).flatMap(([topic]) => childrenInTree(topic));
+  return { ...layout, unsupported: unsupportedStructures(structures, layout), reversed: new Set([...reversed, ...lower]) };
 }
 
 /** Where each summary's topic goes: to the side that has most of what it sums up. */

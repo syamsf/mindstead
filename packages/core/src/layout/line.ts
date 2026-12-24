@@ -193,10 +193,12 @@ const CLEARANCE = 4;
 
 /**
  * The subtopics of a topic at the end of a rib: in a column between it and the axis, along the rib and
- * on the side away from the head. `isPlain` says whether nothing is right above or beneath such a topic.
+ * on the side away from the head. The first is closest to that topic. `isPlain` says whether nothing is right above or beneath such a topic.
  */
 export function twigsBeneath(end: RibEnd, members: Members, sizeOf: SizeOf, isPlain: (topic: Topic) => boolean, isUp: boolean): Beneath {
-  const { blocks, topics, groups } = members;
+  const [topics, blocks] = isUp ? [members.topics, members.blocks] : [members.topics.toReversed(), members.blocks.toReversed()];
+  const last = topics.length - 1;
+  const groups = isUp ? members.groups : members.groups.map(entry => ({ ...entry, group: { ...entry.group, from: last - entry.group.to, to: last - entry.group.from } }));
   const heights = stack(blocks, groups.map(({ group }) => group), TWIG_GAP);
   const top = isUp ? end.below + AXIS_GAP : -end.above - AXIS_GAP - heights.height;
   const middles = heights.middles.map(middle => top + middle);

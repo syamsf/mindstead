@@ -1,5 +1,5 @@
 import { contrast, parseColor, readableOn } from '../style/color.ts';
-import { DEFAULT_PALETTE, propertiesOf, resolveStyle, sheetPalette, type LineShape, type Shape, type TopicStyle } from '../style/resolve.ts';
+import { DEFAULT_PALETTE, propertiesOf, resolveStyle, sheetBackground, sheetPalette, type LineShape, type Shape, type TopicStyle } from '../style/resolve.ts';
 import { contextAt } from '../style/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { changeTopics } from './content.ts';
@@ -73,7 +73,22 @@ function styleWith(sheet: Sheet, key: string, topic: Topic, properties: Properti
 
 export function setTopicStyle(sheet: Sheet, keys: string[], patch: StylePatch): Edit | null {
   const changes = propertiesFor(patch);
-  return changeTopics(sheet, keys, topic => withChanges(topic, changes));
+  if (patch.fill === undefined || patch.textColor !== undefined) return changeTopics(sheet, keys, topic => withChanges(topic, changes));
+  return changeTopics(sheet, keys, (topic, key) => {
+    const old = propertiesOf(topic.style);
+    const isAutomatic = old['fo:color'] !== undefined && old['fo:color'] === textColorFor(sheet, key, topic, { ...old, 'fo:color': undefined });
+    const filled = { ...old, ...(isAutomatic && { 'fo:color': undefined }), ...changes };
+    const textColor = filled['fo:color'] ?? textColorFor(sheet, key, topic, filled);
+    return withChanges(topic, { ...changes, 'fo:color': textColor });
+  });
+}
+
+/** The text color to write for a topic with a fill of its own, if the one it has from the theme cannot be read there. */
+function textColorFor(sheet: Sheet, key: string, topic: Topic, own: Properties): string | undefined {
+  if (!('svg:fill' in own) && !('fill-pattern' in own)) return undefined;
+  const { textColor, fill } = styleWith(sheet, key, topic, own);
+  const behind = fill ?? sheetBackground(sheet);
+  return contrast(textColor, behind) < LOWEST_CONTRAST ? write(readableOn(behind)) : undefined;
 }
 
 /** The topic with these style properties besides those it has. */

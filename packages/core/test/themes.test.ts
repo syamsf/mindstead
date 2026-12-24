@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { addSheet, buildScene, hardToRead, resetHardToRead, newWorkbook, openXmind, saveXmind, setBackground, setTheme, setTopicStyle, startHistory, themeOf, THEMES, type MeasureText, type Sheet, type Topic } from '../src/index.ts';
 import { deepFreeze, everything, fixture } from './helpers.ts';
 import { lineContrasts, textContrasts } from './readable.ts';
 
+/** What the app wrote until December 2026. */
+const before = JSON.parse(readFileSync(new URL('fixtures/themes-before.json', import.meta.url), 'utf8')) as Record<string, Sheet['theme']>;
 const measure: MeasureText = (text, font) => [...text].length * font.size * 0.6;
 const real = (name = 'xmind-2026') => openXmind(fixture(name)).sheets[0]!;
 const withTheme = (sheet: Sheet, id: string) => setTheme(sheet, id)!.sheet;
@@ -40,7 +43,46 @@ for (const { id, name, theme } of THEMES) {
     const kinds = ['map', 'centralTopic', 'mainTopic', 'subTopic', 'floatingTopic', 'summaryTopic', 'calloutTopic', 'boundary', 'summary', 'relationship'];
     expect(Object.keys(theme).sort()).toEqual(kinds.sort());
   });
+
+  // XMind takes what is not said from a theme of its own: white titles in the center, black ones elsewhere, and borders.
+  test(`${name}: leaves nothing to XMind that would look different there`, () => {
+    for (const [kind, { properties }] of Object.entries(theme).filter(([each]) => each.endsWith('Topic'))) {
+      // XMind chooses one that can be read, but only in a branch. Elsewhere it takes one of the branches' colors.
+      const isInBranch = ['centralTopic', 'mainTopic', 'subTopic'].includes(kind);
+      expect([kind, properties['fo:color']]).toEqual([kind, isInBranch ? 'inherited' : expect.stringMatching(/^#(000000|FFFFFF)$/)]);
+      expect([kind, properties['svg:fill']]).toEqual([kind, expect.any(String)]);
+      expect([kind, properties['border-line-color']]).toEqual([kind, expect.any(String)]);
+      const isUnderlined = properties['shape-class']!.endsWith('.underline'); // whose line is the border
+      expect([kind, properties['border-line-width']]).toEqual([kind, isUnderlined ? undefined : expect.any(String)]);
+    }
+    expect(theme.boundary!.properties['fo:color']).toBe('inherited');
+    expect(theme.relationship!.properties['fo:color']).toMatch(/^#(000000|FFFFFF)$/);
+    expect(theme.floatingTopic!.properties['line-color']).toMatch(/^#/);
+  });
+
+  test(`${name}: is recognized as it was written before, and can be chosen again to complete it`, () => {
+    const now = withTheme(real(), id);
+    const sheet: Sheet = { ...now, theme: { ...now.theme, ...before[id] } };
+    expect(themeOf(sheet)).toBe(id);
+    expect(setTheme(sheet, id)!.sheet.theme!.centralTopic).toHaveProperty('properties', theme.centralTopic!.properties);
+    expect(setTheme(now, id)).toBeNull();
+  });
 }
+
+test('a topic that is given an underline shows it, although topics of the theme have no border', () => {
+  const sheet = withTheme({ rootTopic: { title: 'root', children: { attached: [{ title: 'a' }] } } }, 'classic');
+  const { sheet: after } = setTopicStyle(sheet, ['r.0'], { shape: 'underline' })!;
+  const { style } = buildScene(after, measure).nodes[1]!;
+  expect([style.shape, style.borderWidth]).toEqual(['underline', 3]);
+});
+
+test('naming those colors changes nothing here', () => {
+  for (const { id } of THEMES) {
+    const now = withTheme(full(), id);
+    const looks = (sheet: Sheet) => buildScene(sheet, measure).nodes.map(({ key, style }) => [key, style]);
+    expect([id, looks(now)]).toEqual([id, looks({ ...now, theme: { ...now.theme, ...before[id] } })]);
+  }
+});
 
 test('a theme takes the place of what the old one said, and of nothing else', () => {
   const sheet = deepFreeze(setBackground({ ...real(), theme: { ...real().theme, level3: { properties: { 'fo:color': '#ff0000' } } } }, '#123456')!.sheet);

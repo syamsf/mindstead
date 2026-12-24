@@ -203,7 +203,7 @@ export class TopicLayout {
       const [flow, hasTopics] = [this.flowOf(child), this.childrenShown(child).length > 0];
       const isBeneathIt = hasTopics && (flow === 'row' || flow === 'list');
       // Where a rib ends beneath a topic, there is no room for a row or a list.
-      if (arrangement === 'fishbone' ? i % 2 === 0 && !isBeneathIt : flow === 'list' && hasTopics && (hang === 'both' ? i % 2 === 1 : hang === 'up')) this.up.add(child);
+      if (arrangement === 'fishbone' ? i % 2 === 0 && !isBeneathIt : flow === 'list' && hasTopics && (hang === 'both' ? i % 2 === 0 : hang === 'up')) this.up.add(child);
     }
   }
 

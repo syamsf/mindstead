@@ -43,6 +43,8 @@ export interface StyleContext {
 export const DEFAULT_PALETTE = ['#d9534a', '#d98324', '#b59a12', '#3f9a5f', '#1f8a9c', '#3f73c9', '#7d5bbe', '#c2508f'];
 /** On light backgrounds and on dark ones. */
 const DEFAULT_LINE_COLORS = ['#5b6670', '#9aa3ab'] as const;
+/** Of lines that belong to no branch. */
+export const plainLineColor = (background: string) => DEFAULT_LINE_COLORS[readableOn(background) === LIGHT_TEXT ? 1 : 0];
 /** Likewise, for topics that would not stand out otherwise. */
 const PLAIN_FILLS = ['#1d2329', '#e3e7ea'] as const;
 const LEAST_FILL_CONTRAST = 1.3;
@@ -100,7 +102,7 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
 
   const background = sheetBackground(sheet);
   const themedColor = (key: string, behind: string) => pickThemed(key, value => suited(sheet, parseColor(value), behind));
-  const defaultLine = DEFAULT_LINE_COLORS[readableOn(background) === LIGHT_TEXT ? 1 : 0];
+  const defaultLine = plainLineColor(background);
   const ownLine = parseColor(own['line-color']);
   const branchLine = ownLine ?? (kind === 'main' ? paletteColor(sheet, mainIndex) : null);
   const lineColor = branchLine ?? themedColor('line-color', background) ?? parent?.lineColor ?? defaultLine;
@@ -126,9 +128,13 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
   const shape = pick('shape-class', parseShape) ?? defaults.shape;
   // An underline continues the line leading to it, so by default it is just as thick.
   const defaultBorder = shape === 'underline' ? (parent?.lineWidth ?? defaults.lineWidth) : fill === null ? (defaults.borderWidth ?? 0) : 0;
+  // The theme's width goes with the theme's shape. An underline that was chosen for this topic needs a line.
+  const isOwnUnderline = parseShape(own['shape-class']) === 'underline';
+  const borderWidth = parseSize(own['border-line-width']) ?? (isOwnUnderline ? null : pickThemed('border-line-width', parseSize)) ?? defaultBorder;
   const inheritedLineWidth = kind === 'sub' ? parent?.lineWidth : undefined;
   const fonts = pick('fo:font-family', parseFontNames);
-  const textColor = parseColor(own['fo:color']) ?? themedColor('fo:color', fill ?? background) ?? defaultTextColor();
+  // The theme's text color goes with the theme's fill.
+  const textColor = parseColor(own['fo:color']) ?? (isLost ? null : themedColor('fo:color', fill ?? background)) ?? defaultTextColor();
 
   return {
     fill,
@@ -140,7 +146,7 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
     decoration: pick('fo:text-decoration', parseDecoration) ?? 'none',
     align: pick('fo:text-align', parseAlign) ?? (kind === 'central' ? 'center' : 'left'),
     borderColor: parseColor(own['border-line-color']) ?? themedColor('border-line-color', background) ?? (kind === 'summary' ? textColor : lineColor),
-    borderWidth: clamp(pick('border-line-width', parseSize) ?? defaultBorder, 0, 20),
+    borderWidth: clamp(borderWidth, 0, 20),
     shape,
     incomingColor,
     lineColor,

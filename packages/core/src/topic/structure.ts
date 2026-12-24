@@ -16,6 +16,8 @@ export interface Structure {
   /** On which side of a timeline the subtopics of its topics are. */
   hang: 'both' | 'up' | 'down';
   name: LayoutName;
+  /** Whether subtopics are placed the same way, where that is usual. Not beneath the topics of a timeline. */
+  passesOn: boolean;
   /** The class in the file, if it is drawn as something else. */
   instead: string | null;
 }
@@ -44,6 +46,7 @@ function understood(structureClass: string): Structure {
     arrangement,
     side,
     hang: 'both',
+    passesOn: true,
     name: NAMES[arrangement],
     instead: isExact ? null : structureClass,
     ...more,
@@ -94,9 +97,9 @@ function inherited(parent: Structure | null, kind: TopicKind): Structure {
   switch (parent.arrangement) {
     case 'org':
     case 'tree':
-      return understood(CLASSES[parent.arrangement]);
+      return parent.passesOn ? understood(CLASSES[parent.arrangement]) : plain;
     case 'timeline':
-      return understood(CLASSES.tree);
+      return { ...understood(CLASSES.tree), passesOn: false };
     case 'fishbone':
       return isOnLine ? { ...plain, arrangement: 'twigs' } : plain;
     default:

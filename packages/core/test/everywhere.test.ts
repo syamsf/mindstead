@@ -41,11 +41,11 @@ test('arrows in a tree read like an outline', () => {
 test('arrows on a timeline and on ribs', () => {
   const timeline = sceneOf(map, TIMELINE);
   expect([go(timeline, 'root', 'right'), go(timeline, 'a', 'right'), go(timeline, 'c', 'left'), go(timeline, 'a', 'left')]).toEqual(['a', 'b', 'b', 'root']);
-  expect([go(timeline, 'a', 'down'), go(timeline, 'a1', 'up'), go(timeline, 'b', 'up'), go(timeline, 'b2', 'down'), go(timeline, 'b1', 'down')]).toEqual(['a1', 'a', 'b2', 'b', 'b2']);
+  expect([go(timeline, 'a', 'up'), go(timeline, 'a2', 'down'), go(timeline, 'b', 'down'), go(timeline, 'b1', 'up'), go(timeline, 'a1', 'down')]).toEqual(['a2', 'a', 'b1', 'b', 'a2']);
   for (const [structureClass, outward, inward] of [[LEFT_HEAD, 'right', 'left'], [RIGHT_HEAD, 'left', 'right']] as const) {
     const scene = sceneOf(map, structureClass);
     expect([go(scene, 'root', outward), go(scene, 'a', outward), go(scene, 'c', inward), go(scene, 'a', inward)]).toEqual(['a', 'b', 'b', 'root']);
-    expect([go(scene, 'a', 'down'), go(scene, 'a1', 'up'), go(scene, 'b', 'up'), go(scene, 'b2', 'down'), go(scene, 'a1', inward), go(scene, 'a1', outward)]).toEqual(['a1', 'a', 'b2', 'b', 'a', 'a11']);
+    expect([go(scene, 'a', 'down'), go(scene, 'a1', 'up'), go(scene, 'b', 'up'), go(scene, 'b1', 'down'), go(scene, 'b2', 'down'), go(scene, 'a1', inward), go(scene, 'a1', outward)]).toEqual(['a1', 'a', 'b1', 'b', 'b1', 'a', 'a11']);
   }
 });
 
@@ -133,7 +133,8 @@ test('dropping around a topic', () => {
 
   const fishbone = sceneOf(map, LEFT_HEAD);
   const first = nodeOf(fishbone, 'b1').box;
-  expect(dropAt(fishbone, ['r.2'], { x: first.x + 5, y: first.y - 6 }, NOWHERE)!.to).toMatchObject({ parent: 'r.1', index: 0 });
+  expect(dropAt(fishbone, ['r.2'], { x: first.x + 5, y: first.y + first.h + 6 }, NOWHERE)!.to).toMatchObject({ parent: 'r.1', index: 0 });
+  expect(dropAt(fishbone, ['r.2'], { x: first.x + 5, y: first.y - 6 }, NOWHERE)!.to).toMatchObject({ parent: 'r.1', index: 1 });
 
   const tree = sceneOf(map, TREE);
   const b = nodeOf(tree, 'b').box;
@@ -179,6 +180,8 @@ test('a topic lands where the line is shown, and nothing happens at its own plac
       const { boxes } = layoutSheet(after, topic => ({ w: 60 + String(topic.title).length, h: 30 }));
       const [landed, beside] = [boxes.get(list[at]!)!, boxes.get(list[near]!)!];
       if (beside.side !== target.box.side) return; // a balanced map can put the whole branch on its other half, as a mirror image
+      // So can a fishbone, when a rib is taken away and those behind it change sides.
+      if (parent.box.flow === 'twigs' && boxes.get(topicAt(after, parentKey(moved.selection[0]!)!)!)!.isUp !== parent.box.isUp) return;
       const [place, reference] = isAcross ? [landed.joint && parent.box.flow === 'ribs' ? landed.joint.x : landed.x, parent.box.flow === 'ribs' ? beside.joint!.x : beside.x] : [landed.y, beside.y];
       expect(place < reference).toBe(isLow);
     }),

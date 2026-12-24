@@ -25,7 +25,7 @@ const endsOf = (scene: Scene, key: string) => {
 // Like the sheet "Timeline" of the sample that was made with XMind.
 const year = t('Year', t('January', t('Plan'), t('Budget')), t('March', t('Rent'), t('Permits')), t('May', t('Build')), t('July', t('Hire'), t('Train')), t('October', t('Open')));
 
-test('a timeline goes from left to right on one height, with subtopics beneath and above in turn', () => {
+test('a timeline goes from left to right on one height, with subtopics above and beneath in turn', () => {
   const scene = sceneOf(year, TIMELINE);
   const months = ['Year', 'January', 'March', 'May', 'July', 'October'].map(title => box(scene, title));
   for (const [i, month] of months.entries()) {
@@ -33,10 +33,18 @@ test('a timeline goes from left to right on one height, with subtopics beneath a
     if (i > 0) expect(month.x - right(months[i - 1]!)).toBeGreaterThan(23.9);
   }
   const isBeneath = (title: string) => box(scene, title).y > bottom(box(scene, 'January'));
-  expect(['Plan', 'Budget', 'Rent', 'Permits', 'Build', 'Hire', 'Train', 'Open'].map(isBeneath)).toEqual([true, true, false, false, true, false, false, true]);
-  expect(box(scene, 'Rent').y).toBeLessThan(box(scene, 'Permits').y); // reads from top to bottom, also above
+  expect(['Plan', 'Budget', 'Rent', 'Permits', 'Build', 'Hire', 'Train', 'Open'].map(isBeneath)).toEqual([false, false, true, true, false, true, true, false]); // as in XMind
+  expect(box(scene, 'Plan').y).toBeLessThan(box(scene, 'Budget').y); // reads from top to bottom, also above
   expect(box(scene, 'March').x).toBeLessThan(right(box(scene, 'Budget')) + 100);
   expect(firstOverlap(scene)).toBeNull();
+});
+
+test('further down in a timeline, topics are beside each other', () => {
+  const scene = sceneOf(t('root', t('a', t('a1', t('x', t('y')))), t('b', t('b1', t('z')))), TIMELINE);
+  for (const [topic, sub] of [['a1', 'x'], ['x', 'y'], ['b1', 'z']] as const) {
+    expect(middle(box(scene, sub))).toBeCloseTo(middle(box(scene, topic)));
+    expect(box(scene, sub).x).toBeGreaterThan(right(box(scene, topic)));
+  }
 });
 
 test('a timeline can keep all subtopics on one side', () => {
@@ -95,7 +103,8 @@ test('topics on a rib are between it and the axis, and their lines start on the 
     for (const [rib, twigs] of [['r.0', ['r.0.0', 'r.0.1', 'r.0.2']], ['r.1', ['r.1.0', 'r.1.1']]] as const) {
       const { x1, y2 } = endsOf(scene, rib);
       let last = -Infinity;
-      for (const key of twigs) {
+      // The first is closest to the topic at the end of the rib, as in XMind.
+      for (const key of rib === 'r.0' ? twigs : twigs.toReversed()) {
         const twig = endsOf(scene, key);
         const own = scene.nodes.find(node => node.key === key)!.box;
         expect(twig.y1).toBeCloseTo(twig.y2);

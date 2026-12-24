@@ -69,8 +69,10 @@ class Walk {
     return parent === null ? undefined : this.nodes.get(parent);
   }
 
+  /** In an outline from top to bottom. */
   private childrenOf(node: SceneNode): SceneNode[] {
-    return this.children.get(node.key) ?? [];
+    const children = this.children.get(node.key) ?? [];
+    return children[0]?.reversed && isOutline(node) ? children.toReversed() : children;
   }
 
   /** The closest sibling in this direction. */

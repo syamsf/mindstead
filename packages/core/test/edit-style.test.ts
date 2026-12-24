@@ -114,6 +114,33 @@ describe('branch colors', () => {
   });
 });
 
+describe('a fill that would hide the text color of the theme', () => {
+  const sheet: Sheet = deepFreeze({
+    rootTopic: tree(),
+    theme: { map: { properties: {} }, mainTopic: { properties: { 'svg:fill': '#FFFFFF', 'fill-pattern': 'solid', 'fo:color': '#000000' } } },
+  });
+  const fill = (from: Sheet, color: string | null) => setTopicStyle(from, ['r.0'], { fill: color })!;
+
+  test('brings one that can be read, and takes it back', () => {
+    const dark = fill(sheet, '#223a5e');
+    expect(own(dark, 'r.0')).toEqual({ 'svg:fill': '#223A5E', 'fill-pattern': 'solid', 'fo:color': '#FFFFFF' });
+    expect(own(fill(dark.sheet, '#ffee00'), 'r.0')).toEqual({ 'svg:fill': '#FFEE00', 'fill-pattern': 'solid' });
+    expect(fill(dark.sheet, null).sheet).toEqual(sheet);
+  });
+
+  test('also counts when there is no fill anymore', () => {
+    const white: Sheet = { ...sheet, theme: { ...sheet.theme, mainTopic: { properties: { 'svg:fill': '#000000', 'fill-pattern': 'solid', 'fo:color': '#FFFFFF' } } } };
+    expect(own(fill(white, 'none'), 'r.0')).toEqual({ 'fill-pattern': 'none', 'fo:color': '#000000' });
+  });
+
+  test('leaves a text color alone that somebody chose', () => {
+    const chosen = setTopicStyle(sheet, ['r.0'], { textColor: '#ffeeaa' })!.sheet;
+    expect(own(fill(chosen, '#ffffff'), 'r.0')).toMatchObject({ 'fo:color': '#FFEEAA' });
+    const both = setTopicStyle(sheet, ['r.0'], { fill: '#223a5e', textColor: '#334455' })!;
+    expect(own(both, 'r.0')).toMatchObject({ 'fo:color': '#334455' });
+  });
+});
+
 test("offers the theme's colors first, then the app's", () => {
   const themed: Sheet = { rootTopic: {}, theme: { map: { properties: { 'multi-line-colors': '#FF0000 #d9534a #FF0000' } } } };
   expect(branchPalette(themed).slice(0, 3)).toEqual(['#ff0000', '#d9534a', '#d98324']);

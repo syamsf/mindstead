@@ -1,7 +1,8 @@
 import { newId } from '../edit/id.ts';
 import type { Edit } from '../edit/topics.ts';
 import type { Sheet, StyleRef } from '../xmind/types.ts';
-import { propertiesOf, type LineShape, type Shape } from './resolve.ts';
+import { readableOn } from './color.ts';
+import { plainLineColor, propertiesOf, type LineShape, type Shape } from './resolve.ts';
 
 type Properties = Record<string, string>;
 
@@ -33,10 +34,15 @@ const text = (size: number, weight: number, align = 'left') => ({ 'fo:font-size'
 const filled = (color: string) => ({ 'svg:fill': color, 'fill-pattern': 'solid' });
 const outlined = (width: number) => ({ 'fill-pattern': 'none', 'border-line-width': `${width}pt` });
 
-function themeFrom({ background, center, main, sub, lines, branches, ink, soft, quiet }: Look): Theme['theme'] {
+type Entries = Record<string, Properties>;
+
+/** XMind writes colors in capitals. */
+const write = (color: string) => color.toUpperCase();
+
+function entriesFrom({ background, center, main, sub, lines, branches, ink, soft, quiet }: Look): Entries {
   const line = { 'line-class': `org.xmind.branchConnection.${lines}` };
   const mainFill = main.fill === 'none' ? outlined(2) : main.fill === 'branch' ? filled('inherited') : { ...filled(main.fill), 'border-line-width': '1.5pt' };
-  const entries: Record<string, Properties> = {
+  return {
     map: { 'svg:fill': background, 'multi-line-colors': branches },
     centralTopic: { ...shaped(center.shape), ...line, ...filled(center.fill), ...text(24, 600, 'center'), 'line-width': '3pt' },
     mainTopic: { ...shaped(main.shape), ...line, ...mainFill, ...text(16, 600), 'line-width': '2pt' },
@@ -48,10 +54,36 @@ function themeFrom({ background, center, main, sub, lines, branches, ink, soft, 
     summary: { 'line-color': ink, 'line-width': '2pt', 'line-pattern': 'solid' },
     relationship: { 'line-color': quiet, 'line-width': '2pt', 'line-pattern': 'dash' },
   };
-  return Object.fromEntries(Object.entries(entries).map(([kind, properties]) => [kind, { properties }]));
 }
 
-const theme = (name: string, look: Look): Theme => ({ id: name.toLowerCase(), name, theme: themeFrom(look) });
+/**
+ * Whatever a theme does not say, XMind takes from one of its own, where titles are white or black whatever is behind them
+ * and most topics have a border. "inherited" makes it choose a color that goes with the rest, as this app does. But for what
+ * stands apart from the branches it chooses a color of one of them, so those colors are named.
+ */
+function completed(entries: Entries, { background, ink, soft }: Look): Entries {
+  const textBehind: Record<string, string> = { floatingTopic: soft, summaryTopic: background, calloutTopic: ink, relationship: background };
+  const textColor = (kind: string) => (textBehind[kind] === undefined ? 'inherited' : write(readableOn(textBehind[kind])));
+  const complete = (kind: string, own: Properties): Properties => {
+    if (kind === 'boundary' || kind === 'relationship') return { 'fo:color': textColor(kind), ...own };
+    if (!kind.endsWith('Topic')) return own;
+    // An underline is the border, and as thick as the line that leads to it.
+    const border: Properties = own['shape-class'] === shaped('underline')['shape-class'] ? {} : { 'border-line-width': '0pt' };
+    const fill = { 'svg:fill': kind === 'summaryTopic' ? ink : 'inherited' };
+    const line: Properties = kind === 'floatingTopic' ? { 'line-color': write(plainLineColor(background)) } : {};
+    return { 'fo:color': textColor(kind), ...fill, ...line, 'border-line-color': 'inherited', ...border, ...own };
+  };
+  return Object.fromEntries(Object.entries(entries).map(([kind, own]) => [kind, complete(kind, own)]));
+}
+
+/** What each theme said before it was complete. Maps from then still have it. */
+const BEFORE = new Map<string, Entries>();
+
+function theme(name: string, look: Look): Theme {
+  const [id, entries] = [name.toLowerCase(), entriesFrom(look)];
+  BEFORE.set(id, entries);
+  return { id, name, theme: Object.fromEntries(Object.entries(completed(entries, look)).map(([kind, properties]) => [kind, { properties }])) };
+}
 
 export const THEMES: readonly Theme[] = [
   theme('Classic', {
@@ -155,18 +187,22 @@ const ONLY_OLD = ['level3', 'skeletonThemeId', 'colorThemeId'];
 
 /** Topics keep the looks of their own. The sheet's own background goes, because it was chosen for another theme. */
 export function setTheme(sheet: Sheet, id: string): Edit | null {
-  const entries = themeEntries(id);
+  const [chosen, entries] = [THEMES.find(each => each.id === id), themeEntries(id)];
   const { 'svg:fill': background, ...others } = propertiesOf(sheet.style);
-  if (!entries || (background === undefined && themeOf(sheet) === id)) return null;
+  if (!chosen || !entries || (background === undefined && themeOf(sheet) === id && isComplete(sheet, chosen))) return null;
   const kept = Object.fromEntries(Object.entries(sheet.theme ?? {}).filter(([name]) => !ONLY_OLD.includes(name)));
   const { style, ...bare } = sheet;
   const ownStyle = Object.keys(others).length > 0 || (style && background === undefined) ? { style: { ...style, properties: others } as StyleRef } : {};
   return { sheet: { ...bare, ...ownStyle, theme: { ...kept, ...entries } }, selection: [] };
 }
 
+const isSame = (a: Record<string, unknown>, b: Properties) => Object.keys(a).length === Object.keys(b).length && Object.entries(b).every(([name, value]) => a[name] === value);
+const says = (sheet: Sheet, entries: Entries) => Object.entries(entries).every(([kind, properties]) => isSame(propertiesOf(sheet.theme?.[kind]), properties));
+
+const isComplete = (sheet: Sheet, { theme: entries }: Theme) => says(sheet, Object.fromEntries(Object.entries(entries).map(([kind, { properties }]) => [kind, properties])));
+
 /** The theme a sheet has, by what it says and not by a mark in the file. */
 export function themeOf(sheet: Sheet): string | null {
-  const isSame = (a: Record<string, unknown>, b: Properties) => Object.keys(a).length === Object.keys(b).length && Object.entries(b).every(([name, value]) => a[name] === value);
   if (sheet.theme?.level3 !== undefined) return null;
-  return THEMES.find(({ theme: entries }) => Object.entries(entries).every(([kind, { properties }]) => isSame(propertiesOf(sheet.theme?.[kind]), properties)))?.id ?? null;
+  return THEMES.find(each => isComplete(sheet, each) || says(sheet, BEFORE.get(each.id)!))?.id ?? null;
 }
