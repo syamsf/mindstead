@@ -2,7 +2,7 @@ import { datesOf } from '../text/measure.ts';
 import { labelsOf, markersOf, taskOf } from '../topic/content.ts';
 import { markerName } from '../topic/markers.ts';
 import { topicAt } from '../topic/path.ts';
-import { attached, detached } from '../topic/tree.ts';
+import { attached, detached, titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 
@@ -24,7 +24,7 @@ export function toMarkdown(sheet: Sheet, key: string): string {
 function headingOf(topic: Topic, level: string): string[] {
   const task = taskOf(topic);
   const state = task?.kind === 'check' ? ` (${task.isDone ? 'done' : 'to do'})` : '';
-  const title = titleOf(topic).replace(/(?<=\s)#+$/, '\\$&'); // separate # signs at the end of a heading do not count
+  const title = writtenTitle(topic).replace(/(?<=\s)#+$/, '\\$&'); // separate # signs at the end of a heading do not count
   return [`${level} ${title}${detailsOf(topic)}${state}`, noteLines(topic, '').join('\n')];
 }
 
@@ -33,12 +33,12 @@ function listOf(topic: Topic, indent: string): string[] {
     const task = taskOf(child);
     const box = task?.kind === 'check' ? `[${task.isDone ? 'x' : ' '}] ` : '';
     const inner = `${indent}  `;
-    return [`${indent}- ${box}${titleOf(child)}${detailsOf(child)}`, ...noteLines(child, inner), ...listOf(child, inner)];
+    return [`${indent}- ${box}${writtenTitle(child)}${detailsOf(child)}`, ...noteLines(child, inner), ...listOf(child, inner)];
   });
 }
 
-function titleOf(topic: Topic): string {
-  const title = typeof topic.title === 'string' ? topic.title.trim() : '';
+function writtenTitle(topic: Topic): string {
+  const title = titleOf(topic).trim();
   const href = typeof topic.href === 'string' && OPENED_ELSEWHERE.test(topic.href) ? topic.href : null;
   const write = (text: string) => text.split(LINE_END).map(line => line.trim()).join('<br>');
   if (href !== null) return `[${write(escapeText(title || href))}](${escapeAddress(href)})`;

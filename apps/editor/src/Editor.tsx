@@ -14,6 +14,7 @@ import {
   setTask,
   setTitle,
   startHistory,
+  titleOf,
   topicAt,
   traitsOn,
   undo,
@@ -106,7 +107,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   const chosenHere = useMemo(() => chosen.filter(trait => traits.some(other => other.trait === trait)), [chosen, traits]);
   const highlighted = useMemo(() => highlight(scene, chosenHere), [scene, chosenHere]);
 
-  const typed = draft === (primary?.topic.title ?? '') ? null : draft;
+  const typed = draft === titleOf(primary?.topic) ? null : draft;
   useEffect(() => {
     const titled = typed !== null && primary && setTitle(sheet, primary.key, typed);
     onChange(titled ? withEdit(present, titled).workbook : present.workbook);
@@ -181,7 +182,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   function startTitle(key: string, isReplacing = false) {
     select([key], true);
     const { workbook: current, sheetIndex } = latest.current.present;
-    const title = topicAt(current.sheets[sheetIndex]!, key)?.title ?? '';
+    const title = titleOf(topicAt(current.sheets[sheetIndex]!, key));
     field.current!.value = title;
     field.current!.setSelectionRange(isReplacing ? 0 : title.length, title.length);
     setDraft(title);
@@ -324,7 +325,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
         {!isWhole && (
           <div className="message" role="status">
             <span className="one-line">
-              Showing only {scene.nodes[0]!.topic.title?.trim() ? `“${scene.nodes[0]!.topic.title}”` : 'one branch'}
+              Showing only {titleOf(scene.nodes[0]!.topic).trim() ? `“${titleOf(scene.nodes[0]!.topic)}”` : 'one branch'}
             </span>
             <button type="button" onClick={showWholeMap}>
               Show whole map

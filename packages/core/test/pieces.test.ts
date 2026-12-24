@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate';
 import { expect, test } from 'vitest';
-import { buildScene, cropScene, fileNames, piecesOf, zipFiles, type MeasureText, type Topic, type Workbook } from '../src/index.ts';
+import { buildScene, cropScene, fileNames, piecesOf, pieceWorkbook, zipFiles, type MeasureText, type Topic, type Workbook } from '../src/index.ts';
 
 const measure: MeasureText = (text, font) => [...text].length * font.size * 0.6;
 const t = (title: string, ...attached: Topic[]): Topic => ({ title, ...(attached.length > 0 && { children: { attached } }) });
@@ -83,4 +83,12 @@ test('a numbered name never meets another title, and long ones stay short', () =
 test('several files become one zip', () => {
   const files = { 'größe.md': new Uint8Array([1, 2]), 'b.png': new Uint8Array([3]) };
   expect(unzipSync(zipFiles(files))).toEqual(files);
+});
+
+test('a title that is not text counts as none', () => {
+  const rootTopic = { title: 'root', children: { attached: [{ title: 2027 as unknown as string }] } };
+  const workbook = { sheets: [{ title: 'S', rootTopic }], entries: {} };
+  const [piece] = piecesOf({ workbook, sheetIndex: 0, root: 'r', selection: [] }, 'map', 'branches');
+  expect(piece!.name).toBe('');
+  expect(pieceWorkbook(workbook, piece!).sheets[0]).toMatchObject({ title: 'S', rootTopic: { title: 2027 } });
 });

@@ -163,3 +163,24 @@ test('a topic without an id is found by its place', async () => {
   await user.keyboard('{Enter}{Control>}z{/Control}');
   expect(titles()).toEqual(['b', 'b0']);
 });
+
+test('undoing something out of sight shows it, also if it was never selected', async () => {
+  const todo = { ...id(t('Sales')), extensions: [{ provider: 'org.xmind.ui.task', content: { status: 'todo' } }] };
+  const user = userEvent.setup();
+  await openMap(t('root', todo, id(t('Finance', t('Costs')))));
+  await user.click(topic('Finance'));
+  await user.click(within(topic('Sales') as unknown as HTMLElement).getByRole('checkbox', { name: 'Done' }));
+  await user.click(show());
+  await user.keyboard('{Control>}z{/Control}');
+  expect(titles()).toEqual(['root', 'Sales', 'Finance', 'Costs']);
+});
+
+test('a title that is not text does not get in the way', async () => {
+  const user = await openBranch('Costs', t('root', { ...t('', t('Costs')), title: 2027 as unknown as string }));
+  await user.click(back());
+  await user.click(document.querySelector('[data-key="r.0"]')!);
+  await user.keyboard('{F2}{Enter}');
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await user.click(show());
+  expect(notice()).toHaveTextContent('Showing only one branch');
+});

@@ -206,7 +206,9 @@ test('a task can be a checkbox or a plan', async () => {
   await user.type(field('Progress'), '{Control>}a{/Control}40{Enter}');
   expect(await content()).toMatchObject({ progress: 0.4 });
   fireEvent.change(field('Start'), { target: { value: '2027-03-15' } });
+  fireEvent.blur(field('Start'));
   fireEvent.change(field('Due'), { target: { value: '2027-03-18' } });
+  fireEvent.blur(field('Due'));
   expect(await content()).toEqual({
     start: new Date(2027, 2, 15).getTime(),
     due: new Date(2027, 2, 18, 23, 59, 59).getTime(),
@@ -217,23 +219,69 @@ test('a task can be a checkbox or a plan', async () => {
   expect(await child(0)).not.toHaveProperty('extensions');
 });
 
-test('a year is only taken once it is complete', async () => {
-  const start = new Date(2027, 2, 15).getTime();
-  const content = { start, progress: 0 };
-  await openAndSelect(t('root', { ...t('a'), extensions: [{ provider: 'org.xmind.ui.task', content }] }), 'a');
-  const due = field('Due');
-  fireEvent.focus(due);
-  for (const value of ['0002-03-18', '0020-03-18', '0202-03-18']) {
-    fireEvent.change(due, { target: { value } });
-    expect(due).toHaveValue(value); // what is being typed stays
-    expect((await child(0)).extensions![0]!.content).toEqual(content);
+const planned = (title: string, content: object): Topic => ({ ...t(title), extensions: [{ provider: 'org.xmind.ui.task', content }] });
+const day = (date: number) => new Date(2027, 2, date).getTime();
+const plan = { start: day(15), due: day(19) - 1000, duration: 4 * 86_400_000, progress: 0.4 };
+const contentOf = async (index: number) => (await child(index)).extensions![0]!.content;
+/** While a date is typed, the browser reports a complete one after nearly every digit. */
+function typeDate(input: HTMLElement, ...values: string[]) {
+  input.focus();
+  for (const value of values) {
+    fireEvent.keyDown(input, { key: '1' });
+    fireEvent.change(input, { target: { value } });
+    expect(input).toHaveValue(value); // what is being typed stays
   }
-  fireEvent.change(due, { target: { value: '2027-03-18' } });
-  fireEvent.change(due, { target: { value: '2027-03-19' } });
-  fireEvent.blur(due);
-  expect((await child(0)).extensions![0]!.content).toMatchObject({ duration: 5 * 86_400_000 });
+}
+
+test('a date that is typed is only taken once it is complete', async () => {
+  await openAndSelect(t('root', planned('a', plan)), 'a');
+  typeDate(field('Due'), '2027-03-02', '2027-03-25');
+  expect(await contentOf(0)).toEqual(plan);
+  fireEvent.keyDown(field('Due'), { key: 'Enter' });
+  expect(await contentOf(0)).toMatchObject({ start: day(15), duration: 11 * 86_400_000 });
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  expect((await child(0)).extensions![0]!.content).toEqual(content);
+  expect(await contentOf(0)).toEqual(plan);
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
+test('a year that is not complete is no date', async () => {
+  await openAndSelect(t('root', planned('a', plan)), 'a');
+  typeDate(field('Due'), '0002-03-18', '0020-03-18', '0202-03-18');
+  fireEvent.blur(field('Due'));
+  expect(field('Due')).toHaveValue('2027-03-18');
+  expect(await contentOf(0)).toEqual(plan);
+});
+
+test('a date that is typed or cleared stays with its topic when another one is clicked', async () => {
+  const user = await openAndSelect(t('root', planned('a', plan), planned('b', plan)), 'a');
+  typeDate(field('Due'), '2027-03-25');
+  await user.click(topic('b'));
+  expect(await contentOf(0)).toMatchObject({ start: day(15), duration: 11 * 86_400_000 });
+  typeDate(field('Due'), '');
+  await user.click(topic('a'));
+  expect(await contentOf(1)).toEqual({ start: day(15), progress: 0.4 });
+});
+
+test('a date is taken from the calendar once it is chosen, not while moving through the days', async () => {
+  await openAndSelect(t('root', planned('a', plan)), 'a');
+  fireEvent.keyDown(field('Due'), { key: 'Tab' });
+  fireEvent.pointerDown(field('Due'), { pointerType: 'mouse' });
+  for (const value of ['2027-03-11', '2027-03-04', '2027-03-25']) fireEvent.input(field('Due'), { target: { value } });
+  expect(await contentOf(0)).toEqual(plan);
+  field('Due').dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(async () => expect(await contentOf(0)).toMatchObject({ start: day(15), duration: 11 * 86_400_000 }));
+});
+
+test('Escape gives up what is half entered', async () => {
+  const user = await openAndSelect(t('root', planned('a', plan)), 'a');
+  await user.clear(field('Progress'));
+  await user.type(field('Progress'), '9{Escape}');
+  expect(screen.getByLabelText('Topic text')).toHaveFocus();
+  expect(field('Progress')).toHaveValue(40);
+  typeDate(field('Due'), '2027-03-02');
+  fireEvent.keyDown(field('Due'), { key: 'Escape' });
+  expect(field('Due')).toHaveValue('2027-03-18');
+  expect(await contentOf(0)).toEqual(plan);
 });
 
 const tick = (title: string) => within(topic(title) as unknown as HTMLElement).getByRole('checkbox', { name: 'Done' });

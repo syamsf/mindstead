@@ -39,7 +39,7 @@ export interface View {
   sheetIndex: number;
   root: string;
   selection: string[];
-  /** What is highlighted by, see `Trait`. Sheets that have none of it are not faded. */
+  /** What is highlighted by, see `Trait`. */
   chosen: Trait[];
   sceneOf: SceneOf;
 }
@@ -83,6 +83,7 @@ export async function runExport(
       files[names[i]!] = await makeFile(view, piece, choices);
     } catch (error) {
       if (!(error instanceof TooLarge) || !piece) throw error;
+      console.warn('A picture could not be made', error);
       const { w, h } = sceneSize(sceneFor(view, piece).scene);
       throw new DoesNotFit(pieces.length > 1 ? piece.name : null, largestScale(w, h, scale));
     }
@@ -111,11 +112,11 @@ async function makeFile(view: View, piece: Piece | null, { format, scale, isTran
   }
 }
 
-/** The piece as on the screen. */
+/** The piece as on the screen, but one without any match is not faded. */
 function sceneFor({ workbook, chosen, sceneOf }: View, { sheetIndex, root, crop }: Piece): { scene: Scene; faded: Highlight | null } {
   const sheet = workbook.sheets[sheetIndex]!;
   const scene = sceneOf(sheet, root);
-  const present = chosen.length > 0 ? traitsOn(sheet, root).map(({ trait }) => trait) : [];
+  const present = chosen.length > 0 ? traitsOn(sheet, crop ?? root).map(({ trait }) => trait) : [];
   const faded = highlight(scene, chosen.filter(trait => present.includes(trait)));
   return { scene: crop === null ? scene : cropScene(scene, crop), faded };
 }

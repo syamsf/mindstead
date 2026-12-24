@@ -29,6 +29,11 @@ export function isFolded(topic: Topic): boolean {
   return topic.branch === 'folded' && attached(topic).length > 0;
 }
 
+/** A file can hold anything as a title. What is not text counts as none. */
+export function titleOf(topic: Topic | null | undefined): string {
+  return typeof topic?.title === 'string' ? topic.title : '';
+}
+
 /** Every topic of the sheet, or of the branch at `root`, also collapsed ones. */
 export function allTopics(sheet: Sheet, root = 'r'): Topic[] {
   const start = topicAt(sheet, root);

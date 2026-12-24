@@ -1,3 +1,6 @@
+/** The letters for a picture could not be loaded from the server. */
+export class NoFont extends Error {}
+
 const FAMILY = 'Inter Variable';
 
 interface Face {
@@ -67,10 +70,16 @@ function dataUrl(address: string): Promise<string> {
 }
 
 async function load(address: string): Promise<string> {
-  const response = await fetch(address);
-  if (!response.ok) throw new Error(`The font file ${address} could not be loaded (${response.status})`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await fetchBytes(address).catch(cause => {
+    throw new NoFont(`The font file ${address} could not be loaded`, { cause });
+  });
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return `data:font/woff2;base64,${btoa(binary)}`;
+}
+
+async function fetchBytes(address: string): Promise<Uint8Array> {
+  const response = await fetch(address);
+  if (!response.ok) throw new Error(`The server answered ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
 }

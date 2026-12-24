@@ -4,7 +4,7 @@ import { propertiesFor, withProperties } from '../edit/style.ts';
 import { FALLBACK_FONTS, propertiesOf, resolveStyle, type StyleContext, type TopicStyle } from '../style/resolve.ts';
 import { styledTopics } from '../style/tree.ts';
 import { rawChildren, topicAt } from '../topic/path.ts';
-import { attached } from '../topic/tree.ts';
+import { attached, titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic, Workbook } from '../xmind/types.ts';
 import type { Piece } from './pieces.ts';
@@ -27,7 +27,7 @@ function branchSheet(sheet: Sheet, key: string): Sheet {
   const styles = new Map(styledTopics(sheet, key, true).map(styled => [styled.key, styled.style]));
   const context: StyleContext = { sheet, parent: null, parentKind: null, kind: 'central', mainIndex: 0 };
   const rootTopic = restyled({ ...topic, structureClass: 'org.xmind.ui.logic.right' }, key, styles, context);
-  return withOwnRelationships({ ...sheet, ...(topic.title && { title: onOneLine(topic.title) }), rootTopic });
+  return withOwnRelationships({ ...sheet, ...(titleOf(topic) && { title: onOneLine(titleOf(topic)) }), rootTopic });
 }
 
 function withOwnRelationships(sheet: Sheet): Sheet {

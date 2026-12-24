@@ -2,11 +2,15 @@ import { isWithin, keyOfId, topicAt, type Moment, type Sheet } from '@mindmap/co
 
 /**
  * Which topic stays in the center after something changed, when only one branch is shown. `root` is its key
- * before. The result is 'r', which means the whole map, if the branch is gone or if the change was elsewhere.
+ * before. The result is 'r', which means the whole map, if the branch is gone or if the change was out of sight.
  */
 export function rootAfter(before: Moment, after: Moment, root: string): string {
   if (root === 'r' || showsAnotherSheet(before, after)) return 'r';
-  const next = findAgain(sheetOf(before), sheetOf(after), root);
+  const [old, sheet] = [sheetOf(before), sheetOf(after)];
+  const next = findAgain(old, sheet, root);
+  // Edits share every part they do not touch.
+  const isUnseen = old.rootTopic !== sheet.rootTopic && next === root && topicAt(old, root) === topicAt(sheet, next);
+  if (isUnseen) return 'r';
   const { selection } = after;
   const isElsewhere = selection.length > 0 && !selection.some(key => isWithin(key, next));
   return isElsewhere ? 'r' : next;

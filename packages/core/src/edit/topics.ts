@@ -1,5 +1,5 @@
 import { indexIn, isWithin, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
-import { attached } from '../topic/tree.ts';
+import { attached, titleOf } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { newId } from './id.ts';
 import { rearrange, rightNumberAfterInsert, rightNumberOf } from './ranges.ts';
@@ -17,7 +17,7 @@ export interface Edit {
 
 export function setTitle(sheet: Sheet, key: string, title: string): Edit | null {
   const topic = topicAt(sheet, key);
-  if (!topic || (topic.title ?? '') === title) return null;
+  if (!topic || titleOf(topic) === title) return null;
   const change = ({ titleUnedited, ...rest }: Topic): Topic => ({
     ...rest,
     title,

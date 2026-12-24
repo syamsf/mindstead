@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 /** What several topics have in common, or undefined if they differ. */
 export function common<T>(values: T[]): T | undefined {
@@ -111,9 +111,9 @@ export function SelectField<T extends string | number>({ label, value, options, 
 
 /**
  * Text that is being entered. It is handed over when the field is left in any way, also when
- * the field disappears because another topic was selected.
+ * the field disappears because another topic was selected. Escape gives it up.
  */
-export function useDraft(commit: (text: string) => void) {
+export function useDraft(commit: (text: string) => unknown) {
   const [draft, setDraft] = useState<string | null>(null);
   const pending = useRef<string | null>(null);
   const latest = useRef(commit);
@@ -136,12 +136,16 @@ export function useDraft(commit: (text: string) => void) {
     },
     [],
   );
-  return { draft, change, finish };
+  function onKeyDown({ key }: KeyboardEvent) {
+    if (key === 'Enter') finish();
+    if (key === 'Escape') change(null);
+  }
+  return { draft, change, finish, onKeyDown };
 }
 
 /** A whole number from 0 to 100. */
 export function PercentField({ label, value, onChange }: { label: string; value: number | undefined; onChange: (value: number) => void }) {
-  const { draft, change, finish } = useDraft(text => {
+  const { draft, change, finish, onKeyDown } = useDraft(text => {
     const number = Number(text);
     if (text.trim() !== '' && Number.isFinite(number)) onChange(Math.min(100, Math.max(0, Math.round(number))));
   });
@@ -156,7 +160,7 @@ export function PercentField({ label, value, onChange }: { label: string; value:
       value={draft ?? value ?? ''}
       onChange={event => change(event.target.value)}
       onBlur={finish}
-      onKeyDown={event => event.key === 'Enter' && finish()}
+      onKeyDown={onKeyDown}
     />
   );
 }
@@ -165,30 +169,45 @@ interface DateFieldProps {
   label: string;
   /** Undefined if the selected topics differ. */
   value: string | null | undefined;
-  onChange: (day: string | null, merge: string) => void;
+  onChange: (day: string | null) => void;
 }
 
-/** Takes a date as soon as it is complete. While a year is typed, "0002" and "0020" are complete dates to the browser. */
+/**
+ * While a date is typed, the browser reports a complete one after nearly every digit: "2027-03-02" on the way
+ * to "2027-03-25", or a year of "0002". So it is taken when the field is left. A day chosen in the calendar
+ * is taken at once, but not those passed on the way there with the arrow keys.
+ */
 export function DateField({ label, value, onChange }: DateFieldProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const merge = useRef(newMark());
+  const input = useRef<HTMLInputElement>(null);
+  const isTyped = useRef(true);
+  const { draft, change, finish, onKeyDown } = useDraft(day => {
+    // Half a date also counts as empty, but is no wish to remove the date.
+    if (day === '') return input.current?.validity.badInput === false && onChange(null);
+    if (Number(day.split('-')[0]) >= 1000) onChange(day);
+  });
+  useEffect(() => {
+    const element = input.current!;
+    // React's onChange is the browser's input event. This one means that a day was chosen, or a digit typed.
+    const onChosen = () => !isTyped.current && finish();
+    element.addEventListener('change', onChosen);
+    return () => element.removeEventListener('change', onChosen);
+  }, []);
   return (
     <input
+      ref={element => {
+        if (element) input.current = element; // it is still asked when the field has gone
+      }}
       type="date"
       aria-label={label}
       title={value === undefined ? `${label}: mixed` : label}
       max="9999-12-31"
       value={draft ?? value ?? ''}
-      onFocus={() => (merge.current = newMark())}
-      onChange={event => {
-        const day = event.target.value;
-        setDraft(day);
-        if (day !== '' && Number(day.split('-')[0]) >= 1000) onChange(day, merge.current);
-      }}
-      onBlur={event => {
-        // Half a date also counts as empty, but is no wish to remove the date.
-        if (draft === '' && !event.target.validity.badInput) onChange(null, merge.current);
-        setDraft(null);
+      onPointerDown={event => (isTyped.current = event.pointerType !== 'mouse')}
+      onChange={event => change(event.target.value)}
+      onBlur={finish}
+      onKeyDown={event => {
+        isTyped.current = true;
+        onKeyDown(event);
       }}
     />
   );

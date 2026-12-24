@@ -53,7 +53,8 @@ function hasFixedFill(sheet: Sheet, key: string, topic: Topic, own: Properties):
 /** Takes away the fill, and the text color for it, that came with a branch color rather than from a person. */
 function withoutBranchFill(own: Properties): Properties {
   const color = parseColor(own['line-color']);
-  if (color === null || parseColor(own['svg:fill']) !== color) return own;
+  // A fill that a person chose always has a pattern, see `propertiesFor`.
+  if ('fill-pattern' in own || color === null || parseColor(own['svg:fill']) !== color) return own;
   const { 'svg:fill': _, ...rest } = own;
   if (parseColor(rest['fo:color']) !== readableOn(color)) return rest;
   const { 'fo:color': _text, ...bare } = rest;

@@ -17,13 +17,27 @@ export async function toPng(picture: Picture, scale: number): Promise<Uint8Array
   try {
     // With its full size in the file, the picture is drawn sharp instead of being enlarged.
     const svg = picture.svg.replace(/ width="\d+" height="\d+"/, ` width="${width}" height="${height}"`);
-    canvas.getContext('2d')!.drawImage(await load(svg), 0, 0, width, height);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(await load(withMark(svg, scale)), 0, 0, width, height);
+    if (context.getImageData(width - 1, height - 1, 1, 1).data[3] === 0) throw new TooLarge();
+    // Around the topics there is only background, so this hides the mark.
+    context.putImageData(context.getImageData(width - 4, height - 4, 2, 2), width - 2, height - 2);
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new TooLarge();
     return new Uint8Array(await blob.arrayBuffer());
+  } catch (cause) {
+    // A browser short of memory can fail at any of these steps, each with an error of its own.
+    throw cause instanceof TooLarge ? cause : new TooLarge('The picture could not be made', { cause });
   } finally {
     release(canvas);
   }
+}
+
+/** Puts a dot into the last corner. A canvas that has lost its contents does not show it. */
+function withMark(svg: string, scale: number): string {
+  const [x, y, w, h] = /viewBox="([^"]*)"/.exec(svg)![1]!.split(' ').map(Number) as [number, number, number, number];
+  const size = 1 / scale;
+  return svg.replace(/<\/svg>$/, `<rect x="${x + w - size}" y="${y + h - size}" width="${size}" height="${size}"/></svg>`);
 }
 
 /** The largest size below `below` that this browser can make, or null if there is none. */

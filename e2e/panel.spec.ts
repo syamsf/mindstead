@@ -74,3 +74,70 @@ test('the panel stays closed after a reload', async ({ page }) => {
   await expect(page.getByRole('tree')).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
 });
+
+/** The dates of the first main topic, as the panel shows them. */
+const dates = async (page: Page) => [await panel(page).getByLabel('Start').inputValue(), await panel(page).getByLabel('Due').inputValue()];
+const planned = (title: string) => {
+  const [start, due] = [new Date(2027, 2, 15).getTime(), new Date(2027, 2, 18, 23, 59, 59).getTime()];
+  return { ...t(title), extensions: [{ provider: 'org.xmind.ui.task', content: { start, due, duration: 4 * 86_400_000, progress: 0 } }] };
+};
+
+test('typing one date digit by digit leaves the other one alone', async ({ page }) => {
+  await openMap(page, t('root', planned('a'), t('b')));
+  await topic(page, 'a').click();
+  const due = panel(page).getByLabel('Due');
+  await due.focus();
+  await page.keyboard.type('12252027'); // each part begins with a digit that is a complete month or day too
+  await page.keyboard.press('Enter');
+  expect(await dates(page)).toEqual(['2027-03-15', '2027-12-25']);
+  await page.keyboard.press('Control+z');
+  await topic(page, 'b').click();
+  await topic(page, 'a').click();
+  await due.focus();
+  await page.keyboard.press('Tab'); // on to the day
+  await page.keyboard.type('25');
+  await topic(page, 'b').click();
+  await topic(page, 'a').click();
+  expect((await dates(page))[0]).toBe('2027-03-15');
+  expect((await dates(page))[1]).toMatch(/-25$/);
+});
+
+test('a date that is cleared stays cleared when another topic is clicked', async ({ page }) => {
+  await openMap(page, t('root', planned('a'), t('b')));
+  await topic(page, 'a').click();
+  await panel(page).getByLabel('Due').focus();
+  for (const key of ['Backspace', 'Tab', 'Backspace', 'Tab', 'Backspace']) await page.keyboard.press(key);
+  await topic(page, 'b').click();
+  await topic(page, 'a').click();
+  expect(await dates(page)).toEqual(['2027-03-15', '']);
+});
+
+test('moving through the calendar changes nothing until a day is chosen', async ({ page }) => {
+  await openMap(page, t('root', planned('a')));
+  await topic(page, 'a').click();
+  const due = panel(page).getByLabel('Due');
+  const openCalendar = async () => {
+    await due.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = (await due.boundingBox())!;
+    await page.mouse.click(x + width - 14, y + height / 2);
+  };
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await openCalendar();
+  await expect(async () => {
+    await page.keyboard.press('ArrowUp'); // a week earlier, which is before the start
+    expect(await due.inputValue()).not.toBe('2027-03-18');
+  }).toPass();
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(due).toHaveValue('2027-03-18');
+
+  await openCalendar();
+  await expect(async () => {
+    await page.keyboard.press('ArrowDown');
+    expect(await due.inputValue()).not.toBe('2027-03-18');
+  }).toPass();
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(undo).toBeEnabled();
+  expect((await dates(page))[0]).toBe('2027-03-15');
+});

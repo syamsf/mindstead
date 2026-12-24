@@ -8,6 +8,7 @@ export interface Pixels {
   width: number;
   height: number;
   corner: number[];
+  last: number[];
 }
 
 async function pixelsOf(png: Uint8Array) {
@@ -28,7 +29,7 @@ export const pictures = {
   async sizeAt(sheet: Sheet, scale: number, options: SvgOptions = {}) {
     const picture = await pictures.make(sheet, options);
     const { width, height, data } = await pixelsOf(await toPng(picture, scale));
-    return { w: picture.w, h: picture.h, width, height, corner: [...data.slice(0, 4)] };
+    return { w: picture.w, h: picture.h, width, height, corner: [...data.slice(0, 4)], last: [...data.slice(-4)] };
   },
   /** The share of pixels that differ clearly from a screenshot, given as base64, whose top left corner is at `x`, `y` of the picture. */
   async difference(sheet: Sheet, screenshot: string) {

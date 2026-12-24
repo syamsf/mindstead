@@ -45,6 +45,17 @@ test('one picture for each main branch, twice as large as the same branch as SVG
   }
 });
 
+test('the names of the groups stand beside their choices', async ({ page }) => {
+  await open(page, SAMPLE);
+  await openExport(page);
+  for (const [name, first] of [['What', 'Whole map'], ['Format', 'PNG'], ['Size', '1x']] as const) {
+    const label = (await dialog(page).getByText(name, { exact: true }).boundingBox())!;
+    const choice = (await dialog(page).getByRole('radio', { name: first }).boundingBox())!;
+    expect(choice.x).toBeGreaterThanOrEqual(label.x + label.width);
+    expect(Math.abs(choice.y - label.y)).toBeLessThan(10);
+  }
+});
+
 test('selected topics as SVG, which bring their font along', async ({ page }) => {
   await open(page, built([{ title: 'S', rootTopic: t('root', t('Кофе', t('a0')), t('b')) }]));
   await topic(page, 'Кофе').click();

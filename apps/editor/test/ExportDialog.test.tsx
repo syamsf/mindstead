@@ -4,6 +4,7 @@ import { strFromU8, strToU8, unzipSync } from 'fflate';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openXmind, type Topic } from '@mindmap/core';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
+import * as fonts from '../src/export/fonts.ts';
 import * as png from '../src/export/png.ts';
 import * as files from '../src/files.ts';
 import { openFile, t, topic } from './helpers.tsx';
@@ -208,11 +209,11 @@ test('a browser that runs out of memory halfway offers a smaller size too', asyn
 });
 
 test('any other failure is reported, and the window stays', async () => {
-  vi.mocked(png.toPng).mockRejectedValueOnce(new Error('no font'));
+  vi.mocked(png.toPng).mockRejectedValueOnce(new RangeError('Array buffer allocation failed'));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const user = await openExport();
   await go(user);
-  expect(await dialog().findByRole('alert')).toHaveTextContent(/did not work/);
+  expect(await dialog().findByRole('alert')).toHaveTextContent('That did not work. The browser may be short of memory. Try fewer files, or a smaller size.');
   expect(downloads).toEqual([]);
   await go(user);
   await arrived();
@@ -288,4 +289,24 @@ test('without a new preview picture the file keeps the old one', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Download' }));
   await arrived();
   expect(strFromU8(inZip()['Thumbnails/thumbnail.png']!)).toBe('old');
+});
+
+test('only a font that cannot be loaded is blamed on the connection', async () => {
+  vi.spyOn(fonts, 'fontCss').mockRejectedValueOnce(new fonts.NoFont());
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const user = await openExport();
+  await go(user);
+  expect(await dialog().findByRole('alert')).toHaveTextContent('That did not work. Check the connection and try again.');
+});
+
+test('a selected topic without a match is not faded entirely', async () => {
+  const user = await openExport(SHEETS(), async user => {
+    await user.click(screen.getByRole('button', { name: 'x, 1 topic' }));
+    await user.click(topic('Finance'));
+  });
+  await user.click(radio('Selected topics (1 file)'));
+  await user.click(radio('SVG'));
+  await go(user);
+  await arrived();
+  expect(strFromU8(downloads[0]!.bytes)).not.toContain('opacity="0.2"');
 });

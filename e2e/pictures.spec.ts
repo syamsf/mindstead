@@ -31,12 +31,13 @@ test('pictures have exactly the size asked for, and nothing is loaded from elsew
   page.on('request', r => !/^(http:\/\/localhost:4173\/|blob:|data:)/.test(r.url()) && outside.push(r.url()));
   await openPage(page);
   for (const scale of [1, 2, 3]) {
-    const { w, h, width, height, corner } = await page.evaluate(([s, n]) => pictures.sizeAt(s, n), [sheet, scale] as const);
+    const { w, h, width, height, corner, last } = await page.evaluate(([s, n]) => pictures.sizeAt(s, n), [sheet, scale] as const);
     expect([width, height]).toEqual([w * scale, h * scale]);
     expect(corner[3]).toBe(255);
+    expect(last).toEqual(corner);
   }
-  const { corner } = await page.evaluate(s => pictures.sizeAt(s, 1, { isTransparent: true }), sheet);
-  expect(corner).toEqual([0, 0, 0, 0]);
+  const { corner, last } = await page.evaluate(s => pictures.sizeAt(s, 1, { isTransparent: true }), sheet);
+  expect([corner, last]).toEqual([[0, 0, 0, 0], [0, 0, 0, 0]]);
   expect(outside).toEqual([]);
 });
 
@@ -75,4 +76,22 @@ test('a browser that gives up on a picture counts as too large', async ({ page }
     HTMLCanvasElement.prototype.toBlob = callback => callback(null);
   });
   expect(await page.evaluate(() => pictures.outcome(100, 100, 1))).toBe('too large');
+});
+
+test('a picture that comes back empty, or cannot be read or stored, counts as too large', async ({ page }) => {
+  await openPage(page);
+  const outcomes = await page.evaluate(async () => {
+    const [canvas, image, blob] = [CanvasRenderingContext2D.prototype, HTMLImageElement.prototype, Blob.prototype];
+    const { drawImage } = canvas;
+    const { decode } = image;
+    canvas.drawImage = () => {};
+    const empty = await pictures.outcome(100, 100, 1);
+    canvas.drawImage = drawImage;
+    image.decode = () => Promise.reject(new DOMException('', 'EncodingError'));
+    const unread = await pictures.outcome(100, 100, 1);
+    image.decode = decode;
+    blob.arrayBuffer = () => Promise.reject(new RangeError('Array buffer allocation failed'));
+    return [empty, unread, await pictures.outcome(100, 100, 1)];
+  });
+  expect(outcomes).toEqual(['too large', 'too large', 'too large']);
 });

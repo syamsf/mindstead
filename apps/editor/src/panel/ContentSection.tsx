@@ -20,7 +20,7 @@ import { MarkerIcon, MarkerPicker } from './MarkerPicker.tsx';
 type Plan = Extract<Task, { kind: 'plan' }>;
 
 /** Needs a React key made of the selected topics, so that what is half entered stays with them. */
-export function ContentSection({ sheet, nodes, onEdit, onDone }: SectionProps) {
+export function ContentSection({ sheet, nodes, onEdit }: SectionProps) {
   const keys = nodes.map(node => node.key);
   const topics = nodes.map(node => node.topic);
   const labels = [...new Set(topics.flatMap(labelsOf))];
@@ -39,7 +39,7 @@ export function ContentSection({ sheet, nodes, onEdit, onDone }: SectionProps) {
             </button>
           </span>
         ))}
-        <LabelField sheet={sheet} present={labels} onAdd={added => onEdit(current => addLabels(current, keys, added))} onDone={onDone} />
+        <LabelField sheet={sheet} present={labels} onAdd={added => onEdit(current => addLabels(current, keys, added))} />
       </Row>
       <Row label="Markers">
         {markers.map(id => (
@@ -62,19 +62,19 @@ export function ContentSection({ sheet, nodes, onEdit, onDone }: SectionProps) {
         </button>
       </Row>
       {isPicking && <MarkerPicker active={markers.filter(isEverywhere)} onToggle={id => onEdit(current => toggleMarker(current, keys, id))} />}
-      <TaskFields tasks={topics.map(taskOf)} onChange={(change, merge) => onEdit(current => setTask(current, keys, change), merge)} />
+      <TaskFields tasks={topics.map(taskOf)} onChange={change => onEdit(current => setTask(current, keys, change))} />
     </Section>
   );
 }
 
-interface LabelFieldProps extends Pick<SectionProps, 'sheet' | 'onDone'> {
+interface LabelFieldProps extends Pick<SectionProps, 'sheet'> {
   present: string[];
   onAdd: (labels: string[]) => void;
 }
 
-function LabelField({ sheet, present, onAdd, onDone }: LabelFieldProps) {
+function LabelField({ sheet, present, onAdd }: LabelFieldProps) {
   const list = useId();
-  const { draft, change, finish } = useDraft(text => onAdd(text.split(',')));
+  const { draft, change, finish, onKeyDown } = useDraft(text => onAdd(text.split(',')));
   const suggestions = useMemo(() => {
     const used = new Set(allTopics(sheet).flatMap(labelsOf));
     return [...used].filter(label => !present.includes(label)).sort((a, b) => a.localeCompare(b));
@@ -97,11 +97,7 @@ function LabelField({ sheet, present, onAdd, onDone }: LabelFieldProps) {
         onBlur={finish}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-          if (event.key === 'Enter') finish();
-          if (event.key === 'Escape') {
-            change(null);
-            onDone();
-          }
+          onKeyDown(event);
         }}
       />
       <datalist id={list}>
@@ -121,14 +117,14 @@ const KINDS = [
 
 interface TaskFieldsProps {
   tasks: (Task | null)[];
-  onChange: (change: (task: Task | null) => Task | null, merge?: string) => void;
+  onChange: (change: (task: Task | null) => Task | null) => void;
 }
 
 function TaskFields({ tasks, onChange }: TaskFieldsProps) {
   const kind = common(tasks.map(task => task?.kind ?? 'none'));
   const plans = tasks.filter(task => task?.kind === 'plan');
   const checks = tasks.filter(task => task?.kind === 'check');
-  const setPlan = (change: Partial<Plan>, merge?: string) => onChange(task => (task?.kind === 'plan' ? { ...task, ...change } : task), merge);
+  const setPlan = (change: Partial<Plan>) => onChange(task => (task?.kind === 'plan' ? { ...task, ...change } : task));
   return (
     <>
       <Row label="Task">
@@ -153,10 +149,10 @@ function TaskFields({ tasks, onChange }: TaskFieldsProps) {
       {kind === 'plan' && (
         <>
           <Row label="Start">
-            <DateField label="Start" value={common(plans.map(task => task.start))} onChange={(start, merge) => setPlan({ start }, merge)} />
+            <DateField label="Start" value={common(plans.map(task => task.start))} onChange={start => setPlan({ start })} />
           </Row>
           <Row label="Due">
-            <DateField label="Due" value={common(plans.map(task => task.due))} onChange={(due, merge) => setPlan({ due }, merge)} />
+            <DateField label="Due" value={common(plans.map(task => task.due))} onChange={due => setPlan({ due })} />
           </Row>
           <Row label="Progress">
             <PercentField label="Progress" value={common(plans.map(task => Math.round(task.progress * 100)))} onChange={value => setPlan({ progress: value / 100 })} />

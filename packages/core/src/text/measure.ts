@@ -1,6 +1,6 @@
 import { FALLBACK_FONTS, type TopicStyle } from '../style/resolve.ts';
 import { dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from '../topic/content.ts';
-import type { TopicKind } from '../topic/tree.ts';
+import { titleOf, type TopicKind } from '../topic/tree.ts';
 import type { Topic } from '../xmind/types.ts';
 
 export interface FontSpec {
@@ -158,7 +158,7 @@ export function measureTopic(
     italic: style.italic,
   };
   const widthOf = (s: string) => measure(s, font);
-  const text = typeof topic.title === 'string' ? topic.title : '';
+  const text = titleOf(topic);
   const lines = wrapText(text, maxTextWidth(topic), widthOf);
   const lineHeight = style.fontSize * LINE_HEIGHT;
   const task = taskOf(topic);

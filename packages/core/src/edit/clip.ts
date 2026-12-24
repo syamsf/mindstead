@@ -1,6 +1,6 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { outermost, rawChildren, topicAt } from '../topic/path.ts';
-import { attached } from '../topic/tree.ts';
+import { attached, titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Topic, Workbook } from '../xmind/types.ts';
 import { newId } from './id.ts';
@@ -166,7 +166,7 @@ export function withManifest(entries: Workbook['entries'], names: string[]): Wor
 export function topicsToText(topics: Topic[]): string {
   const lines: string[] = [];
   function write(topic: Topic, level: number) {
-    const title = typeof topic.title === 'string' ? topic.title : '';
+    const title = titleOf(topic);
     lines.push('\t'.repeat(level) + onOneLine(title));
     for (const child of attached(topic)) write(child, level + 1);
   }

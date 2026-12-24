@@ -93,6 +93,13 @@ describe('branch colors', () => {
     expect(own(setBranchColor(before, ['r.0'], '#223A5E'), 'r.0')).toMatchObject({ 'svg:fill': '#ABCDEF', 'line-color': '#223A5E' });
   });
 
+  test('leave a fill alone that somebody chose, also in the color of the branch', () => {
+    const chosen = setTopicStyle(sheet, ['r.0.0'], { fill: '#d9534a', textColor: '#ffffff' })!.sheet;
+    const red = setBranchColor(chosen, ['r.0.0'], '#d9534a')!.sheet;
+    expect(own(setBranchColor(red, ['r.0.0'], '#3f73c9'), 'r.0.0')).toEqual({ 'svg:fill': '#D9534A', 'fill-pattern': 'solid', 'fo:color': '#FFFFFF', 'line-color': '#3F73C9' });
+    expect(own(resetStyle(red, ['r.0.0']), 'r.0.0')).toEqual({ 'line-color': '#D9534A' });
+  });
+
   test('change only the line where the fill follows it anyway', () => {
     const inherited: Sheet = { ...white, theme: { ...white.theme, mainTopic: { properties: { 'svg:fill': 'inherited', 'fill-pattern': 'solid' } } } };
     expect(own(setBranchColor(inherited, ['r.0'], '#223A5E'), 'r.0')).toEqual({ 'line-color': '#223A5E' });

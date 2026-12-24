@@ -822,23 +822,23 @@ dialog fieldset {
   border: 0;
 }
 
-.choices {
+.options {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
 }
 
-.choices:has(.choices-label) {
+.options:has(.options-label) {
   flex-wrap: nowrap;
 }
 
-.choices-label {
+.options-label {
   flex: none;
   width: 52px;
   color: var(--quiet);
 }
 
-.choices-list {
+.options-list {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -846,19 +846,19 @@ dialog fieldset {
   gap: 6px 16px;
 }
 
-.choices-list.column {
+.options-list.column {
   flex-direction: column;
 }
 
-.choices .check {
+.options .check {
   margin: 0;
 }
 
-.choices .check:has(:disabled) {
+.options .check:has(:disabled) {
   color: var(--quiet);
 }
 
-.choices .check input {
+.options .check input {
   margin: 0;
 }
 

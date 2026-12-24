@@ -2,6 +2,7 @@ import { zipSync } from 'fflate';
 import { sheetTitle } from '../edit/sheets.ts';
 import { boundsOf, type Scene } from '../scene/build.ts';
 import { isWithin, outermost, rawChildren, topicAt } from '../topic/path.ts';
+import { titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import { ALREADY_COMPRESSED } from '../xmind/save.ts';
 import type { Workbook } from '../xmind/types.ts';
@@ -28,7 +29,7 @@ interface View {
 
 export function piecesOf({ workbook, sheetIndex, root, selection }: View, name: string, what: What): Piece[] {
   const sheet = workbook.sheets[sheetIndex]!;
-  const titleAt = (key: string) => topicAt(sheet, key)?.title ?? '';
+  const titleAt = (key: string) => titleOf(topicAt(sheet, key));
   switch (what) {
     case 'map':
       return [{ name: root === 'r' ? name : titleAt(root), sheetIndex, root, crop: null }];

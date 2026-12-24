@@ -1,6 +1,7 @@
 import { piecesOf, type What } from '@mindmap/core';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog } from './Dialog.tsx';
+import { NoFont } from './export/fonts.ts';
 import { DoesNotFit, pictureSizes, runExport, type Choices, type Format, type View } from './export/run.ts';
 import { download } from './files.ts';
 
@@ -14,7 +15,7 @@ type State =
   | { kind: 'choosing' }
   | { kind: 'busy'; number: number; total: number }
   | { kind: 'too-large'; scale: number; file: string | null; works: number | null }
-  | { kind: 'failed' };
+  | { kind: 'failed'; isOffline: boolean };
 
 const FORMATS: { value: Format; label: string }[] = [
   { value: 'png', label: 'PNG' },
@@ -57,7 +58,7 @@ export function ExportDialog({ view, name, onClose }: Props) {
       if (controller.signal.aborted) return setState({ kind: 'choosing' });
       if (error instanceof DoesNotFit) return setState({ kind: 'too-large', scale: chosen.scale, file: error.file, works: error.works });
       console.warn('The export failed', error);
-      setState({ kind: 'failed' });
+      setState({ kind: 'failed', isOffline: error instanceof NoFont });
     } finally {
       running.current = null;
     }
@@ -107,7 +108,7 @@ export function ExportDialog({ view, name, onClose }: Props) {
             </Group>
           )}
           {isPicture && (
-            <div className="choices">
+            <div className="options">
               <label className="check">
                 <input type="checkbox" checked={choices.isTransparent} onChange={event => choose({ isTransparent: event.target.checked })} />
                 Transparent background
@@ -138,7 +139,8 @@ export function ExportDialog({ view, name, onClose }: Props) {
         )}
         {state.kind === 'failed' && (
           <p className="problem" role="alert">
-            That did not work. Check the connection and try again.
+            That did not work.{' '}
+            {state.isOffline ? 'Check the connection and try again.' : 'The browser may be short of memory. Try fewer files, or a smaller size.'}
           </p>
         )}
         <div className="dialog-buttons">
@@ -179,9 +181,9 @@ function Pixels({ view, name, what, scale }: { view: View; name: string; what: W
 
 function Group({ label, isColumn = false, children }: { label: string; isColumn?: boolean; children: ReactNode }) {
   return (
-    <div className="choices" role="radiogroup" aria-label={label}>
-      <span className="choices-label">{label}</span>
-      <div className={isColumn ? 'choices-list column' : 'choices-list'}>{children}</div>
+    <div className="options" role="radiogroup" aria-label={label}>
+      <span className="options-label">{label}</span>
+      <div className={isColumn ? 'options-list column' : 'options-list'}>{children}</div>
     </div>
   );
 }
