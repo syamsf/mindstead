@@ -1,4 +1,4 @@
-import { drawBack, drawBrackets, drawEdge, FADED, isWithin, type ContentFlag, type Highlight, type Place, type Rect, type Scene, type SceneGroup } from '@mindmap/core';
+import { drawBack, drawBrackets, drawEdge, drawFront, FADED, isWithin, partOf, titleOf, type ContentFlag, type Highlight, type Place, type Rect, type Scene, type SceneGroup, type SceneRelationship } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import type { LinkState } from './links.ts';
 import { Shapes } from './Shapes.tsx';
@@ -20,6 +20,10 @@ interface Props {
   onMove: (keys: string[], to: Place) => void;
   onEditTitle: (key: string) => void;
   onAddFloating: (center: { x: number; y: number }) => void;
+  /** The topic a relationship starts at, while the other one is being chosen. */
+  relatingFrom: string | null;
+  /** The key of the other topic, or null to give up. */
+  onRelate: (key: string | null) => void;
   /** Must stay the same function, or every topic is drawn again. */
   onFold: (key: string, isFolded: boolean) => void;
   /** Called for the checkbox on a topic. Must stay the same function as well. */
@@ -33,9 +37,9 @@ interface Props {
 }
 
 export function MapView({ scene, highlight, onFold, onTick, onFlag, target, links, ...props }: Props) {
-  const { selection, viewport, onViewport } = props;
+  const { selection, viewport, onViewport, relatingFrom } = props;
   const svg = useRef<SVGSVGElement>(null);
-  const { picture, isSpaceHeld, handlers } = usePointer({ view: svg, scene, ...props });
+  const { picture, aim, isSpaceHeld, handlers } = usePointer({ view: svg, scene, ...props });
 
   useEffect(() => {
     const element = svg.current?.parentElement; // so that it also works over the title field
@@ -67,14 +71,20 @@ export function MapView({ scene, highlight, onFold, onTick, onFlag, target, link
     return new Set(dragged && keys.filter(key => dragged.some(top => isWithin(key, top))));
   }, [scene, dragged]);
 
+  const start = relatingFrom === null ? undefined : scene.nodes.find(node => node.key === relatingFrom);
   const targeted = target === null ? undefined : scene.nodes.find(node => node.key === target);
 
   return (
-    <svg ref={svg} className="map" data-space={isSpaceHeld} style={{ background: scene.background }} {...handlers}>
+    <svg ref={svg} className="map" data-space={isSpaceHeld} data-choosing={start !== undefined} style={{ background: scene.background }} {...handlers}>
       <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
         <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} onFold={onFold} onTick={onTick} onFlag={onFlag} links={links} />
         {targeted && <rect className="drop-target" {...outlineOf(targeted.box)} />}
       </g>
+      {start && aim && (
+        <g className="drag" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
+          <path className="aim" d={`M${start.box.x + start.box.w / 2} ${start.box.y + start.box.h / 2}L${aim.x} ${aim.y}`} />
+        </g>
+      )}
       {picture && (
         <g className="drag" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
           <Drag scene={scene} picture={picture} scale={viewport.scale} />
@@ -101,6 +111,9 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
       ))}
       <Shapes shapes={drawBrackets(scene)} />
       {scene.groups.map((group, i) => group.kind === 'boundary' && <Frame key={`${group.key} ${i}`} group={group} isSelected={selected.has(group.key)} />)}
+      {scene.relationships.map(line => (
+        <Line key={line.key} scene={scene} line={line} isSelected={selected.has(line.key)} />
+      ))}
       {scene.nodes.map(node => (
         <TopicNode
           key={node.key}
@@ -116,6 +129,9 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
           onFlag={onFlag}
         />
       ))}
+      <g className="front">
+        <Shapes shapes={drawFront(scene)} />
+      </g>
     </>
   );
 });
@@ -128,6 +144,20 @@ function Frame({ group: { key, rect, title, text }, isSelected }: { group: Scene
       <rect className="part-line" x={x} y={y} width={w} height={h} rx={8} />
       {title && <rect className="part-tab" x={title.x} y={title.y} width={title.w} height={title.h} />}
       {isSelected && <rect className="selection" {...outlineOf(rect)} />}
+    </g>
+  );
+}
+
+/** Takes clicks on a relationship. It is beneath the topics, so that it never takes a click meant for one of them. */
+function Line({ scene, line: { key, from, to, d, label }, isSelected }: { scene: Scene; line: SceneRelationship; isSelected: boolean }) {
+  const nameOf = (end: string) => (partOf(end) ? 'a boundary' : `“${titleOf(scene.nodes.find(node => node.key === end)?.topic)}”`);
+  const name = label ? ` “${label.lines.join(' ')}”` : '';
+  return (
+    <g data-part={key} role="group" aria-label={`Relationship${name} from ${nameOf(from)} to ${nameOf(to)}`}>
+      {isSelected && <path className="selection-line" d={d} />}
+      <path className="part-line" d={d} />
+      {label && <rect className="part-tab" x={label.rect.x} y={label.rect.y} width={label.rect.w} height={label.rect.h} />}
+      {isSelected && label && <rect className="selection" {...outlineOf(label.rect)} />}
     </g>
   );
 }

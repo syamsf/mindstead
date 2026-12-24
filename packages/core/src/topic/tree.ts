@@ -45,17 +45,17 @@ export function countHidden(topic: Topic): number {
   return childrenOf(topic).reduce((sum, child) => sum + (child.list === 'callout' ? 0 : countAll(child)), 0);
 }
 
-export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
+/** `isCutOff` says whether a relationship leads from this topic to something that is not shown. */
+export function contentFlags(topic: Topic, isCutOff = false): ContentFlag[] {
   const href = typeof topic.href === 'string' ? topic.href : '';
   const isAttachment = href.startsWith('xap:');
   const hasExtension = (provider: string) => objectsIn(topic.extensions).some(e => e.provider === provider);
-  const isLinked = (end: unknown) => topic.id !== undefined && end === topic.id;
 
   const present: Record<ContentFlag, boolean> = {
     note: hasNote(topic.notes) && shownNote(topic) === '',
     link: href !== '' && !isAttachment,
     attachment: isAttachment,
-    relationship: objectsIn(sheet.relationships).some(r => isLinked(r.end1Id) || isLinked(r.end2Id)),
+    relationship: isCutOff,
     audio: hasExtension('org.xmind.ui.audionotes'),
   };
   return (Object.keys(present) as ContentFlag[]).filter(flag => present[flag]);

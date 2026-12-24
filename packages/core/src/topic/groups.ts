@@ -1,6 +1,6 @@
 import { isObject, objectsIn } from '../xmind/guards.ts';
-import type { Topic } from '../xmind/types.ts';
-import { isTopicKey, listOf, parentKey, rawChildren } from './path.ts';
+import type { Sheet, Topic } from '../xmind/types.ts';
+import { childrenOf, isTopicKey, listOf, parentKey, rawChildren } from './path.ts';
 
 /** Some subtopics in a row. The positions are those in `attached`, both included. */
 export interface Range {
@@ -96,4 +96,35 @@ export function goesWith(moving: string[], key: string, topicAt: (key: string) =
     if (members.every((topic, i) => !isObject(topic) || moving.includes(`${above}.${summary.from + i}`))) return true;
   }
   return false;
+}
+
+/** The key of the topic that holds a boundary, or of the topic itself. */
+export function ownerOf(key: string): string {
+  const part = partOf(key);
+  return part?.kind === 'boundary' ? part.topic : key;
+}
+
+export interface Relationship {
+  /** Its position in `relationships`. */
+  index: number;
+  /** The keys of the topics or boundaries it joins. Null for one that does not exist. */
+  from: string | null;
+  to: string | null;
+}
+
+/** Where relationships end. The id of a summary stands for its topic, and an id that is there twice for the first with it. */
+export function relationshipsOf(sheet: Sheet): Relationship[] {
+  const entries = listed(sheet.relationships);
+  if (entries.length === 0) return [];
+  const places = new Map<unknown, string>();
+  const add = (id: unknown, key: string) => id !== undefined && !places.has(id) && places.set(id, key);
+  const found: [string, Topic][] = [['r', sheet.rootTopic]];
+  for (const [i, topic] of rawChildren(sheet.rootTopic, 'detached').entries()) if (isObject(topic)) found.push([`f${i}`, topic]);
+  for (const [key, topic] of found) { // the list grows while it is walked
+    add(topic.id, key);
+    for (const [{ id }, i] of listed(topic.boundaries)) add(id, `boundary:${key}:${i}`);
+    for (const summary of summariesOf(topic)) add((topic.summaries as Topic[])[summary.index]!.id, `${key}.${summary.key}`);
+    for (const child of childrenOf(topic)) found.push([`${key}.${child.step}`, child.topic]);
+  }
+  return entries.map(([{ end1Id, end2Id }, index]) => ({ index, from: places.get(end1Id) ?? null, to: places.get(end2Id) ?? null }));
 }

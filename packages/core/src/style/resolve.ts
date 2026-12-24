@@ -153,31 +153,47 @@ export interface GroupStyle {
   shape: 'brace' | 'square';
 }
 
+export type Arrow = 'none' | 'triangle';
+
+export type RelationshipStyle = GroupStyle & { start: Arrow; end: Arrow };
+
 const BOUNDARY_COLOR = '#9aa3ab';
 /** XMind shows only this much of a boundary's fill, so that topics on it stay readable. */
 const [SHEER, DEFAULT_SHEER] = [0.2, 0.12];
 
-export function resolveGroupStyle(sheet: Sheet, kind: 'boundary' | 'summary', own: unknown): GroupStyle {
+export function resolveGroupStyle(sheet: Sheet, kind: 'boundary' | 'summary' | 'relationship', own: unknown): GroupStyle {
   const background = sheetBackground(sheet);
   const [first, themed] = [propertiesOf(own), propertiesOf(sheet.theme?.[kind])];
   const pick = <T>(key: string, parse: (value: unknown) => T | null): T | null => parse(first[key]) ?? parse(themed[key]);
   const isBoundary = kind === 'boundary';
-  const color = pick('line-color', value => parseSheerColor(value, background)) ?? (isBoundary ? BOUNDARY_COLOR : readableOn(background));
+  const isGray = kind !== 'summary';
+  const color = pick('line-color', value => parseSheerColor(value, background)) ?? (isGray ? BOUNDARY_COLOR : readableOn(background));
   const fill = pick('svg:fill', parseFill);
   const isFilled = isBoundary && fill !== 'none' && pick('fill-pattern', parseKeyword) !== 'none';
   const fonts = pick('fo:font-family', parseFontNames);
   return {
     color,
     width: clamp(pick('line-width', parseSize) ?? (isBoundary ? 1.5 : 2), 0, 20),
-    dash: pick('line-pattern', parseDash) ?? (isBoundary ? 'dash' : 'solid'),
+    dash: pick('line-pattern', parseDash) ?? (isGray ? 'dash' : 'solid'),
     fill: !isFilled ? null : fill === null ? mix(BOUNDARY_COLOR, background, DEFAULT_SHEER) : mix(fill, background, SHEER),
     chosenFill: isFilled ? (fill ?? BOUNDARY_COLOR) : null,
-    textColor: pick('fo:color', parseColor) ?? readableOn(color),
+    textColor: pick('fo:color', parseColor) ?? readableOn(isBoundary ? color : background),
     fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
-    fontSize: clamp(pick('fo:font-size', parseSize) ?? 11, 6, 60),
+    fontSize: clamp(pick('fo:font-size', parseSize) ?? (isBoundary ? 11 : 12), 6, 60),
     fontWeight: pick('fo:font-weight', parseWeight) ?? 400,
     shape: pick('shape-class', lastSegment) === 'square' ? 'square' : 'brace',
   };
+}
+
+export function resolveRelationshipStyle(sheet: Sheet, own: unknown): RelationshipStyle {
+  const group = resolveGroupStyle(sheet, 'relationship', own);
+  const [first, themed] = [propertiesOf(own), propertiesOf(sheet.theme?.relationship)];
+  const arrow = (key: string) => {
+    const name = lastSegment(first[key]) ?? lastSegment(themed[key]);
+    // Every kind of arrow is drawn as a triangle. "Attached" is a line that just touches.
+    return name === null ? null : name === 'none' || name === 'attached' ? 'none' : 'triangle';
+  };
+  return { ...group, start: arrow('arrow-begin-class') ?? 'none', end: arrow('arrow-end-class') ?? 'triangle' };
 }
 
 /** 'handdrawn-dash' -> 'dash' */

@@ -1,15 +1,17 @@
 import { layoutSheet } from '../layout/sheet.ts';
 import { titleBox, type Box } from '../layout/tree.ts';
-import { resolveGroupStyle, sheetBackground, type GroupStyle, type TopicStyle } from '../style/resolve.ts';
+import { resolveGroupStyle, resolveRelationshipStyle, sheetBackground, type GroupStyle, type TopicStyle } from '../style/resolve.ts';
 import { styledTopics } from '../style/tree.ts';
 import { measureGroupTitle, measureTopic, type ImageSizeOf, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
 import { attached, contentFlags, countHidden, isFolded, titleOf, type ContentFlag, type TopicKind } from '../topic/tree.ts';
-import { summariesOf } from '../topic/groups.ts';
+import { boundariesOf, partOf, relationshipsOf, summariesOf } from '../topic/groups.ts';
+import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { BADGE_LINE, badgeBox, badgeRoom } from './draw.ts';
 import { edgePath } from './edge.ts';
+import { placeRelationship, type SceneRelationship } from './relationship.ts';
 
-export type { Rect };
+export type { Rect, SceneRelationship };
 
 export interface SceneNode {
   /** Where the topic is in the file, see topic/path.ts. */
@@ -63,15 +65,20 @@ export interface Scene {
   edges: SceneEdge[];
   /** Those further back come first. */
   groups: SceneGroup[];
+  /** Those with both ends in view. */
+  relationships: SceneRelationship[];
   bounds: Rect;
   unsupported: string[];
 }
 
 /** With another `root`, only that topic and what is beneath it, looking the same as in the whole map. */
 export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', imageSizeOf?: ImageSizeOf): Scene {
-  const topics = styledTopics(sheet, root).map(styled => {
+  const styles = styledTopics(sheet, root);
+  const relationships = relationshipsOf(sheet);
+  const cutOff = endsAlone(relationships, new Map(styles.map(({ key, topic }) => [key, topic])));
+  const topics = styles.map(styled => {
     const { topic, kind, style } = styled;
-    const flags = contentFlags(topic, sheet);
+    const flags = contentFlags(topic, cutOff.has(styled.key));
     const hiddenCount = styled.key !== root && isFolded(topic) ? countHidden(topic) : 0;
     return { ...styled, flags, hiddenCount, size: measureTopic(topic, kind, style, flags.length, measure, imageSizeOf) };
   });
@@ -113,7 +120,41 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
     const leadsTo = step === undefined ? null : `${key}.${step}`;
     return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side, leadsTo };
   });
-  return { root, background: sheetBackground(sheet), nodes: all, edges, groups, bounds: boundsOf(all, groups), unsupported };
+
+  const endAt = (key: string | null) => {
+    const node = key === null ? undefined : nodes.get(key);
+    const group = groups.find(each => each.kind === 'boundary' && each.key === key);
+    return node ? { key: node.key, rect: node.box, side: node.kind === 'central' ? null : node.box.side } : group && { key: group.key, rect: group.rect, side: group.side };
+  };
+  const lines = relationships.flatMap(({ index, from, to }) => {
+    const [start, end] = [endAt(from), endAt(to)];
+    const entry = sheet.relationships![index] as Topic;
+    if (!start || !end) return [];
+    return [placeRelationship(`relationship:${index}`, start, end, bendsOf(entry.controlPoints), titleOf(entry), resolveRelationshipStyle(sheet, entry.style), measure)];
+  });
+  return { root, background: sheetBackground(sheet), nodes: all, edges, groups, relationships: lines, bounds: boundsOf(all, groups, lines), unsupported };
+}
+
+/** The keys of the topics in view from which a relationship leads to something that is not. */
+function endsAlone(relationships: ReturnType<typeof relationshipsOf>, shown: Map<string, Topic>): Set<string | null> {
+  function isShown(key: string | null): boolean {
+    const part = key === null ? null : partOf(key);
+    if (part?.kind !== 'boundary') return key !== null && shown.has(key);
+    const owner = shown.get(part.topic);
+    if (!owner) return false;
+    const boundary = boundariesOf(owner).find(({ index }) => index === part.index);
+    return !boundary || Array.from({ length: boundary.to - boundary.from + 1 }, (_, i) => `${part.topic}.${boundary.from + i}`).some(each => shown.has(each));
+  }
+  return new Set(relationships.flatMap(({ from, to }) => (isShown(from) === isShown(to) ? [] : [isShown(from) ? from : to])));
+}
+
+/** Bends are kept as `{ '0': { x, y }, '1': { x, y } }`, seen from the center of each end. Other forms are not understood. */
+function bendsOf(value: unknown): [Rect | null, Rect | null] {
+  const bend = (which: '0' | '1') => {
+    const point = isObject(value) ? value[which] : undefined;
+    return isObject(point) && Number.isFinite(point.x) && Number.isFinite(point.y) ? (point as unknown as Rect) : null;
+  };
+  return [bend('0'), bend('1')];
 }
 
 /** Where the title of a boundary goes if it is this one, in full. */
@@ -121,7 +162,7 @@ export function groupTitleBox({ rect, style, side }: SceneGroup, title: string, 
   return titleBox(rect, measureGroupTitle(title, style, measure, Infinity) ?? measureGroupTitle('M', style, measure)!, side);
 }
 
-export function boundsOf(nodes: SceneNode[], groups: SceneGroup[]): Rect {
+export function boundsOf(nodes: SceneNode[], groups: SceneGroup[], relationships: SceneRelationship[]): Rect {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   function include({ x, y, w, h }: Rect, border: number) {
     left = Math.min(left, x - border / 2);
@@ -139,5 +180,6 @@ export function boundsOf(nodes: SceneNode[], groups: SceneGroup[]): Rect {
     include(rect, style.width);
     if (title) include(title, 0);
   }
+  for (const line of relationships) include(line.bounds, 0);
   return { x: left, y: top, w: right - left, h: bottom - top };
 }

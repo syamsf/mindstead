@@ -1,10 +1,10 @@
 import { boundariesOf, masterBoundariesOf, partOf, summariesOf, type Range } from '../topic/groups.ts';
-import { indexIn, listOf, outermost, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
+import { indexIn, keyOfId, listOf, outermost, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
 import { titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { withoutDeadRelationships } from './arrange.ts';
-import { onOneLine } from './clip.ts';
+import { LINE_END, onOneLine } from './clip.ts';
 import { newId } from './id.ts';
 import { propertiesFor, withChanges } from './style.ts';
 import { setTitle, type Edit } from './topics.ts';
@@ -52,6 +52,23 @@ export function addSummary(sheet: Sheet, keys: string[]): Edit | null {
     selection.push(`${key}.s${topics.length}`);
   }
   return selection.length === 0 ? null : { sheet: next, selection };
+}
+
+/** Joins two topics with a line from the first to the second. */
+export function relate(sheet: Sheet, from: string, to: string): Edit | null {
+  if (from === to || !topicAt(sheet, from) || !topicAt(sheet, to)) return null;
+  let next = sheet;
+  const [end1Id, end2Id] = [from, to].map(key => {
+    const { id } = topicAt(next, key)!;
+    // An id that is there twice leads to the first topic with it.
+    if (id !== undefined && keyOfId(next, id) === key) return id;
+    const own = newId();
+    next = replaceTopic(next, key, topic => ({ ...topic, id: own }));
+    return own;
+  });
+  const relationships = listIn(sheet.relationships);
+  next = { ...next, relationships: [...relationships, { id: newId(), end1Id, end2Id }] };
+  return { sheet: next, selection: [`relationship:${relationships.length}`] };
 }
 
 /** Whether a topic is not one of several in a row: the central one, floating ones, summary topics and callouts. */
@@ -104,11 +121,13 @@ function changePart(sheet: Sheet, key: string, change: (entry: Entry) => Entry |
 
 /** An empty title takes it away. */
 export function setPartTitle(sheet: Sheet, part: string, title: string): Edit | null {
-  const line = onOneLine(title).trim();
+  // A boundary has one line for it, and a relationship as many as are needed.
+  const inLines = () => title.split(LINE_END).map(line => line.trim()).join('\n').trim();
+  const text = partOf(part)?.kind === 'relationship' ? inLines() : onOneLine(title).trim();
   const next = changePart(sheet, part, entry => {
-    if (titleOf(entry as Topic) === line) return entry;
+    if (titleOf(entry as Topic) === text) return entry;
     const { title: _, attributedTitle: _styled, ...rest } = entry;
-    return line === '' ? rest : { ...rest, title: line };
+    return text === '' ? rest : { ...rest, title: text };
   });
   return next && { sheet: next, selection: [part] };
 }

@@ -141,7 +141,7 @@ test('a callout is above its topic', () => {
 
 test('contents that are drawn have no icon any more', () => {
   const topic = { ...summed(t('p', t('a')), '(0,0)'), boundaries: [{ range: '(0,0)' }] };
-  expect(contentFlags({ ...topic, children: { ...topic.children, callout: [t('c')] } }, { rootTopic: {} })).toEqual([]);
+  expect(contentFlags({ ...topic, children: { ...topic.children, callout: [t('c')] } })).toEqual([]);
 });
 
 test('nothing in a file about groups can stop a map from being drawn', () => {
@@ -232,7 +232,7 @@ test('maps without groups look as they did before there were any', () => {
   for (const [name, expected] of Object.entries(recorded)) {
     const [file, index] = name.split(' ') as [string, string];
     const sheet = openXmind(fixture(file)).sheets[Number(index)]!;
-    const { nodes } = buildScene({ ...sheet, rootTopic: strip(sheet.rootTopic) }, measure);
+    const { nodes } = buildScene({ ...sheet, relationships: [], rootTopic: strip(sheet.rootTopic) }, measure);
     expect(nodes.map(({ key, box }) => `${key} ${[box.x, box.y, box.w, box.h].map(round).join(' ')}`)).toEqual(expected);
   }
 });

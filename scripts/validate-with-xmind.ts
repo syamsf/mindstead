@@ -23,6 +23,7 @@ import {
   openXmind,
   pieceWorkbook,
   pasteTopics,
+  relate,
   renameSheet,
   saveXmind,
   setBracketStyle,
@@ -85,6 +86,10 @@ function edited(workbook: Workbook): Workbook {
   const [sum] = moment.selection as [string];
   edit('color the bracket', s => setBracketStyle(s, sum, { color: '#ff0000', width: 3 }));
   edit('add to the summary', s => addChild(s, sum));
+  edit('add a relationship', s => relate(s, 'r.0', 'f0'));
+  const [line] = moment.selection as [string];
+  edit('name the relationship', s => setPartTitle(s, line, 'in two\nlines'));
+  edit('color the relationship', s => setPartStyle(s, line, { color: '#ff0000', width: 3, dash: 'solid' }));
   edit('collapse', s => setFolded(s, ['r.0'], true));
   const clip = copyTopics(moment.workbook, moment.sheetIndex, ['r']);
   const pasted = need(pasteTopics(moment.workbook, moment.sheetIndex, 'f0', clip), 'paste');

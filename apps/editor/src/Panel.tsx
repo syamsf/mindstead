@@ -1,4 +1,4 @@
-import type { Edit, SceneGroup, SceneNode, Sheet } from '@mindmap/core';
+import type { Edit, SceneGroup, SceneNode, SceneRelationship, Sheet } from '@mindmap/core';
 import { useRef, type ReactNode, type Ref } from 'react';
 import { ColorSection } from './panel/ColorSection.tsx';
 import { ContentSection } from './panel/ContentSection.tsx';
@@ -22,8 +22,8 @@ export interface SectionProps {
 interface Props extends SectionProps {
   /** The boundaries and brackets on the map. */
   groups: SceneGroup[];
-  /** The selected boundary. */
-  part: SceneGroup | null;
+  /** The selected boundary or relationship. */
+  part: SceneGroup | SceneRelationship | null;
   onRemovePart: () => void;
   files: FileActions;
   links: LinkActions;
@@ -51,7 +51,7 @@ export function Panel({ children, files, links, equations, noteField, groups, pa
       onKeyDown={event => event.key === 'Escape' && onDone()}
       onChange={event => isMouse.current && chooses(event.target) && onDone()}
     >
-      {part && <PartSection key={part.key} {...props} group={part} onRemove={onRemovePart} />}
+      {part && <PartSection key={part.key} {...props} part={part} onRemove={onRemovePart} />}
       {brackets.length > 0 && <BracketSection {...props} groups={brackets} />}
       {nodes.some(node => node.kind !== 'central') && <ColorSection {...props} />}
       {nodes.length > 0 && (

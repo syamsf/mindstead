@@ -24,6 +24,7 @@ const TABLE: [string, Command][] = [
   ['Ctrl /', 'fold'],
   ['Ctrl Shift B', 'boundary'],
   ['Ctrl ]', 'summary'],
+  ['Ctrl Shift L', 'relate'],
   ['Ctrl z', 'undo'],
   ['Ctrl Shift Z', 'redo'],
   ['Ctrl y', 'redo'],

@@ -1,4 +1,4 @@
-import { isWithin, keyOfId, partOf, topicAt, type Moment, type Sheet } from '@mindmap/core';
+import { isWithin, keyOfId, ownerOf, partOf, relationshipsOf, topicAt, type Moment, type Sheet } from '@mindmap/core';
 
 /**
  * Which topic stays in the center after something changed, when only one branch is shown. `root` is its key
@@ -12,14 +12,17 @@ export function rootAfter(before: Moment, after: Moment, root: string): string {
   const isUnseen = old.rootTopic !== sheet.rootTopic && next === root && topicAt(old, root) === topicAt(sheet, next);
   if (isUnseen) return 'r';
   const { selection } = after;
-  const isElsewhere = selection.length > 0 && !selection.some(key => isInBranch(key, next));
+  const isElsewhere = selection.length > 0 && !selection.some(key => isInBranch(sheet, key, next));
   return isElsewhere ? 'r' : next;
 }
 
 /** Whether a topic, or something around topics, is part of the branch at `root`. */
-export function isInBranch(key: string, root: string): boolean {
+export function isInBranch(sheet: Sheet, key: string, root: string): boolean {
+  if (root === 'r') return true;
   const part = partOf(key);
-  return root === 'r' || isWithin(part?.kind === 'boundary' ? part.topic : key, root);
+  if (part?.kind !== 'relationship') return isWithin(ownerOf(key), root);
+  const relationship = relationshipsOf(sheet).find(({ index }) => index === part.index);
+  return [relationship?.from, relationship?.to].every(end => end != null && isWithin(ownerOf(end), root));
 }
 
 /** Undo can change which sheet is shown, and moving a sheet changes only its position. */

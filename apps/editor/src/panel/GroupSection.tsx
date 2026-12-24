@@ -1,4 +1,4 @@
-import { setBracketStyle, setPartStyle, setPartTitle, titleAt, type Edit, type PartPatch, type SceneGroup, type Sheet } from '@mindmap/core';
+import { setBracketStyle, setPartStyle, setPartTitle, titleAt, type Edit, type PartPatch, type SceneGroup, type SceneRelationship, type Sheet } from '@mindmap/core';
 import type { SectionProps } from '../Panel.tsx';
 import { ColorField, common, Row, SelectField, useDraft } from './fields.tsx';
 import { Section } from './Section.tsx';
@@ -12,15 +12,16 @@ const DASHES: { value: 'solid' | 'dash' | 'dot'; name: string }[] = [
 
 type GroupProps = Pick<SectionProps, 'sheet' | 'onEdit' | 'onDone'>;
 
-/** For the selected boundary. Needs its key as the React key. */
-export function PartSection({ sheet, group, onEdit, onDone, onRemove }: GroupProps & { group: SceneGroup; onRemove: () => void }) {
-  const { key, style } = group;
+/** For the selected boundary or relationship. Needs its key as the React key. */
+export function PartSection({ sheet, part, onEdit, onDone, onRemove }: GroupProps & { part: SceneGroup | SceneRelationship; onRemove: () => void }) {
+  const { key, style } = part;
+  const isBoundary = 'rect' in part;
   const title = titleAt(sheet, key);
   const { draft, change, finish, onKeyDown } = useDraft(text => onEdit(current => setPartTitle(current, key, text)));
   const set = (patch: PartPatch, merge?: string) => onEdit(current => setPartStyle(current, key, patch), merge);
   return (
     <Section
-      title="Boundary"
+      title={isBoundary ? 'Boundary' : 'Relationship'}
       id="part"
       action={
         <button type="button" className="small" onClick={onRemove}>
@@ -46,12 +47,14 @@ export function PartSection({ sheet, group, onEdit, onDone, onRemove }: GroupPro
         <SelectField label="Line style" value={style.dash} options={DASHES} onChange={dash => set({ dash })} />
         <SelectField label="Line width" value={style.width} options={WIDTHS} onChange={width => set({ width })} />
       </Row>
-      <Row label="Fill">
-        <ColorField label="Fill" value={style.chosenFill} onChange={(fill, merge) => set({ fill }, merge)} onDone={onDone} />
-        <button type="button" className="small" aria-label="No fill" aria-pressed={style.fill === null} onClick={() => set({ fill: 'none' })}>
-          None
-        </button>
-      </Row>
+      {isBoundary && (
+        <Row label="Fill">
+          <ColorField label="Fill" value={style.chosenFill} onChange={(fill, merge) => set({ fill }, merge)} onDone={onDone} />
+          <button type="button" className="small" aria-label="No fill" aria-pressed={style.fill === null} onClick={() => set({ fill: 'none' })}>
+            None
+          </button>
+        </Row>
+      )}
     </Section>
   );
 }

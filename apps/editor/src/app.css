@@ -347,6 +347,24 @@ p.problem {
   fill: transparent;
 }
 
+.selection-line {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 8;
+  opacity: 0.35;
+  pointer-events: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.front {
+  pointer-events: none;
+}
+
+.map[data-choosing='true'],
+.map[data-choosing='true'] * {
+  cursor: crosshair;
+}
+
 .part-line,
 .part-tab {
   cursor: pointer;
@@ -375,6 +393,11 @@ p.problem {
 .dragged {
   fill: color-mix(in srgb, var(--focus) 10%, transparent);
   stroke-width: 1.5;
+}
+
+.aim {
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
 }
 
 .drop-parent {

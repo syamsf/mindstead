@@ -2,7 +2,8 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import type { Topic } from '@mindmap/core';
-import { openMap, selected, t, titles, topic } from './helpers.tsx';
+import { buildXmind } from '../../../packages/core/test/helpers.ts';
+import { openFile, openMap, selected, t, titles, topic } from './helpers.tsx';
 
 const button = (name: string) => screen.getByRole('button', { name });
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('Topic text');
@@ -161,4 +162,107 @@ test('a boundary within a branch that is shown alone', async () => {
   expect(isSelected()).toBe(true);
   await user.keyboard('{Delete}');
   expect([names(), titles()]).toEqual([[], ['p', 'a', 'b']]);
+});
+
+const lines = () => [...document.querySelectorAll<SVGGElement>('[data-part^="relationship:"]')];
+const lineNames = () => lines().map(each => each.getAttribute('aria-label'));
+const isLineSelected = (at = 0) => lines()[at]!.querySelector('.selection-line') !== null;
+const joined = (): Topic & { id: string } => ({ ...t('root', { ...t('a', t('a0')), id: 'a' }, { ...t('b'), id: 'b' }, t('c')), id: 'r' });
+async function openJoined() {
+  const user = userEvent.setup();
+  await openFile('m.xmind', buildXmind([{ title: 'S', rootTopic: joined(), relationships: [{ id: 'x', end1Id: 'a', end2Id: 'b', title: 'why' }] }]));
+  await screen.findByRole('tree');
+  return user;
+}
+
+test('two selected topics are joined at once', async () => {
+  const user = userEvent.setup();
+  await openMap(t('root', t('a'), t('b'), t('c')));
+  expect(button('Relationship')).toBeDisabled();
+  await user.click(topic('b'));
+  await user.keyboard('{Shift>}');
+  await user.click(topic('a'));
+  await user.keyboard('{/Shift}');
+  await user.click(button('Relationship'));
+  expect([lineNames(), isLineSelected(), selected()]).toEqual([['Relationship from “b” to “a”'], true, []]);
+  await user.keyboard('sold here{Enter}');
+  expect(lineNames()).toEqual(['Relationship “sold here” from “b” to “a”']);
+  await user.keyboard('{Control>}a{/Control}');
+  expect(button('Relationship')).toBeDisabled(); // four topics
+});
+
+test('one selected topic is joined with the next one that is clicked', async () => {
+  const user = userEvent.setup();
+  await openMap(t('root', t('a'), t('b'), t('c')));
+  await user.click(topic('a'));
+  await user.click(button('Relationship'));
+  expect(button('Relationship')).toHaveAttribute('aria-pressed', 'true');
+  await user.click(topic('c'));
+  expect([lineNames(), isLineSelected()]).toEqual([['Relationship from “a” to “c”'], true]);
+  expect(button('Relationship')).toHaveAttribute('aria-pressed', 'false');
+  await user.click(topic('b'));
+  expect([selected(), lines().length]).toEqual([['b'], 1]);
+});
+
+test('choosing the other topic can be given up', async () => {
+  const user = userEvent.setup();
+  await openMap(t('root', t('a'), t('b'), t('c')));
+  const isChoosing = () => button('Relationship').getAttribute('aria-pressed') === 'true';
+  const start = async () => {
+    await user.click(topic('a'));
+    await user.keyboard('{Control>}{Shift>}L{/Shift}{/Control}');
+    expect(isChoosing()).toBe(true);
+  };
+  await start();
+  await user.keyboard('{Escape}');
+  expect([isChoosing(), selected()]).toEqual([false, ['a']]);
+  await start();
+  await user.click(screen.getByRole('tree').closest('svg')!);
+  expect([isChoosing(), selected()]).toEqual([false, ['a']]);
+  await start();
+  await user.click(topic('a'));
+  expect([isChoosing(), selected()]).toEqual([false, ['a']]);
+  await start();
+  await user.click(button('Relationship'));
+  expect(isChoosing()).toBe(false);
+  await start();
+  await user.keyboard('{ArrowDown}');
+  expect([isChoosing(), selected()]).toEqual([false, ['b']]);
+  await user.click(topic('a'));
+  expect(isChoosing()).toBe(false);
+  await start();
+  await user.keyboard('typed{Enter}');
+  expect([isChoosing(), selected(), lines()]).toEqual([false, ['typed'], []]);
+});
+
+test('a relationship is selected, renamed, styled and removed', async () => {
+  const user = await openJoined();
+  await user.click(lines()[0]!.querySelector('.part-line')!);
+  expect([isLineSelected(), selected()]).toEqual([true, []]);
+  await user.keyboard('{F2} not{Shift>}{Enter}{/Shift}now{Enter}');
+  expect(lineNames()).toEqual(['Relationship “why not now” from “a” to “b”']);
+  const section = within(panel().getByRole('region', { name: 'Relationship' }));
+  expect(section.queryByLabelText('Fill')).toBeNull();
+  fireEvent.change(section.getByLabelText('Color'), { target: { value: '#ff0000' } });
+  await user.selectOptions(section.getByLabelText('Line style'), 'Solid');
+  const drawn = document.querySelector('svg.map path[stroke="#ff0000"]')!;
+  expect([drawn.getAttribute('stroke-dasharray'), drawn.getAttribute('stroke-width')]).toEqual([null, '2']);
+  await user.keyboard('{ArrowLeft}');
+  expect(selected()).toEqual(['a']);
+  await user.click(lines()[0]!.querySelector('.part-line')!);
+  await user.keyboard('{Delete}');
+  expect([lines(), titles()]).toEqual([[], ['root', 'a', 'a0', 'b', 'c']]);
+  await user.keyboard('{Control>}z{/Control}');
+  expect([lines().length, isLineSelected()]).toEqual([1, true]);
+});
+
+test('a relationship to a topic that is out of sight has an icon instead', async () => {
+  const user = await openJoined();
+  const icon = (title: string) => topic(title).querySelector('title')?.textContent ?? null;
+  expect([icon('a'), icon('b')]).toEqual([null, null]);
+  await user.click(lines()[0]!.querySelector('.part-line')!);
+  await user.keyboard('{Escape}');
+  await user.click(topic('a'));
+  await user.click(button('Show branch only'));
+  expect([lines(), icon('a')]).toEqual([[], 'Is connected to a topic that is not shown']);
 });

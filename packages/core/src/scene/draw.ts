@@ -7,6 +7,7 @@ import { isOnCard, joinY } from './edge.ts';
 import { drawBack, drawBrackets } from './groups.ts';
 import { FADED, type Highlight } from './highlight.ts';
 import { drawCheck, drawMarker } from './icons.ts';
+import { drawFront } from './relationship.ts';
 
 /** One shape of a drawing. Attributes have the names React uses, such as `strokeWidth`. An `image` names its file as the map does, 'xap:resources/a.png'. */
 export interface Drawn {
@@ -18,7 +19,7 @@ export interface Drawn {
   children?: Drawn[];
 }
 
-export { drawBack, drawBrackets };
+export { drawBack, drawBrackets, drawFront };
 
 const INK = '#1d2329';
 const CORNER = 8;
@@ -32,7 +33,7 @@ const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
   note: { hint: 'Has a note', path: 'M2 4h10M2 7h10M2 10h6' },
   link: { hint: 'Has a link', path: 'M6 3H3v8h8V8M8 2.5h3.5V6M11.5 2.5L6.5 7.5' },
   attachment: { hint: 'Has an attached file', path: 'M10 5v5a3 3 0 0 1-6 0V4a2 2 0 0 1 4 0v5.5' },
-  relationship: { hint: 'Is connected to another topic', path: 'M2 10Q7 1 12 8M12 8l-.5-3.500M12 8L8.700 7' },
+  relationship: { hint: 'Is connected to a topic that is not shown', path: 'M2 10Q7 1 12 8M12 8l-.5-3.500M12 8L8.700 7' },
   audio: { hint: 'Has an audio note', path: 'M5 6V4a2 2 0 0 1 4 0v2a2 2 0 0 1-4 0M3 6.500a4 4 0 0 0 8 0M7 10.500V13' },
 };
 
@@ -48,7 +49,7 @@ export function drawScene(scene: Scene, highlight: Highlight | null = null): Dra
     const badge = drawBadge(node, scene, isHolding);
     return isHolding ? [...fade(node.key, topic), ...badge] : fade(node.key, [...topic, ...badge]);
   });
-  return [...drawBack(scene), ...scene.edges.flatMap(edge => fade(edge.key, [drawEdge(edge)])), ...drawBrackets(scene), ...topics];
+  return [...drawBack(scene), ...scene.edges.flatMap(edge => fade(edge.key, [drawEdge(edge)])), ...drawBrackets(scene), ...topics, ...drawFront(scene)];
 }
 
 /**

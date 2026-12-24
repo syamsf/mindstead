@@ -312,6 +312,15 @@ export function measureGroupTitle(title: string, style: GroupStyle, measure: Mea
   return { text, w: w + 2 * LABEL_PADDING, h: Math.max(20, style.fontSize * 1.5) };
 }
 
+/** The title of a relationship, on as many lines as it needs. */
+export function measureRelationshipTitle(title: string, style: GroupStyle, measure: MeasureText): { lines: string[]; lineHeight: number; w: number; h: number } | null {
+  if (title.trim() === '') return null;
+  const widthOf = (text: string) => measure(text, { family: style.fontFamily, size: style.fontSize, weight: style.fontWeight, italic: false });
+  const lines = wrapText(title.trim(), MAX_LABEL_WIDTH, widthOf);
+  const lineHeight = style.fontSize * LINE_HEIGHT;
+  return { lines, lineHeight, w: Math.max(...lines.map(widthOf)), h: lines.length * lineHeight };
+}
+
 /** On one line, and cut if it is very long. */
 function shorten(title: string, widthOf: (text: string) => number, longest = MAX_LABEL_WIDTH): { text: string; w: number } {
   const line = title.replace(/\s+/g, ' ').trim();

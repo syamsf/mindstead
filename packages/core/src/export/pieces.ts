@@ -2,6 +2,7 @@ import { zipSync } from 'fflate';
 import { sheetTitle } from '../edit/sheets.ts';
 import { boundsOf, type Scene } from '../scene/build.ts';
 import { isWithin, outermost, rawChildren, topicAt } from '../topic/path.ts';
+import { ownerOf } from '../topic/groups.ts';
 import { titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import { ALREADY_COMPRESSED } from '../xmind/save.ts';
@@ -49,7 +50,9 @@ export function cropScene(scene: Scene, key: string): Scene {
   const nodes = scene.nodes.filter(node => isWithin(node.key, key));
   const edges = scene.edges.filter(edge => edge.key !== key && isWithin(edge.key, key));
   const groups = scene.groups.filter(({ topic }) => isWithin(topic, key));
-  return { ...scene, nodes, edges, groups, bounds: boundsOf(nodes, groups) };
+  const isInside = (end: string) => isWithin(ownerOf(end), key);
+  const relationships = scene.relationships.filter(({ from, to }) => isInside(from) && isInside(to));
+  return { ...scene, nodes, edges, groups, relationships, bounds: boundsOf(nodes, groups, relationships) };
 }
 
 const LONGEST = 120;

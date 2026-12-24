@@ -2,7 +2,7 @@ import type { Scene, SceneGroup } from './build.ts';
 import type { Drawn } from './draw.ts';
 
 const CORNER = 8;
-const DASHES = { solid: null, dash: '6 4', dot: '1.5 4' };
+export const DASHES = { solid: null, dash: '6 4', dot: '1.5 4' };
 
 /** All boundaries, which belong beneath everything else. First the fills, so that none covers the line of another. */
 export function drawBack({ groups }: Pick<Scene, 'groups'>, isReadable: (fontSize: number) => boolean = () => true): Drawn[] {

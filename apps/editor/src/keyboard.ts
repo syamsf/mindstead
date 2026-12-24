@@ -13,6 +13,7 @@ export type Command =
   | 'fold'
   | 'boundary'
   | 'summary'
+  | 'relate'
   | 'undo'
   | 'redo'
   | 'selectAll'
@@ -38,6 +39,7 @@ const COMMANDS: Record<string, Command> = {
   'Mod+/': 'fold',
   'Mod+Shift+b': 'boundary',
   'Mod+]': 'summary',
+  'Mod+Shift+l': 'relate',
   'Mod+z': 'undo',
   'Mod+Shift+z': 'redo',
   'Mod+y': 'redo',

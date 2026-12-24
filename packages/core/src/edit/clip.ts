@@ -115,7 +115,7 @@ export function topicsToText(topics: Topic[]): string {
 }
 
 /** Line ends, including the ones word processors put within a paragraph. */
-const LINE_END = /\r\n|[\r\n\u2028\u2029]/;
+export const LINE_END = /\r\n|[\r\n\u2028\u2029]/;
 
 export function onOneLine(title: string): string {
   const lines = title.split(LINE_END);

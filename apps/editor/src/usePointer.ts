@@ -47,13 +47,20 @@ interface Options {
   onMove: (keys: string[], to: Place) => void;
   onEditTitle: (key: string) => void;
   onAddFloating: (center: Point) => void;
+  /** The topic a relationship starts at, while the other one is being chosen. */
+  relatingFrom: string | null;
+  /** The key of the other topic, or null to give up. */
+  onRelate: (key: string | null) => void;
 }
 
 /** Selecting, moving the map and dragging topics, with a mouse, a pen or a finger. */
-export function usePointer({ view, scene, selection, viewport, isTyping, ...on }: Options) {
+export function usePointer({ view, scene, selection, viewport, isTyping, relatingFrom, ...on }: Options) {
   const gesture = useRef<Gesture | null>(null);
   const [picture, setPicture] = useState<DragPicture | null>(null);
   const [isSpaceHeld, setIsSpaceHeld] = useState(false);
+  /** Where the mouse is on the map while a topic is being chosen. */
+  const [aim, setAim] = useState<Point | null>(null);
+  useEffect(() => setAim(null), [relatingFrom]);
 
   const position = (event: { clientX: number; clientY: number }): Point => {
     const { left, top } = view.current!.getBoundingClientRect();
@@ -83,6 +90,8 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
     gesture.current = next;
     if (isSpaceHeld || event.button === 1) {
       next.kind = 'pan';
+    } else if (relatingFrom !== null) {
+      return on.onRelate(key);
     } else if (part !== null) {
       if (event.pointerType === 'touch') next.kind = 'pan';
       if (selection.length !== 1 || selection[0] !== part) next.selection = [part];
@@ -104,6 +113,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
   }
 
   function onPointerMove(event: PointerEvent) {
+    if (relatingFrom !== null) setAim(toMap(viewport, position(event)));
     const current = gesture.current;
     if (!current || !event.isPrimary || current.kind === 'none') return;
     if (event.buttons === 0) return cancel(); // let go where no event could reach us
@@ -210,7 +220,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
     };
   }, []);
 
-  return { picture, isSpaceHeld, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: cancel, onDoubleClick } };
+  return { picture, aim, isSpaceHeld, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: cancel, onDoubleClick } };
 }
 
 const isButton = (target: EventTarget) => (target as Element).closest('[role="button"], [role="checkbox"]') !== null;

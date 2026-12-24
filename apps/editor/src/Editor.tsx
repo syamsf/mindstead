@@ -16,6 +16,7 @@ import {
   placeOf,
   record,
   redo,
+  relate,
   removeEquation,
   saveXmind,
   setEquation,
@@ -103,6 +104,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   const [chosen, setChosen] = useState<Trait[]>([]);
   /** The topics that are to be linked to another one, while that is being chosen. */
   const [linking, setLinking] = useState<string[] | null>(null);
+  /** The topic a relationship starts at, while the other one is being chosen. */
+  const [relating, setRelating] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const noteField = useRef<{ focus: () => void }>(null);
   const highlightSection = useRef<HTMLDivElement>(null);
@@ -125,7 +128,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     if (showsAnotherSheet(before, next.present) || wasWhole !== (center === 'r')) setArrivals(n => n + 1);
     shouldReveal.current = isRevealing;
     // Nothing out of sight may stay selected, because keys would act on it.
-    const seen = next.present.selection.filter(key => isInBranch(key, center));
+    const seen = next.present.selection.filter(key => isInBranch(next.present.workbook.sheets[next.present.sheetIndex]!, key, center));
     if (isClosing.current && next.present.workbook !== before.workbook) onChange(next.present.workbook);
     latest.current = seen.length < next.present.selection.length ? look(next, { selection: seen }) : next;
     latestRoot.current = center;
@@ -146,9 +149,12 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   const scene = sceneOf(sheet, root);
   const last = present.selection.at(-1);
   const primary = scene.nodes.find(node => node.key === last) ?? null;
-  /** The selected boundary, which can only be selected alone. */
-  const part = scene.groups.find(group => group.kind === 'boundary' && group.key === last) ?? null;
+  /** The selected boundary or relationship, which can only be selected alone. */
+  const part = scene.groups.find(group => group.kind === 'boundary' && group.key === last) ?? scene.relationships.find(line => line.key === last) ?? null;
   const titled = primary ?? part;
+  // Whatever else is done in between ends the choice.
+  const canGoOn = relating !== null && draft === null && primary !== null && present.selection.length === 1 && relating === last;
+  if (relating !== null && !canGoOn) setRelating(null);
 
   const traits = useMemo(() => traitsOn(sheet, root), [sheet, root]);
   const chosenHere = useMemo(() => chosen.filter(trait => traits.some(other => other.trait === trait)), [chosen, traits]);
@@ -221,7 +227,13 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   }
 
   function run(command: Command) {
-    if (isEditCommand(command)) {
+    setRelating(null);
+    if (relating !== null && command === 'clear') return;
+    if (command === 'relate') {
+      const { selection: keys } = latest.current.present;
+      if (keys.length === 1 && relating === null && !partOf(keys[0]!)) setRelating(keys[0]!);
+      if (keys.length === 2) edit(current => relate(current, keys[0]!, keys[1]!));
+    } else if (isEditCommand(command)) {
       edit((current, drawn, moment) => editFor(command, current, drawn, moment.selection));
     } else if (isSelectCommand(command)) {
       const { selection: keys } = latest.current.present;
@@ -490,6 +502,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
             canUndo={history.done > 0}
             canRedo={history.done < history.steps.length}
             canBound={groupable('boundary', root, present.selection).length > 0}
+            canRelate={part === null && [1, 2].includes(present.selection.length)}
+            isRelating={relating !== null}
             canSum={groupable('summary', root, present.selection).length > 0}
             onCommand={run}
           />
@@ -553,6 +567,11 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
               onSelect={select}
               onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
               onEditTitle={startTitle}
+              relatingFrom={relating}
+              onRelate={key => {
+                setRelating(null);
+                if (key !== null && relating !== null) edit(current => relate(current, relating, key));
+              }}
               onAddFloating={center => {
                 if (!isWhole) return;
                 edit(current => addFloating(current, center));

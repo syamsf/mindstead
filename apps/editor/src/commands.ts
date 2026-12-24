@@ -8,6 +8,7 @@ import {
   canMove,
   deleteTopics,
   neighbor,
+  ownerOf,
   partOf,
   removePart,
   setFolded,
@@ -87,8 +88,9 @@ export function selectionFor(command: SelectCommand, scene: Scene, selection: st
 /** Where an arrow key leads from something that is no topic. */
 function topicNear(scene: Scene, key: string): string {
   const part = partOf(key);
-  const owner = part?.kind === 'boundary' ? scene.nodes.find(node => node.key === part.topic) : undefined;
-  if (part?.kind !== 'boundary' || !owner) return scene.root;
+  if (part?.kind === 'relationship') return ownerOf(scene.relationships.find(each => each.key === key)?.from ?? scene.root);
+  const owner = scene.nodes.find(node => node.key === part?.topic);
+  if (!part || !owner) return scene.root;
   const boundary = boundariesOf(owner.topic).find(({ index }) => index === part.index);
   const first = boundary && `${owner.key}.${boundary.from}`;
   return first !== undefined && scene.nodes.some(node => node.key === first) ? first : owner.key;

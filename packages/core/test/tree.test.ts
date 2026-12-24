@@ -31,30 +31,30 @@ test('counts everything beneath a topic', () => {
 test('flags contents that are not drawn yet', () => {
   const sheet = openXmind(fixture('xmind-2026')).sheets[0]!;
   const byTitle = (title: string) => find(sheet.rootTopic, t => t.title === title)!;
-  expect(contentFlags(byTitle('note'), sheet)).toEqual(['note']);
+  expect(contentFlags(byTitle('note'))).toEqual(['note']);
   // Labels, markers and tasks are drawn in full.
-  expect(contentFlags(byTitle('label'), sheet)).toEqual([]);
-  expect(contentFlags(byTitle('marker'), sheet)).toEqual([]);
-  expect(contentFlags(byTitle('0.jpeg'), sheet)).toEqual([]); // images are drawn as well
-  expect(contentFlags(byTitle('to url'), sheet)).toEqual(['link']);
-  expect(contentFlags(byTitle('c'), sheet)).toEqual([]); // its summary is drawn
-  expect(contentFlags(byTitle('</>{}[]*+-'), sheet)).toEqual(['relationship']);
-  expect(contentFlags(byTitle('d'), sheet)).toEqual([]);
+  expect(contentFlags(byTitle('label'))).toEqual([]);
+  expect(contentFlags(byTitle('marker'))).toEqual([]);
+  expect(contentFlags(byTitle('0.jpeg'))).toEqual([]); // images are drawn as well
+  expect(contentFlags(byTitle('to url'))).toEqual(['link']);
+  expect(contentFlags(byTitle('c'))).toEqual([]); // its summary is drawn
+  expect(contentFlags(byTitle('</>{}[]*+-'))).toEqual([]); // the other end is shown
+  expect(contentFlags(byTitle('d'), true)).toEqual(['relationship']);
+  expect(contentFlags(byTitle('d'))).toEqual([]);
 });
 
 test('flags contents missing from the sample', () => {
-  const sheet = { rootTopic: {} };
   const task = { provider: 'org.xmind.ui.task', content: { status: 'todo' } };
-  expect(contentFlags({ href: 'xap:resources/a.txt' }, sheet)).toEqual(['attachment']);
-  expect(contentFlags({ extensions: [task] }, sheet)).toEqual([]);
-  expect(contentFlags({ extensions: [{ provider: 'org.xmind.ui.audionotes' }] }, sheet)).toEqual(['audio']);
-  expect(contentFlags({ boundaries: [{ range: 'master' }] }, sheet)).toEqual([]);
-  expect(contentFlags({ children: { callout: [{ title: 'x' }] } }, sheet)).toEqual([]);
+  expect(contentFlags({ href: 'xap:resources/a.txt' })).toEqual(['attachment']);
+  expect(contentFlags({ extensions: [task] })).toEqual([]);
+  expect(contentFlags({ extensions: [{ provider: 'org.xmind.ui.audionotes' }] })).toEqual(['audio']);
+  expect(contentFlags({ boundaries: [{ range: 'master' }] })).toEqual([]);
+  expect(contentFlags({ children: { callout: [{ title: 'x' }] } })).toEqual([]);
   const equation = { extensions: [{ provider: 'org.xmind.ui.mathJax', content: { content: 'x' } }] };
-  expect(contentFlags(equation, sheet)).toEqual([]); // its picture is drawn, or else its text
+  expect(contentFlags(equation)).toEqual([]); // its picture is drawn, or else its text
 });
 
 test('ignores empty and malformed contents', () => {
   const topic = { labels: [], markers: null, notes: {}, href: 5, extensions: [null], boundaries: 'x' } as unknown as Topic;
-  expect(contentFlags(topic, { rootTopic: {}, relationships: [null] })).toEqual([]);
+  expect(contentFlags(topic)).toEqual([]);
 });

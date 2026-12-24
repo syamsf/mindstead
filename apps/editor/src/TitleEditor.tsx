@@ -1,12 +1,14 @@
-import { groupTitleBox, measureTopic, type MeasureText, type Rect, type SceneGroup, type SceneNode, type TopicSize } from '@mindmap/core';
+import { groupTitleBox, measureTopic, relationshipTitleBox, type MeasureText, type Rect, type SceneGroup, type SceneNode, type SceneRelationship, type TopicSize } from '@mindmap/core';
 import { useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import { commandFor, IS_MAC, type Command } from './keyboard.ts';
 import type { Viewport } from './viewport.ts';
 
+export type Titled = SceneNode | SceneGroup | SceneRelationship;
+
 interface Props {
   ref: Ref<HTMLTextAreaElement>;
-  /** The topic or boundary whose title would be typed, if one is selected. */
-  titled: SceneNode | SceneGroup | null;
+  /** What has the title that would be typed, if something is selected. */
+  titled: Titled | null;
   viewport: Viewport;
   measure: MeasureText;
   background: string;
@@ -131,32 +133,37 @@ export function fieldBox(node: SceneNode, measure: MeasureText, title: string): 
   };
 }
 
-/** Where the field is on the map, for a topic or anything else with a title. */
-export function titleArea(titled: SceneNode | SceneGroup, measure: MeasureText, title: string): Rect {
-  return 'box' in titled ? fieldBox(titled, measure, title) : groupTitleBox(titled, title, measure);
+/** Where the field is on the map. */
+export function titleArea(titled: Titled, measure: MeasureText, title: string): Rect {
+  if ('box' in titled) return fieldBox(titled, measure, title);
+  return 'rect' in titled ? groupTitleBox(titled, title, measure) : relationshipTitleBox(titled, title, measure);
 }
 
-function fieldStyle(titled: SceneNode | SceneGroup, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
-  return 'box' in titled ? topicFieldStyle(titled, viewport, measure, background, draft) : tabStyle(titled, viewport, measure, draft);
+function fieldStyle(titled: Titled, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
+  return 'box' in titled ? topicFieldStyle(titled, viewport, measure, background, draft) : labelStyle(titled, viewport, measure, background, draft);
 }
 
 const placedAt = ({ x, y }: Rect, { x: left, y: top, scale }: Viewport) => `translate(${x * scale + left}px, ${y * scale + top}px) scale(${scale})`;
 
-function tabStyle(group: SceneGroup, viewport: Viewport, measure: MeasureText, draft: string | null): CSSProperties {
-  const { color, textColor, fontFamily, fontSize, fontWeight } = group.style;
-  const box = groupTitleBox(group, draft ?? '', measure);
+/** The tab of a boundary has one line, and the title of a relationship as many as it needs. */
+function labelStyle(titled: SceneGroup | SceneRelationship, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
+  const { color, textColor, fontFamily, fontSize, fontWeight } = titled.style;
+  const isTab = 'rect' in titled;
+  // A new line that is still empty would not count, and the field needs room for it.
+  const box = titleArea(titled, measure, isTab ? (draft ?? '') : (draft ?? '').replace(/(?<=^|\n)(?=\n|$)/g, '.'));
   return {
     width: box.w,
     height: box.h,
     transform: placedAt(box, viewport),
     color: textColor,
-    background: color,
+    background: isTab ? color : background,
     fontFamily,
     fontSize,
     fontWeight,
-    lineHeight: `${box.h}px`,
+    lineHeight: isTab ? `${box.h}px` : 1.35,
+    padding: isTab ? undefined : '2px 0',
     textAlign: 'center',
-    whiteSpace: 'pre',
+    whiteSpace: isTab ? 'pre' : 'pre-wrap',
   };
 }
 
