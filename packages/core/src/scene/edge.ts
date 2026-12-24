@@ -14,28 +14,61 @@ const OVERLAP = 4;
 
 /** SVG path for the line from a topic to one of its subtopics. */
 export function edgePath(from: SceneNode, to: SceneNode): string {
+  const { joint } = to.box;
+  if (joint && from.box.flow === 'row') return fromAbove(from, to, joint);
+  if (joint && from.box.flow === 'list') return alongTrunk(from, to, joint);
   const isCentral = from.kind === 'central';
   const start = isCentral ? centerOf(from) : { x: outerX(from, to), y: joinY(from) };
-  const end = { x: to.box.side === 'right' ? to.box.x : to.box.x + to.box.w, y: joinY(to) };
-  const segments = segmentsBetween(start, end, from);
+  const end = { x: innerX(to), y: joinY(to) };
+  // Where topics reach back beneath others, the line is level with its topic before it comes to them.
+  const segments = joint ? [...segmentsBetween(start, { x: joint.x, y: end.y }, from), [end]] : segmentsBetween(start, end, from);
   return isCentral ? write(...leaving(from, start, segments)) : write(start, segments);
 }
 
-function segmentsBetween(start: Point, end: Point, { style }: SceneNode): Segment[] {
-  const midX = (start.x + end.x) / 2;
+/** To a topic in a row: across above everything in the row, and down to it. */
+function fromAbove(from: SceneNode, to: SceneNode, joint: Point): string {
+  const turned = ({ x, y }: Point): Point => ({ x: y, y: x });
+  const start = { x: joint.x, y: bottomAt(from, joint.x) };
+  const end = { x: to.box.x + to.box.w / 2, y: to.box.y };
+  const level = { x: end.x, y: joint.y };
+  const turn = (start.y + from.size.below + level.y) / 2;
+  const across = segmentsBetween(turned(start), turned(level), from, turn).map(segment => segment.map(turned));
+  return write(start, level.y < end.y ? [...across, [end]] : across);
+}
+
+/** To a topic in a list: down along the line that all of them share, and out to its side. */
+function alongTrunk(from: SceneNode, to: SceneNode, joint: Point): string {
+  const start = { x: joint.x, y: bottomAt(from, joint.x) };
+  const end = { x: innerX(to), y: joinY(to) };
+  const { lineShape } = from.style;
+  if (lineShape === 'straight' || lineShape === 'elbow') return write(start, [[{ x: joint.x, y: end.y }], [end]]);
+  return write(start, [...rounded(start, { x: joint.x, y: end.y }, end), [end]]);
+}
+
+/** The lower edge of a topic, which is curved on an ellipse. */
+function bottomAt({ box, style }: SceneNode, x: number): number {
+  const share = (x - box.x - box.w / 2) / (box.w / 2);
+  return box.y + (box.h / 2) * (1 + (style.shape === 'ellipse' ? Math.sqrt(Math.max(0, 1 - share * share)) : 1));
+}
+
+/** Almost to a corner, and around it. */
+function rounded(from: Point, corner: Point, to: Point): Segment[] {
+  const radius = Math.min(CORNER_RADIUS, Math.hypot(corner.x - from.x, corner.y - from.y), Math.hypot(to.x - corner.x, to.y - corner.y));
+  const before = { x: corner.x - Math.sign(corner.x - from.x) * radius, y: corner.y - Math.sign(corner.y - from.y) * radius };
+  const after = { x: corner.x + Math.sign(to.x - corner.x) * radius, y: corner.y + Math.sign(to.y - corner.y) * radius };
+  return [[before], [corner, after]];
+}
+
+/** The line turns at `midX`, which is halfway unless something is in the way. */
+function segmentsBetween(start: Point, end: Point, { style }: SceneNode, midX = (start.x + end.x) / 2): Segment[] {
   const [turn, corner] = [{ x: midX, y: start.y }, { x: midX, y: end.y }];
   switch (style.lineShape) {
     case 'straight':
       return [[end]];
     case 'elbow':
       return [[turn], [corner], [end]];
-    case 'roundedElbow': {
-      const [dx, dy] = [end.x - midX, end.y - start.y];
-      const radius = Math.min(CORNER_RADIUS, Math.abs(dx), Math.abs(dy));
-      const before = { x: midX, y: end.y - Math.sign(dy) * radius };
-      const after = { x: midX + Math.sign(dx) * radius, y: end.y };
-      return [[turn], [before], [corner, after], [end]];
-    }
+    case 'roundedElbow':
+      return [[turn], ...rounded(turn, corner, end), [end]];
     case 'curve':
       return [[turn, corner, end]];
   }
@@ -100,6 +133,9 @@ function write(start: Point, segments: Segment[]): string {
 function centerOf({ box }: SceneNode): Point {
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
 }
+
+/** The edge of a topic that faces its parent. */
+const innerX = ({ box }: SceneNode) => (box.side === 'right' ? box.x : box.x + box.w);
 
 /** The edge of `from` that faces `to`. */
 function outerX(from: SceneNode, to: SceneNode): number {

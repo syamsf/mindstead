@@ -2,9 +2,9 @@ import { summariesOf } from '../topic/groups.ts';
 import { detached } from '../topic/tree.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import { rawChildren, topicAt } from '../topic/path.ts';
-import { wanted } from '../topic/structure.ts';
+import { ownClass, structuresIn, wanted, type Structure } from '../topic/structure.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { childrenInTree, ColumnLayout, SIBLING_GAP, visibleChildren, type Layout, type Side, type SizeOf, type TitleSizeOf } from './tree.ts';
+import { childrenInTree, SIBLING_GAP, TopicLayout, visibleChildren, type Layout, type Side, type SizeOf, type TitleSizeOf } from './tree.ts';
 
 export interface SheetLayout extends Layout {
   /** Structure classes in the file that are drawn as something simpler. */
@@ -19,39 +19,36 @@ const FARTHEST = 1e6;
 /** Heights that differ less than this are the same. */
 const ROUNDING = 1e-6;
 
-const CENTRAL_LAYOUTS = new Set([
-  'org.xmind.ui.logic.right',
-  'org.xmind.ui.logic.left',
-  'org.xmind.ui.map',
-  'org.xmind.ui.map.balanced',
-  'org.xmind.ui.map.clockwise',
-  'org.xmind.ui.map.anticlockwise',
-  UNBALANCED,
-]);
-
-/** With another `root`, that topic is in the center, with everything beneath it to the right. */
+/** With another `root`, that topic is in the center, with everything beneath it to the right or below. */
 export function layoutSheet(sheet: Sheet, sizeOf: SizeOf, root = 'r', titleSizeOf: TitleSizeOf = () => null): SheetLayout {
-  if (root !== 'r') return layoutBranch(topicAt(sheet, root)!, sizeOf, titleSizeOf);
-  const central = sheet.rootTopic;
-  const structure = wanted(sheet, central, 'central') ?? undefined;
-  const columns = new ColumnLayout(sizeOf, titleSizeOf);
-  const layout = emptyLayout();
+  const start = topicAt(sheet, root)!;
+  const structures = structuresIn(sheet, root);
+  const topics = new TopicLayout(sizeOf, titleSizeOf, structures, root === 'r' ? null : start);
+  const layout: Layout = { boxes: new Map(), groups: [], tips: new Map() };
+  const { arrangement, side } = structures.get(start)!;
+  let reversed: Topic[] = [];
 
-  const { right, left, reversed } = splitSides(central, structure, topics => columns.heightsOf(topics));
-  const sideOf = summarySides(central, right);
-  const branchesOn = (side: Side) => columns.branchesOf(central, side === 'right' ? right : left, 0, summary => sideOf(summary) === side);
-  columns.placeCentral(central, { x: 0, y: 0 }, { right: branchesOn('right'), left: branchesOn('left') }, 0, layout);
+  if (arrangement === 'org' || arrangement === 'tree') {
+    const half = sizeOf(start).w / 2;
+    topics.place(start, side === 'left' ? half : -half, 0, side ?? 'right', 0, layout);
+  } else if (root === 'r') {
+    const sides = splitSides(start, wanted(sheet, start, 'central'), main => topics.heightsOf(main));
+    const sideOf = summarySides(start, sides.right);
+    const branchesOn = (on: Side) => topics.branchesOf(start, sides[on], 0, on, summary => sideOf(summary) === on);
+    topics.placeCentral(start, { x: 0, y: 0 }, { right: branchesOn('right'), left: branchesOn('left') }, 0, layout);
+    reversed = sides.reversed;
+  } else {
+    topics.placeCentral(start, { x: 0, y: 0 }, { right: topics.branchesOf(start, childrenInTree(start), 0, 'right') }, 0, layout);
+  }
 
-  for (const topic of detached(central)) {
+  for (const topic of root === 'r' ? detached(start) : []) {
     const size = sizeOf(topic);
     const center = positionOf(topic) ?? { x: 0, y: lowestEdge(layout, sizeOf) + FLOATING_GAP + size.h / 2 };
-    const side = center.x < 0 ? 'left' : 'right';
-    columns.place(topic, center.x + (side === 'right' ? -size.w / 2 : size.w / 2), center.y, side, 1, layout);
+    const isLeft = center.x < 0;
+    topics.place(topic, center.x + (isLeft ? size.w / 2 : -size.w / 2), center.y, isLeft ? 'left' : 'right', 1, layout);
   }
-  return { ...layout, unsupported: unsupportedStructures(central, structure, layout), reversed: new Set(reversed) };
+  return { ...layout, unsupported: unsupportedStructures(structures, layout), reversed: new Set(reversed) };
 }
-
-const emptyLayout = (): Layout => ({ boxes: new Map(), groups: [], tips: new Map() });
 
 /** Where each summary's topic goes: to the side that has most of what it sums up. */
 function summarySides(central: Topic, right: Topic[]): (summary: number) => Side {
@@ -65,17 +62,10 @@ function summarySides(central: Topic, right: Topic[]): (summary: number) => Side
   return summary => sides.get(summary)!;
 }
 
-function layoutBranch(topic: Topic, sizeOf: SizeOf, titleSizeOf: TitleSizeOf): SheetLayout {
-  const columns = new ColumnLayout(sizeOf, titleSizeOf);
-  const layout = emptyLayout();
-  columns.placeCentral(topic, { x: 0, y: 0 }, { right: columns.branchesOf(topic, childrenInTree(topic), 0) }, 0, layout);
-  return { ...layout, unsupported: unsupportedStructures(topic, undefined, layout), reversed: new Set() };
-}
-
 /** Main topics for each side, each listed top to bottom, and those of a side that runs against the file order. */
 function splitSides(
   central: Topic,
-  structure: string | undefined,
+  structure: string | null,
   heightsOf: (topics: Topic[]) => number[],
 ): { right: Topic[]; left: Topic[]; reversed: Topic[] } {
   const topics = visibleChildren(central);
@@ -141,12 +131,12 @@ function lowestEdge({ boxes, groups }: Layout, sizeOf: SizeOf): number {
   return lowest;
 }
 
-function unsupportedStructures(central: Topic, structure: string | undefined, { boxes }: Layout): string[] {
+function unsupportedStructures(structures: Map<Topic, Structure>, { boxes }: Layout): string[] {
   const found = new Set<string>();
-  if (structure !== undefined && !CENTRAL_LAYOUTS.has(structure)) found.add(structure);
   for (const topic of boxes.keys()) {
-    const own = topic.structureClass;
-    if (topic !== central && typeof own === 'string' && !/^org\.xmind\.ui\.(map|logic)(\.|$)/.test(own)) found.add(own);
+    const { arrangement, instead } = structures.get(topic)!;
+    if (instead !== null) found.add(instead);
+    else if ((arrangement === 'timeline' || arrangement === 'fishbone') && ownClass(topic)) found.add(ownClass(topic)!);
   }
   return [...found];
 }

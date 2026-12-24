@@ -1,7 +1,7 @@
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { listOf, parentKey, topicAt } from './path.ts';
-import type { TopicKind } from './tree.ts';
+import { childrenOf, listOf, parentKey, topicAt } from './path.ts';
+import { detached, type TopicKind } from './tree.ts';
 
 /** What people can choose. A file can hold more, see `structureFor`. */
 export type LayoutName = 'balanced' | 'logicRight' | 'logicLeft' | 'org' | 'tree' | 'timeline' | 'fishbone';
@@ -118,6 +118,22 @@ export function arrangementsTo(sheet: Sheet, key: string): Structure[] {
     const topic = topicAt(sheet, at);
     if (!topic) return [];
     found.push(structureFor(sheet, topic, kindAt(at, i), found.at(-1) ?? null));
+  }
+  return found;
+}
+
+/** The structure of every topic from the one at `root` on, also of those that are hidden. That topic itself is never a twig. */
+export function structuresIn(sheet: Sheet, root = 'r'): Map<Topic, Structure> {
+  const start = topicAt(sheet, root);
+  const own = arrangementsTo(sheet, root).at(-1);
+  if (!start || !own) return new Map();
+  const found = new Map<Topic, Structure>([[start, own.arrangement === 'twigs' ? { ...own, arrangement: 'beside' } : own]]);
+  if (root === 'r') for (const topic of detached(start)) found.set(topic, structureFor(sheet, topic, 'floating', null));
+  for (const [topic, structure] of found) { // it grows while it is walked
+    for (const { topic: child, list } of childrenOf(topic)) {
+      const kind = list !== 'attached' ? list : topic === sheet.rootTopic ? 'main' : 'sub';
+      found.set(child, structureFor(sheet, child, kind, structure));
+    }
   }
   return found;
 }

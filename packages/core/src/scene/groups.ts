@@ -48,11 +48,17 @@ export function drawBrackets({ groups }: Pick<Scene, 'groups'>, highlight: Highl
 }
 
 /** From the topics that are summed up, on one side, to the middle of the other. */
-function bracket({ rect: { x, y, w, h }, side, style }: SceneGroup): string {
-  const [from, to] = side === 'right' ? [x, x + w] : [x + w, x];
-  const spine = (from + to) / 2;
-  const [middle, bottom] = [y + h / 2, y + h];
-  if (style.shape === 'square') return `M${from} ${y}H${spine}V${bottom}H${from}M${spine} ${middle}H${to}`;
-  const curve = Math.min(10, h / 4);
-  return `M${from} ${y}Q${spine} ${y} ${spine} ${y + curve}V${middle - curve}Q${spine} ${middle} ${to} ${middle}Q${spine} ${middle} ${spine} ${middle + curve}V${bottom - curve}Q${spine} ${bottom} ${from} ${bottom}`;
+function bracket({ rect: { x, y, w, h }, faces, style }: SceneGroup): string {
+  // Drawn as if it pointed to the right, and turned at the end.
+  const isDown = faces === 'down';
+  const [from, to] = isDown ? [y, y + h] : faces === 'right' ? [x, x + w] : [x + w, x];
+  const [top, bottom] = isDown ? [x, x + w] : [y, y + h];
+  const [spine, middle] = [(from + to) / 2, (top + bottom) / 2];
+  const at = (along: number, across: number) => (isDown ? `${across} ${along}` : `${along} ${across}`);
+  if (style.shape === 'square') return `M${at(from, top)}L${at(spine, top)}L${at(spine, bottom)}L${at(from, bottom)}M${at(spine, middle)}L${at(to, middle)}`;
+  const curve = Math.min(10, (bottom - top) / 4);
+  return [
+    `M${at(from, top)}Q${at(spine, top)} ${at(spine, top + curve)}L${at(spine, middle - curve)}Q${at(spine, middle)} ${at(to, middle)}`,
+    `Q${at(spine, middle)} ${at(spine, middle + curve)}L${at(spine, bottom - curve)}Q${at(spine, bottom)} ${at(from, bottom)}`,
+  ].join('');
 }

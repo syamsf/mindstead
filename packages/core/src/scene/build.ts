@@ -7,7 +7,7 @@ import { attached, contentFlags, countHidden, isFolded, titleOf, type ContentFla
 import { boundariesOf, keysIn, partOf, relationshipsOf, summariesOf } from '../topic/groups.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { BADGE_LINE, badgeBox, badgeRoom } from './draw.ts';
+import { BADGE_LINE, badgeBox, badgeWidth } from './draw.ts';
 import { edgePath } from './edge.ts';
 import { placeRelationship, type SceneRelationship } from './relationship.ts';
 
@@ -45,6 +45,8 @@ export interface SceneGroup {
   text: string;
   style: GroupStyle;
   side: Box['side'];
+  /** Where a bracket points. */
+  faces: Box['side'] | 'down';
   /** The key of the topic a bracket leads to. */
   leadsTo: string | null;
   /** The keys of the topics it is around, each with everything beneath it. */
@@ -84,7 +86,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
     const hiddenCount = styled.key !== root && isFolded(topic) ? countHidden(topic) : 0;
     return { ...styled, flags, hiddenCount, size: measureTopic(topic, kind, style, flags.length, measure, imageSizeOf) };
   });
-  const sizes = new Map(topics.map(({ topic, size, hiddenCount }) => [topic, { ...size, beside: badgeRoom(hiddenCount) }]));
+  const sizes = new Map(topics.map(({ topic, size, hiddenCount }) => [topic, { ...size, badge: hiddenCount > 0 ? badgeWidth(hiddenCount) : 0 }]));
   const looks = new Map<unknown, { style: GroupStyle; title: ReturnType<typeof measureGroupTitle> }>();
   const lookOf = (topic: Topic, kind: 'boundary' | 'summary', index: number) => {
     const entry = ((kind === 'boundary' ? topic.boundaries : topic.summaries) as Pick<Topic, 'title' | 'style'>[])[index]!;
@@ -100,6 +102,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
 
   const nodes = new Map<string, SceneNode>();
   const edges: SceneEdge[] = [];
+  const sharing: { edge: SceneEdge; way: number }[] = [];
   for (const { parentKey, ...topic } of topics) {
     const node: SceneNode = {
       ...topic,
@@ -111,18 +114,26 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
     nodes.set(node.key, node);
     const parent = parentKey === null ? undefined : nodes.get(parentKey);
     const isInTree = node.kind !== 'summary' && node.kind !== 'callout'; // those have a bracket or a pointer
-    if (parent && isInTree) edges.push({ key: node.key, d: edgePath(parent, node), color: node.style.incomingColor, width: parent.style.lineWidth });
+    if (!parent || !isInTree) continue;
+    const edge = { key: node.key, d: edgePath(parent, node), color: node.style.incomingColor, width: parent.style.lineWidth };
+    const { box } = node;
+    if (parent.box.flow === 'row') sharing.push({ edge, way: Math.abs(box.x + box.w / 2 - box.joint!.x) });
+    else if (parent.box.flow === 'list') sharing.push({ edge, way: box.y - box.joint!.y });
+    else edges.push(edge);
   }
+
+  // Where several lines share a way, the first to leave it is in front, so that each part has the color of what is next.
+  edges.push(...sharing.sort((a, b) => b.way - a.way).map(({ edge }) => edge));
 
   const all = [...nodes.values()];
   const keys = new Map(all.map(({ topic, key }) => [topic, key]));
-  const groups = layout.groups.map(({ kind, owner, index, rect, title, side }): SceneGroup => {
+  const groups = layout.groups.map(({ kind, owner, index, rect, title, side, faces }): SceneGroup => {
     const [key, look] = [keys.get(owner)!, lookOf(owner, kind, index)];
     const summary = kind === 'summary' ? summariesOf(owner).find(each => each.index === index) : undefined;
     const leadsTo = summary === undefined ? null : `${key}.${summary.key}`;
     const range = summary ?? boundariesOf(owner).find(each => each.index === index);
     const members = range ? keysIn(key, range) : [key];
-    return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side, leadsTo, members };
+    return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side, faces, leadsTo, members };
   });
 
   const endAt = (key: string | null) => {

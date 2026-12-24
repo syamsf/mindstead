@@ -1,0 +1,143 @@
+import type { Topic } from '../xmind/types.ts';
+import { BRACKET, stack, type Block, type Group, type Placed } from './groups.ts';
+
+/** Where a topic's subtopics are: beside it, in a row or a list beneath it, on an axis, or on the ribs of a fishbone. */
+export type Flow = 'beside' | 'row' | 'list' | 'axis' | 'ribs';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Size {
+  w: number;
+  h: number;
+}
+
+/** The subtopics of one topic in the order of the file, and the groups around them. */
+export interface Members {
+  topics: Topic[];
+  blocks: Block[];
+  groups: { group: Group; index: number; topic: Topic | null }[];
+}
+
+/** A topic to be placed. `edge` is where its box begins, and `middle` is half its height further down. */
+export interface Spot {
+  topic: Topic;
+  edge: number;
+  middle: number;
+  /** Where the line to it leaves the way it shares, or has to be before other topics are in the way. */
+  joint: Point | null;
+}
+
+/**
+ * What is around a topic besides its callouts, measured from the inner edge and the middle of its box.
+ * Everything grows to the right here, and is mirrored where the topic is on the left.
+ */
+export interface Beneath {
+  spots: Spot[];
+  /** Those further back come first. */
+  groups: { group: Group; index: number; place: Placed; faces: 'outward' | 'down' }[];
+  above: number;
+  below: number;
+  inner: number;
+  outer: number;
+}
+
+const ROW_GAP = { central: 32, other: 24 };
+const ROW_LEVEL = { central: 64, other: 40 };
+const LIST_GAP = { central: 24, other: 10 };
+/** Leaves room for the button that collapses a topic. */
+const LIST_LEVEL = { central: 24, other: 22 };
+const LIST_INDENT = { central: 36, other: 24 };
+/** How far in the line goes down that leads to the topics of a list. */
+const TRUNK = { central: 18, other: 12 };
+/** What stays free between a topic and the boundaries around its subtopics. */
+const LEAST_GAP = 17;
+/** How far boundaries around the topics of a list reach without touching the line beside them. */
+const LIST_INNER = 10;
+
+/** `parent.below` is room to keep free beneath the box, for example for labels. */
+type Parent = Size & { below: number };
+type SizeOf = (topic: Topic) => Size;
+
+const pick = (gap: { central: number; other: number }, isCentral: boolean) => (isCentral ? gap.central : gap.other);
+
+/** Around everything else is what was added last, see `stack`. */
+export const isOutside = (a: { place: Placed }, b: { place: Placed }) => b.place.right - a.place.right || a.place.left - b.place.left;
+
+/** The same block lying on its side, for a row: measured from the middle of its upper edge. */
+export function lying(block: Block, { w, h }: Size): Block {
+  return { above: block.inner + w / 2, below: block.outer - w / 2, inner: block.above - h / 2, outer: block.below + h / 2 };
+}
+
+/** The distance to a line of topics whose boundaries reach back by `inner`. */
+export function distanceFor(gap: number, inner: number): number {
+  return gap + Math.max(0, inner - (gap - LEAST_GAP));
+}
+
+/** Subtopics side by side. Rows always read from left to right, so on the left of a map they start at the far end. */
+export function rowBeneath(parent: Parent, members: Members, sizeOf: SizeOf, isCentral: boolean, isMirrored: boolean): Beneath {
+  const last = members.topics.length - 1;
+  const topics = isMirrored ? members.topics.toReversed() : members.topics;
+  const blocks = members.blocks.map((block, i) => lying(block, sizeOf(members.topics[i]!)));
+  const groups = members.groups.map(entry => {
+    const { from, to, topic, ...group } = entry.group;
+    const range = isMirrored ? { from: last - to, to: last - from } : { from, to };
+    return { ...entry, group: { ...group, ...range, topic: topic && entry.topic && lying(topic, sizeOf(entry.topic)) } };
+  });
+  const row = stack(isMirrored ? blocks.toReversed() : blocks, groups.map(({ group }) => group), pick(ROW_GAP, isCentral), true);
+  const left = parent.w / 2 - (row.middles[0]! + row.middles.at(-1)!) / 2;
+  const distance = distanceFor(pick(ROW_LEVEL, isCentral), row.inner);
+  const start = parent.h / 2 + parent.below;
+  const top = start + distance;
+  const level = top - row.inner; // nothing of the row is above this
+
+  const spots = topics.map((topic, i): Spot => ({ topic, edge: left + row.middles[i]! - sizeOf(topic).w / 2, middle: top + sizeOf(topic).h / 2, joint: { x: parent.w / 2, y: level } }));
+  const placed = groups.map((entry, i) => ({ ...entry, place: row.groups[i]! })).toSorted(isOutside);
+  for (const { group, topic, place } of placed) {
+    if (!topic || !group.topic) continue;
+    const { w, h } = sizeOf(topic);
+    spots.push({ topic, edge: left + (place.top + place.bottom) / 2 - w / 2, middle: top + place.right + BRACKET.topicGap + group.topic.inner + h / 2, joint: null });
+  }
+  return {
+    spots,
+    groups: placed.map(({ group, index, place }) => ({
+      group,
+      index,
+      faces: 'down',
+      place: { left: left + place.top, right: left + place.bottom, top: top + place.left, bottom: top + place.right },
+    })),
+    above: 0,
+    below: top + row.outer,
+    inner: Math.max(0, -left),
+    outer: left + row.height,
+  };
+}
+
+/** Subtopics beneath each other, a step further in than their topic. */
+export function listBeneath(parent: Parent, members: Members, isCentral: boolean): Beneath {
+  const list = stack(members.blocks, members.groups.map(({ group }) => group), pick(LIST_GAP, isCentral));
+  const line = pick(LIST_INDENT, isCentral) + Math.max(0, list.inner - LIST_INNER);
+  const top = parent.h / 2 + parent.below + pick(LIST_LEVEL, isCentral);
+  const joint = { x: pick(TRUNK, isCentral), y: parent.h / 2 };
+
+  const spots = members.topics.map((topic, i): Spot => ({ topic, edge: line, middle: top + list.middles[i]!, joint }));
+  const placed = members.groups.map((entry, i) => ({ ...entry, place: list.groups[i]! })).toSorted(isOutside);
+  for (const { group, topic, place } of placed) {
+    if (topic && group.topic) spots.push({ topic, edge: line + place.right + BRACKET.topicGap + group.topic.inner, middle: top + (place.top + place.bottom) / 2, joint: null });
+  }
+  return {
+    spots,
+    groups: placed.map(({ group, index, place }) => ({
+      group,
+      index,
+      faces: 'outward',
+      place: { left: line + place.left, right: line + place.right, top: top + place.top, bottom: top + place.bottom },
+    })),
+    above: 0,
+    below: top + list.height,
+    inner: 0,
+    outer: line + list.outer,
+  };
+}

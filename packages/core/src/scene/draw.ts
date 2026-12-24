@@ -1,5 +1,6 @@
 import { LIGHT_TEXT, mix, readableOn } from '../style/color.ts';
 import { FALLBACK_FONTS } from '../style/resolve.ts';
+import { BADGE } from '../layout/tree.ts';
 import { CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT, NOTE_FONT } from '../text/measure.ts';
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
@@ -23,9 +24,6 @@ export { drawBack, drawBrackets, drawFront };
 
 const INK = '#1d2329';
 const CORNER = 8;
-/** Between a topic and the badge or button beside it. */
-const BADGE_GAP = 2;
-const BADGE_HEIGHT = 18;
 export const BADGE_LINE = 1.5;
 
 /** Original line drawings on a 14 x 14 grid, with what each one means. */
@@ -235,16 +233,19 @@ function drawFlags(node: SceneNode): Drawn[] {
   }));
 }
 
-const badgeWidth = (hiddenCount: number) => (hiddenCount > 0 ? Math.max(28, 8 + 6.5 * `+${hiddenCount}`.length) : BADGE_HEIGHT);
-/** How much room the badge of a collapsed topic takes beside it. */
-export const badgeRoom = (hiddenCount: number) => (hiddenCount > 0 ? BADGE_GAP + badgeWidth(hiddenCount) : 0);
+/** How wide the badge of a topic is that hides this many. */
+export const badgeWidth = (hiddenCount: number) => Math.max(28, 8 + 6.5 * `+${hiddenCount}`.length);
 
-/** Where the badge of a topic goes, on its outer side, where its subtopics are or would be. */
+/** Where the badge or button of a topic goes: at the side where its subtopics are or would be. */
 export function badgeBox(node: Pick<SceneNode, 'box' | 'size' | 'style' | 'hiddenCount'>): Rect {
-  const { box, hiddenCount } = node;
-  const w = badgeWidth(hiddenCount);
-  const x = box.side === 'right' ? box.x + box.w + BADGE_GAP : box.x - BADGE_GAP - w;
-  return { x, y: joinY(node) - BADGE_HEIGHT / 2, w, h: BADGE_HEIGHT };
+  const { box, size, hiddenCount } = node;
+  const [w, h] = [hiddenCount > 0 ? badgeWidth(hiddenCount) : BADGE.height, BADGE.height];
+  const isRight = box.side === 'right';
+  if (box.flow === 'row' || box.flow === 'list') {
+    const x = box.flow === 'row' ? box.x + (box.w - w) / 2 : isRight ? box.x : box.x + box.w - w;
+    return { x, y: box.y + box.h + size.below + BADGE.gap, w, h };
+  }
+  return { x: isRight ? box.x + box.w + BADGE.gap : box.x - BADGE.gap - w, y: joinY(node) - h / 2, w, h };
 }
 
 /** "+3" beside a collapsed topic. */
