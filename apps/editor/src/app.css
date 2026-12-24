@@ -441,6 +441,11 @@ p.problem {
   clip-path: inset(50%);
 }
 
+.hit {
+  fill: none;
+  pointer-events: all;
+}
+
 .selection {
   fill: none;
   stroke: var(--focus);

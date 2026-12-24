@@ -139,6 +139,22 @@ test('the field grows with the text the way the topic will', () => {
   expect(x + pad.left).toBeCloseTo(nodes[1]!.box.x + after.size.title.x);
 });
 
+test('the field grows to both sides where a topic is centered', () => {
+  const long = 'a much longer title than the one before it';
+  const sides = (structureClass: string) => {
+    const node = buildScene({ rootTopic: { ...t('root', t('a', t('a0'))), structureClass: `org.xmind.ui.${structureClass}` } }, measure).nodes[1]!;
+    const [before, after] = [fieldBox(node, measure, 'a'), fieldBox(node, measure, long)];
+    return [before.x - after.x, after.x + after.w - before.x - before.w].map(Math.round);
+  };
+  for (const centered of ['org-chart.down', 'fishbone.leftHeaded', 'fishbone.rightHeaded']) {
+    const [left, right] = sides(centered);
+    expect(left).toBeGreaterThan(20);
+    expect(left).toBe(right);
+  }
+  for (const outward of ['tree.right', 'timeline.horizontal', 'logic.right']) expect(sides(outward)[0]).toBe(0);
+  expect(sides('tree.left')[1]).toBe(0);
+});
+
 test('beneath an image, the field covers the title only', () => {
   const picture = { image: { src: 'xap:resources/p.png', width: 100, height: 80 } };
   for (const [title, typed] of [['a title', 'a title'], ['', 'x']] as const) {

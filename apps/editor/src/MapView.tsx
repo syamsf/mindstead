@@ -187,7 +187,7 @@ function Drag({ scene, picture, scale }: { scene: Scene; picture: DragPicture; s
         </text>
       )}
       {into && <rect className="drop-mark" {...outlineOf(into)} />}
-      {drop?.line && <path className="drop-mark" d={`M${drop.line.x1} ${drop.line.y}H${drop.line.x2}`} />}
+      {drop?.line && <path className="drop-mark" d={`M${drop.line.x1} ${drop.line.y1}L${drop.line.x2} ${drop.line.y2}`} />}
     </>
   );
 }

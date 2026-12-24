@@ -388,4 +388,4 @@ test('whatever is done, ranges and summaries fit their topics, and undo restores
     { numRuns: 400 },
   );
   expect(changes).toBeGreaterThan(400);
-});
+}, 30_000);

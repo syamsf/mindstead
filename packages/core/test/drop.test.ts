@@ -42,11 +42,11 @@ test('the edges of a topic mean above and below it', () => {
   expect(above.to).toEqual({ parent: 'r', index: 1, joins: 'next' });
   const { box } = node(logic, 'b');
   expect(above.line).toMatchObject({ x1: box.x, x2: box.x + box.w });
-  expect(above.line!.y).toBeLessThan(box.y);
+  expect(above.line!.y1).toBeLessThan(box.y);
   expect(above).not.toHaveProperty('into');
   const below = dropAt(logic, ['r.3'], at(logic, 'b', 0.5, 0.9))!;
   expect(below.to).toEqual({ parent: 'r', index: 2, joins: 'previous' });
-  expect(below.line!.y).toBeGreaterThan(box.y + box.h);
+  expect(below.line!.y1).toBeGreaterThan(box.y + box.h);
 });
 
 test('beside a topic', () => {

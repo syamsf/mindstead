@@ -7,8 +7,10 @@ import {
   boundariesOf,
   canMove,
   deleteTopics,
+  isAcross,
   neighbor,
   ownerOf,
+  parentKey,
   partOf,
   removePart,
   setFolded,
@@ -19,7 +21,7 @@ import {
 } from '@mindmap/core';
 import type { Command } from './keyboard.ts';
 
-const EDITS = ['child', 'after', 'before', 'parent', 'shiftUp', 'shiftDown', 'delete', 'fold', 'boundary', 'summary'] as const;
+const EDITS = ['child', 'after', 'before', 'parent', 'shiftUp', 'shiftDown', 'shiftLeft', 'shiftRight', 'delete', 'fold', 'boundary', 'summary'] as const;
 export type EditCommand = (typeof EDITS)[number];
 export type SelectCommand = 'up' | 'down' | 'left' | 'right' | 'selectAll' | 'clear';
 
@@ -61,6 +63,15 @@ export function editFor(command: EditCommand, sheet: Sheet, scene: Scene, select
       if (isRoot) return null;
       const isReversed = scene.nodes.find(node => node.key === key)?.reversed ?? false;
       return shiftTopic(sheet, key, (command === 'shiftUp') === isReversed ? 1 : -1);
+    }
+    case 'shiftLeft':
+    case 'shiftRight': {
+      const node = scene.nodes.find(each => each.key === key);
+      const above = scene.nodes.find(each => each.key === parentKey(key));
+      if (isRoot || !node || !above || !isAcross(above)) return null; // only where topics are side by side
+      // Rows read from left to right, but lines lead away from their topic.
+      const isBackwards = node.box.side === 'left' && above.box.flow !== 'row';
+      return shiftTopic(sheet, key, (command === 'shiftRight') === isBackwards ? -1 : 1);
     }
     case 'delete':
       return deleteTopics(sheet, others);

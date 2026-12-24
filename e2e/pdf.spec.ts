@@ -105,6 +105,17 @@ test('a PDF of a map from XMind looks like the picture', async ({ page }) => {
   await expectSame(page, inputOf(sheets[0]!, entries), only!.png);
 });
 
+for (const name of ['org-chart.down', 'tree.right', 'timeline.horizontal', 'fishbone.rightHeaded']) {
+  test(`a PDF of a map as ${name} looks like the picture`, async ({ page }) => {
+    const branch = (title: string) => ({ ...t(title, t(`${title}1`, t('x')), t(`${title}2`)), boundaries: [{ id: title, range: '(0,1)', title: 'Both' }] });
+    const sheet = { title: 'S', rootTopic: { ...t('root', branch('a'), branch('b'), branch('c')), structureClass: `org.xmind.ui.${name}` } };
+    await open(page, built([sheet], 'Layout.xmind'));
+    await expect(page.getByRole('tree')).toBeVisible();
+    const [only] = await readPdf((await exportPdf(page)).bytes);
+    await expectSame(page, inputOf(sheet as Sheet, {}), only!.png);
+  });
+}
+
 test('writing that our font lacks is in a PDF too', async ({ page }) => {
   const sheet = { title: 'S', rootTopic: t('Coffee', t('中文标题测试'), t('مرحبا بالعالم'), t('Café ☕ 👨‍👩‍👧'), t('Кофе και καφές')) };
   await open(page, built([sheet], 'Writing.xmind'));

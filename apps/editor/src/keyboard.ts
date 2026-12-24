@@ -9,6 +9,8 @@ export type Command =
   | 'edit'
   | 'shiftUp'
   | 'shiftDown'
+  | 'shiftLeft'
+  | 'shiftRight'
   | 'delete'
   | 'fold'
   | 'boundary'
@@ -34,6 +36,8 @@ const COMMANDS: Record<string, Command> = {
   ArrowRight: 'right',
   'Alt+ArrowUp': 'shiftUp',
   'Alt+ArrowDown': 'shiftDown',
+  'Alt+ArrowLeft': 'shiftLeft',
+  'Alt+ArrowRight': 'shiftRight',
   Delete: 'delete',
   Backspace: 'delete',
   'Mod+/': 'fold',

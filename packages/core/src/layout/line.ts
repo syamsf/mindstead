@@ -134,7 +134,7 @@ export function timelineBeneath(head: number, start: number, members: Members, t
     // The axis leads here from the topic before, or from the end of all it has if that is in the way.
     const [before, at] = [topics[i - 1], joints[i - 1]!];
     const from = before ? at - before.size.w / 2 + (before.isOutward ? before.whole.outer : before.size.w) : head;
-    return { edge: joint - topics[i]!.size.w / 2, middle: 0, joint: { x: from, y: 0 }, lift: lifts[i]! };
+    return { edge: joint - topics[i]!.size.w / 2, middle: 0, joint: { x: from, y: 0 }, lift: lifts[i]!, isCentered: false };
   });
 }
 
@@ -165,7 +165,7 @@ export function ribsBeneath(start: number, members: Members, topics: OnLine[], s
   return fromLine(start, members, ribs, start + pick(FIRST_GAP.fishbone, isCentral) - GAP, RIB_STEP, sizeOf, (joint, i) => {
     const { size, isUp } = topics[i]!;
     const { length } = ribs[i]!;
-    return { edge: joint + length * SLANT - size.w / 2, middle: (length + size.h / 2) * (isUp ? -1 : 1), joint: { x: joint, y: 0 }, lift: 0 };
+    return { edge: joint + length * SLANT - size.w / 2, middle: (length + size.h / 2) * (isUp ? -1 : 1), joint: { x: joint, y: 0 }, lift: 0, isCentered: true };
   });
 }
 
@@ -210,7 +210,7 @@ export function twigsBeneath(end: RibEnd, members: Members, sizeOf: SizeOf, isPl
   const moved = blocks.map((block, i): Block => ({ ...block, inner: block.inner - edges[i]!, outer: block.outer + edges[i]! }));
   const column = stack(moved, groups.map(({ group }) => group), TWIG_GAP);
 
-  const spots = topics.map((topic, i): Spot => ({ topic, edge: edges[i]!, middle: middles[i]!, joint: { x: ribAt(middles[i]!), y: middles[i]! }, lift: 0 }));
+  const spots = topics.map((topic, i): Spot => ({ topic, edge: edges[i]!, middle: middles[i]!, joint: { x: ribAt(middles[i]!), y: middles[i]! }, lift: 0, isCentered: false }));
   const parts: Placed[] = [
     { left: 0, right: end.outer, top: -end.above, bottom: end.below },
     ...moved.map(({ above, below, inner, outer }, i) => ({ left: -inner, right: outer, top: middles[i]! - above, bottom: middles[i]! + below })),

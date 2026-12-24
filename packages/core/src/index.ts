@@ -39,7 +39,7 @@ export { toMarkdown } from './export/markdown.ts';
 export { pieceWorkbook } from './export/workbook.ts';
 export { newId } from './edit/id.ts';
 export { look, record, redo, startHistory, undo, withEdit, type History, type Moment } from './edit/history.ts';
-export { neighbor, type Direction } from './layout/navigate.ts';
+export { isAcross, neighbor, type Direction } from './layout/navigate.ts';
 export { dropAt, type Drop } from './layout/drop.ts';
 export { pathToPdf } from './pdf/path.ts';
 export { pdfFile, TEXT_PICTURE, textPictures, type Glyph, type GlyphsOf, type PdfPage, type PdfPicture } from './pdf/draw.ts';

@@ -19,6 +19,8 @@ export interface Box extends Rect {
   flow: Flow;
   /** Whether they are above it. */
   isUp: boolean;
+  /** Whether it gets wider on both sides, and not only outward. */
+  isCentered: boolean;
   /** Where the line to it has to be before other topics are in the way, see `Spot`. */
   joint: Point | null;
 }
@@ -74,7 +76,7 @@ export function childrenInTree(topic: Topic): Topic[] {
 }
 
 function centeredBox(center: Point, { w, h }: { w: number; h: number }, depth: number): Box {
-  return { x: center.x - w / 2, y: center.y - h / 2, w, h, side: 'right', depth, flow: 'beside', isUp: false, joint: null };
+  return { x: center.x - w / 2, y: center.y - h / 2, w, h, side: 'right', depth, flow: 'beside', isUp: false, isCentered: true, joint: null };
 }
 
 const FLOWS: Record<Structure['arrangement'], Flow> = { beside: 'beside', org: 'row', tree: 'list', timeline: 'axis', fishbone: 'ribs', twigs: 'twigs' };
@@ -108,6 +110,7 @@ interface Waiting {
   depth: number;
   joint?: Point | null;
   lift?: number;
+  isCentered?: boolean;
 }
 
 /**
@@ -327,10 +330,10 @@ export class TopicLayout {
     this.waiting = [];
   }
 
-  private placeOne({ topic, edge, middle, side, depth, joint = null, lift = 0 }: Waiting, layout: Layout): void {
+  private placeOne({ topic, edge, middle, side, depth, joint = null, lift = 0, isCentered = false }: Waiting, layout: Layout): void {
     const plan = this.planOf(topic, depth, side);
     const { w, h } = this.sizeOf(topic);
-    const box: Box = { x: side === 'right' ? edge : edge - w, y: middle - h / 2, w, h, side, depth, flow: this.flowOf(topic), isUp: this.up.has(topic), joint };
+    const box: Box = { x: side === 'right' ? edge : edge - w, y: middle - h / 2, w, h, side, depth, flow: this.flowOf(topic), isUp: this.up.has(topic), isCentered, joint };
     layout.boxes.set(topic, box);
     this.placeMasters(topic, plan, edge, middle, side, layout);
     if (plan.beneath) this.placeBeneath(topic, plan.beneath, edge, middle + lift, middle, side, depth, layout);
@@ -405,8 +408,8 @@ export class TopicLayout {
       const rect = rectOf(place, edge, middle, side);
       layout.groups.push({ kind: group.kind, owner: parent, index, rect, title: group.title && titleBox(rect, group.title, side), side, faces: faces === 'down' ? 'down' : side });
     }
-    for (const { topic, edge: x, middle: y, joint, lift } of spots) {
-      this.placeSoon({ topic, edge: edge + sign * x, middle: middle + y, side, depth: depth + 1, lift, joint: joint && { x: edge + sign * joint.x, y: own + joint.y } });
+    for (const { topic, edge: x, middle: y, joint, lift, isCentered } of spots) {
+      this.placeSoon({ topic, edge: edge + sign * x, middle: middle + y, side, depth: depth + 1, lift, isCentered, joint: joint && { x: edge + sign * joint.x, y: own + joint.y } });
     }
   }
 

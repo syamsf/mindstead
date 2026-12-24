@@ -44,7 +44,7 @@ export async function openMap(page: Page, rootTopic: object) {
 export const topic = (page: Page, title: string) =>
   page.getByRole('treeitem').filter({ has: page.getByText(title, { exact: true }) });
 /** The topic's own shape, without its selection outline. */
-export const shape = (page: Page, title: string) => topic(page, title).locator('rect, ellipse, path').first();
+export const shape = (page: Page, title: string) => topic(page, title).locator('rect:not(.hit), ellipse, path').first();
 export const titles = (page: Page) => page.locator('[data-key] > text').allTextContents();
 export const selected = (page: Page) => page.locator('[data-key][aria-selected="true"] > text').allTextContents();
 /** Where the topic is in the file, such as "r.0.1". */

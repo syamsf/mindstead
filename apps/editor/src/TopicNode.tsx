@@ -27,6 +27,8 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
   const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
     <g data-key={node.key} role="treeitem" aria-selected={isSelected} className={isFaded ? 'faded' : undefined}>
+      {/* Without a fill, only the letters could be clicked. */}
+      <rect className="hit" x={box.x} y={box.y} width={box.w} height={box.h} />
       <Dimmed when={isDimmed}>
         <Shapes shapes={drawTopic(node, { background })} />
       </Dimmed>

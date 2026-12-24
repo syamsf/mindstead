@@ -19,6 +19,8 @@ const TABLE: [string, Command][] = [
   ['ArrowRight', 'right'],
   ['Alt ArrowUp', 'shiftUp'],
   ['Alt ArrowDown', 'shiftDown'],
+  ['Alt ArrowLeft', 'shiftLeft'],
+  ['Alt ArrowRight', 'shiftRight'],
   ['Delete', 'delete'],
   ['Backspace', 'delete'],
   ['Ctrl /', 'fold'],
@@ -38,7 +40,7 @@ test.each(TABLE)('%s means %s', (keys, command) => {
 });
 
 test('other keys are left alone', () => {
-  for (const keys of ['a', 'z', '/', 'Shift Tab', 'Ctrl c', 'Ctrl v', 'Ctrl x', 'Alt Enter', 'Alt ArrowLeft', 'Shift ArrowUp', 'Ctrl Alt z', 'Process', 'Dead', ' ']) {
+  for (const keys of ['a', 'z', '/', 'Shift Tab', 'Ctrl c', 'Ctrl v', 'Ctrl x', 'Alt Enter', 'Shift ArrowUp', 'Ctrl Alt z', 'Process', 'Dead', ' ']) {
     expect(commandFor(press(keys), false), keys).toBeNull();
   }
   expect(commandFor(press('Cmd z'), false)).toBeNull();

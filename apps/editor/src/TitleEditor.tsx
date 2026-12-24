@@ -110,7 +110,7 @@ export function fieldBox(node: SceneNode, measure: MeasureText, title: string): 
   const { box } = node;
   const w = Math.max(box.w, size.w);
   const h = Math.max(box.h, size.h);
-  const isCentered = node.kind === 'central' || node.kind === 'floating';
+  const isCentered = box.isCentered || node.kind === 'central' || node.kind === 'floating';
   const x = isCentered ? box.x + (box.w - w) / 2 : box.side === 'left' ? box.x + box.w - w : box.x;
   // An image stays where it is, and the title under it.
   const y = image ? box.y + image.y - size.image!.rect.y : box.y + (box.h - h) / 2;

@@ -33,6 +33,8 @@ export interface Spot {
   joint: Point | null;
   /** How much further down everything beneath it is. */
   lift: number;
+  /** Whether it is centered on something, so that it gets wider on both sides. */
+  isCentered: boolean;
 }
 
 type Entry = Members['groups'][number];
@@ -108,7 +110,7 @@ export function placeLying(entries: (Entry & { place: Placed })[], left: number,
     spots: sorted.flatMap(({ group, topic, place }): Spot[] => {
       if (!topic || !group.topic) return [];
       const { w, h } = sizeOf(topic);
-      return [{ topic, edge: left + (place.top + place.bottom) / 2 - w / 2, middle: top + place.right + BRACKET.topicGap + group.topic.inner + h / 2, joint: null, lift: 0 }];
+      return [{ topic, edge: left + (place.top + place.bottom) / 2 - w / 2, middle: top + place.right + BRACKET.topicGap + group.topic.inner + h / 2, joint: null, lift: 0, isCentered: true }];
     }),
     groups: sorted.map(({ group, index, place }) => ({
       group,
@@ -125,7 +127,7 @@ export function placeStanding(entries: (Entry & { place: Placed })[], left: numb
   return {
     spots: sorted.flatMap(({ group, topic, place }): Spot[] =>
       topic && group.topic
-        ? [{ topic, edge: left + place.right + BRACKET.topicGap + group.topic.inner, middle: top + (place.top + place.bottom) / 2, joint: null, lift: 0 }]
+        ? [{ topic, edge: left + place.right + BRACKET.topicGap + group.topic.inner, middle: top + (place.top + place.bottom) / 2, joint: null, lift: 0, isCentered: false }]
         : [],
     ),
     groups: sorted.map(({ group, index, place }) => ({
@@ -149,7 +151,7 @@ export function rowBeneath(parent: Parent, members: Members, sizeOf: SizeOf, isC
 
   const spots = topics.map((topic, i): Spot => {
     const { w, h } = sizeOf(topic);
-    return { topic, edge: left + row.middles[i]! - w / 2, middle: top + h / 2, joint: { x: parent.w / 2, y: level }, lift: 0 };
+    return { topic, edge: left + row.middles[i]! - w / 2, middle: top + h / 2, joint: { x: parent.w / 2, y: level }, lift: 0, isCentered: true };
   });
   const others = placeLying(groups.map((entry, i) => ({ ...entry, place: row.groups[i]! })), left, top, sizeOf);
   return { spots: [...spots, ...others.spots], groups: others.groups, above: 0, below: top + row.outer, inner: Math.max(0, -left), outer: left + row.height };
@@ -163,7 +165,7 @@ export function listBeneath(parent: Parent, members: Members, isCentral: boolean
   const top = isUp ? -parent.above - gap - list.height : parent.h / 2 + parent.below + gap;
   const joint = { x: pick(TRUNK, isCentral), y: (isUp ? -1 : 1) * (parent.h / 2) };
 
-  const spots = members.topics.map((topic, i): Spot => ({ topic, edge: line, middle: top + list.middles[i]!, joint, lift: 0 }));
+  const spots = members.topics.map((topic, i): Spot => ({ topic, edge: line, middle: top + list.middles[i]!, joint, lift: 0, isCentered: false }));
   const others = placeStanding(members.groups.map((entry, i) => ({ ...entry, place: list.groups[i]! })), line, top);
   return { spots: [...spots, ...others.spots], groups: others.groups, above: Math.max(0, -top), below: Math.max(0, top + list.height), inner: 0, outer: line + list.outer };
 }
