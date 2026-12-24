@@ -10,7 +10,7 @@ export { buildScene, groupTitleBox, type Rect, type Scene, type SceneEdge, type 
 export { drawBack, drawBadge, drawBrackets, drawCollapse, drawEdge, drawFront, drawScene, drawTopic, flagBox, missingImage, type Drawn } from './scene/draw.ts';
 export { sceneSize, sceneSvg, type AddressOf, type SvgOptions } from './scene/svg.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
-export { hasOtherShape, type GroupStyle, type LineShape, type RelationshipStyle, type Shape, type TopicStyle } from './style/resolve.ts';
+export { hasOtherShape, ownBackground, sheetBackground, type GroupStyle, type LineShape, type RelationshipStyle, type Shape, type TopicStyle } from './style/resolve.ts';
 export { ICON_SIZE, measureTopic, type FontSpec, type ImageSizeOf, type MeasureText, type TopicSize } from './text/measure.ts';
 export { allTopics, detached, titleOf, type ContentFlag, type TopicKind } from './topic/tree.ts';
 export { relationshipTitleBox } from './scene/relationship.ts';

@@ -46,7 +46,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { addTo, locate, readFiles, targetIn, type Point, type Spot } from './addFiles.ts';
-import { isInBranch, rootAfter, showsAnotherSheet } from './branch.ts';
+import { isInBranch, isLaidOutAnew, rootAfter, showsAnotherSheet } from './branch.ts';
 import { readClip, readPastedFiles, writeClip } from './clipboard.ts';
 import { editFor, groupable, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import { ExportDialog } from './ExportDialog.tsx';
@@ -137,7 +137,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     const { present: before } = latest.current;
     const center = nextRoot ?? rootAfter(before, next.present, latestRoot.current);
     const wasWhole = latestRoot.current === 'r';
-    if (showsAnotherSheet(before, next.present) || wasWhole !== (center === 'r')) setArrivals(n => n + 1);
+    if (showsAnotherSheet(before, next.present) || wasWhole !== (center === 'r') || isLaidOutAnew(before, next.present, latestRoot.current, center)) setArrivals(n => n + 1);
     shouldReveal.current = isRevealing;
     // Nothing out of sight may stay selected, because keys would act on it.
     const seen = next.present.selection.filter(key => isInBranch(next.present.workbook.sheets[next.present.sheetIndex]!, key, center));
@@ -234,6 +234,13 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     if (!result) return;
     const sheets = moment.workbook.sheets.with(sheetIndex, result.sheet);
     update(step({ ...moment, workbook: { ...moment.workbook, sheets } }, merge));
+  }
+
+  /** Changes the layout, which moves topics to other places. */
+  function layOut(change: (sheet: Sheet) => Edit | null) {
+    const moment = latest.current.present;
+    const result = change(moment.workbook.sheets[moment.sheetIndex]!);
+    if (result) update(step({ ...withEdit(moment, result), selection: moment.selection }), true);
   }
 
   function select(keys: string[], isRevealing = false) {
@@ -626,7 +633,9 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
               sheet={sheet}
               nodes={scene.nodes.filter(node => present.selection.includes(node.key))}
               groups={scene.groups}
+              root={root}
               part={part}
+              onLayout={layOut}
               onRemovePart={() => run('delete')}
               onEdit={(change, merge) => editInPlace(change, present.sheetIndex, merge)}
               onDone={focusMap}

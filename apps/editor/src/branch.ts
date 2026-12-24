@@ -1,4 +1,4 @@
-import { isWithin, keyOfId, ownerOf, partOf, relationshipsOf, topicAt, type Moment, type Sheet } from '@mindmap/core';
+import { isWithin, keyOfId, layoutAt, type Moment, ownerOf, partOf, relationshipsOf, type Sheet, topicAt } from '@mindmap/core';
 
 /**
  * Which topic stays in the center after something changed, when only one branch is shown. `root` is its key
@@ -29,6 +29,12 @@ export function isInBranch(sheet: Sheet, key: string, root: string): boolean {
 export function showsAnotherSheet(before: Moment, after: Moment): boolean {
   const [a, b] = [sheetOf(before), sheetOf(after)];
   return a !== b && (a.id !== b.id || before.sheetIndex !== after.sheetIndex);
+}
+
+/** Whether everything in view was placed in another way. The topic in the center had the key `from`. */
+export function isLaidOutAnew(before: Moment, after: Moment, from: string, to: string): boolean {
+  const [a, b] = [sheetOf(before), sheetOf(after)];
+  return a !== b && layoutAt(a, from)?.name !== layoutAt(b, to)?.name;
 }
 
 const sheetOf = ({ workbook, sheetIndex }: Moment) => workbook.sheets[sheetIndex]!;

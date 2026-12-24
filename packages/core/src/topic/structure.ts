@@ -145,9 +145,9 @@ function kindAt(key: string, depth: number): TopicKind {
   return depth === 1 && key.startsWith('r') ? 'main' : 'sub';
 }
 
-/** The layout of the topic at `key` as people know it, and whether it was chosen for this very topic. */
-export function layoutAt(sheet: Sheet, key: string): { name: LayoutName; isOwn: boolean } | null {
+/** The layout of the topic at `key` as people know it, whether it was chosen for this very topic, and whether it is drawn just as the file has it. */
+export function layoutAt(sheet: Sheet, key: string): { name: LayoutName; isOwn: boolean; isExact: boolean } | null {
   const topic = topicAt(sheet, key);
   const structure = arrangementsTo(sheet, key).at(-1);
-  return topic && structure ? { name: structure.name, isOwn: ownClass(topic) !== null } : null;
+  return topic && structure ? { name: structure.name, isOwn: ownClass(topic) !== null, isExact: structure.instead === null } : null;
 }

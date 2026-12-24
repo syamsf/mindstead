@@ -1,7 +1,7 @@
 import type { TopicKind } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { DARK_TEXT, darkShade, LIGHT_TEXT, mix, parseColor, parseSheerColor, readableOn } from './color.ts';
+import { contrast, DARK_TEXT, darkShade, LIGHT_TEXT, mix, parseColor, parseSheerColor, readableOn } from './color.ts';
 
 export type Shape = 'roundedRect' | 'rect' | 'ellipse' | 'underline';
 export type LineShape = 'curve' | 'straight' | 'elbow' | 'roundedElbow';
@@ -38,7 +38,11 @@ export interface StyleContext {
 }
 
 export const DEFAULT_PALETTE = ['#d9534a', '#d98324', '#b59a12', '#3f9a5f', '#1f8a9c', '#3f73c9', '#7d5bbe', '#c2508f'];
-const DEFAULT_LINE_COLOR = '#5b6670';
+/** On light backgrounds and on dark ones. */
+const DEFAULT_LINE_COLORS = ['#5b6670', '#9aa3ab'] as const;
+/** Likewise, for topics that would not stand out otherwise. */
+const PLAIN_FILLS = ['#1d2329', '#e3e7ea'] as const;
+const LEAST_FILL_CONTRAST = 1.3;
 const DEFAULT_BACKGROUND = '#ffffff';
 /** How strongly the branch color shows in a topic that is filled without naming a color. */
 const TINT = 0.196;
@@ -91,17 +95,22 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
     return null;
   }
 
+  const background = sheetBackground(sheet);
+  const themedColor = (key: string, behind: string) => pickThemed(key, value => suited(sheet, parseColor(value), behind));
+  const defaultLine = DEFAULT_LINE_COLORS[readableOn(background) === LIGHT_TEXT ? 1 : 0];
   const ownLine = parseColor(own['line-color']);
   const branchLine = ownLine ?? (kind === 'main' ? paletteColor(sheet, mainIndex) : null);
-  const lineColor = branchLine ?? pickThemed('line-color', parseColor) ?? parent?.lineColor ?? DEFAULT_LINE_COLOR;
+  const lineColor = branchLine ?? themedColor('line-color', background) ?? parent?.lineColor ?? defaultLine;
   const incomingColor = branchLine ?? parent?.lineColor ?? lineColor;
 
-  const background = sheetBackground(sheet);
   const pattern = pick('fill-pattern', parseKeyword);
   const chosenFill = pattern === 'none' ? 'none' : pick('svg:fill', parseFill);
   const isTinted = kind === 'sub' && pattern !== null && chosenFill === null;
   const unnamedFill = isTinted ? mix(incomingColor, background, TINT) : kind === 'main' ? lineColor : defaults.fill;
-  const fill = chosenFill === 'none' ? null : (chosenFill ?? unnamedFill);
+  const themedFill = chosenFill === 'none' ? null : (chosenFill ?? unnamedFill);
+  // On a background of the sheet's own, a topic can have the same color as what is around it.
+  const isLost = themedFill !== null && !isTinted && parseFill(own['svg:fill']) === null && ownBackground(sheet) !== null && contrast(themedFill, background) < LEAST_FILL_CONTRAST;
+  const fill = isLost ? PLAIN_FILLS[readableOn(background) === LIGHT_TEXT ? 1 : 0] : themedFill;
 
   function defaultTextColor(): string {
     if (fill !== null && !isTinted) return readableOn(fill);
@@ -116,7 +125,7 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
   const defaultBorder = shape === 'underline' ? (parent?.lineWidth ?? defaults.lineWidth) : fill === null ? (defaults.borderWidth ?? 0) : 0;
   const inheritedLineWidth = kind === 'sub' ? parent?.lineWidth : undefined;
   const fonts = pick('fo:font-family', parseFontNames);
-  const textColor = pick('fo:color', parseColor) ?? defaultTextColor();
+  const textColor = parseColor(own['fo:color']) ?? themedColor('fo:color', fill ?? background) ?? defaultTextColor();
 
   return {
     fill,
@@ -127,7 +136,7 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
     italic: pick('fo:font-style', parseKeyword) === 'italic',
     decoration: pick('fo:text-decoration', parseDecoration) ?? 'none',
     align: pick('fo:text-align', parseAlign) ?? (kind === 'central' ? 'center' : 'left'),
-    borderColor: pick('border-line-color', parseColor) ?? (kind === 'summary' ? textColor : lineColor),
+    borderColor: parseColor(own['border-line-color']) ?? themedColor('border-line-color', background) ?? (kind === 'summary' ? textColor : lineColor),
     borderWidth: clamp(pick('border-line-width', parseSize) ?? defaultBorder, 0, 20),
     shape,
     incomingColor,
@@ -167,7 +176,8 @@ export function resolveGroupStyle(sheet: Sheet, kind: 'boundary' | 'summary' | '
   const pick = <T>(key: string, parse: (value: unknown) => T | null): T | null => parse(first[key]) ?? parse(themed[key]);
   const isBoundary = kind === 'boundary';
   const isGray = kind !== 'summary';
-  const color = pick('line-color', value => parseSheerColor(value, background)) ?? (isGray ? BOUNDARY_COLOR : readableOn(background));
+  const pickColor = (key: string, parse: (value: unknown) => string | null, behind: string) => parse(first[key]) ?? suited(sheet, parse(themed[key]), behind);
+  const color = pickColor('line-color', value => parseSheerColor(value, background), background) ?? (isGray ? BOUNDARY_COLOR : readableOn(background));
   const fill = pick('svg:fill', parseFill);
   const isFilled = isBoundary && fill !== 'none' && pick('fill-pattern', parseKeyword) !== 'none';
   const fonts = pick('fo:font-family', parseFontNames);
@@ -177,7 +187,7 @@ export function resolveGroupStyle(sheet: Sheet, kind: 'boundary' | 'summary' | '
     dash: pick('line-pattern', parseDash) ?? (isGray ? 'dash' : 'solid'),
     fill: !isFilled ? null : fill === null ? mix(BOUNDARY_COLOR, background, DEFAULT_SHEER) : mix(fill, background, SHEER),
     chosenFill: isFilled ? (fill ?? BOUNDARY_COLOR) : null,
-    textColor: pick('fo:color', parseColor) ?? readableOn(isBoundary ? color : background),
+    textColor: pickColor('fo:color', parseColor, isBoundary ? color : background) ?? readableOn(isBoundary ? color : background),
     fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
     fontSize: clamp(pick('fo:font-size', parseSize) ?? (isBoundary ? 11 : 12), 6, 60),
     fontWeight: pick('fo:font-weight', parseWeight) ?? 400,
@@ -204,11 +214,23 @@ function parseDash(value: unknown): GroupStyle['dash'] | null {
 }
 
 export function sheetBackground(sheet: Sheet): string {
-  return (
-    parseColor(propertiesOf(sheet.style)['svg:fill']) ??
-    parseColor(propertiesOf(sheet.theme?.map)['svg:fill']) ??
-    DEFAULT_BACKGROUND
-  );
+  return ownBackground(sheet) ?? themeBackground(sheet);
+}
+
+/** The background that was chosen for this sheet, or null if it has that of its theme. */
+export function ownBackground(sheet: Sheet): string | null {
+  return parseColor(propertiesOf(sheet.style)['svg:fill']);
+}
+
+const themeBackground = (sheet: Sheet) => parseColor(propertiesOf(sheet.theme?.map)['svg:fill']) ?? DEFAULT_BACKGROUND;
+
+const LEAST_CONTRAST = 3;
+
+/** A theme's colors go with its background. On another one, those that are hard to see there are left out. */
+function suited(sheet: Sheet, color: string | null, behind: string): string | null {
+  if (color === null || ownBackground(sheet) === null) return color;
+  const now = contrast(color, behind);
+  return now < LEAST_CONTRAST && now < contrast(color, themeBackground(sheet)) ? null : color;
 }
 
 export function propertiesOf(style: unknown): Record<string, unknown> {

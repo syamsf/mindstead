@@ -91,3 +91,31 @@ test('opening and closing a map changes nothing about its layouts', async ({ pag
   expect([rootTopic, ...rootTopic.children!.attached!].map(({ structureClass }) => structureClass)).toEqual(['org.xmind.ui.timeline.vertical', ...branches.map(({ structureClass }) => structureClass)]);
   expect((await titles(page)).at(-1)).toBe('changed');
 });
+
+test('every layout can be chosen for the map, fits into the window, and is saved', async ({ page }) => {
+  await openMap(page, t('root', ...Array.from({ length: 12 }, (_, i) => t(`topic ${i}`, t(`${i} a`), t(`${i} b`)))));
+  const panel = page.getByRole('complementary', { name: 'Sheet options' });
+  const canvas = (await page.locator('svg.map').boundingBox())!;
+  for (const name of ['Logic right', 'Logic left', 'Org chart', 'Tree', 'Timeline', 'Balanced', 'Fishbone']) {
+    await panel.getByRole('radio', { name, exact: true }).click();
+    await expect(panel.getByRole('radio', { name, exact: true })).toBeChecked();
+    const all = (await page.getByRole('tree').boundingBox())!;
+    expect(all.x).toBeGreaterThanOrEqual(canvas.x);
+    expect(all.y).toBeGreaterThanOrEqual(canvas.y);
+    expect(all.x + all.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+    expect(all.y + all.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+  }
+  expect((await saved(page)).rootTopic.structureClass).toBe('org.xmind.ui.fishbone.rightHeaded');
+});
+
+test('a branch with a layout of its own stays in view, and its topics can still be dragged', async ({ page }) => {
+  await openMap(page, map);
+  await topic(page, 'a').click();
+  await page.getByRole('complementary', { name: 'Topic options' }).getByRole('radio', { name: 'Org chart' }).click();
+  const [a, a1, a2] = [await box(page, 'a'), await box(page, 'a1'), await box(page, 'a2')];
+  expect(a1.y).toBeGreaterThan(a.y + a.height);
+  expect(a2.x).toBeGreaterThan(a1.x + a1.width);
+  await dragTo(page, await centerOf(page, 'a2'), { x: a1.x + 3, y: a1.y + a1.height / 2 });
+  await page.mouse.up();
+  expect(await keyOf(page, 'a2')).toBe('r.0.0');
+});

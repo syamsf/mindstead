@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { layoutAt, setBackground, setLayout, type Sheet } from '../src/index.ts';
+import { layoutAt, ownBackground, setBackground, setLayout, type Sheet } from '../src/index.ts';
 import { deepFreeze } from './helpers.ts';
 
 const SKELETON = 'org.xmind.ui.skeleton.structure.style';
@@ -66,4 +66,17 @@ test('the background is the sheet’s own, or that of the theme', () => {
   expect(setBackground(sheet, null)).toBeNull();
   const other: Sheet = { rootTopic: {}, style: { id: 'x', properties: { 'svg:fill': '#000000', other: 1 } } };
   expect(setBackground(other, null)!.sheet.style).toEqual({ id: 'x', properties: { other: 1 } });
+});
+
+test('says whether a sheet has a background of its own', () => {
+  const sheet = { rootTopic: {}, theme: { map: { properties: { 'svg:fill': '#FBF7EF' } } } };
+  expect(ownBackground(sheet)).toBeNull();
+  expect(ownBackground(setBackground(sheet, '#123')!.sheet)).toBe('#112233');
+});
+
+test('says whether a layout is drawn just as the file has it', () => {
+  const sheet = { rootTopic: { structureClass: 'org.xmind.ui.org-chart.up', children: { attached: [{ structureClass: 'org.xmind.ui.tree.left' }, {}] } } };
+  expect(layoutAt(sheet, 'r')).toMatchObject({ name: 'org', isExact: false });
+  expect(layoutAt(sheet, 'r.0')).toMatchObject({ name: 'tree', isExact: true });
+  expect(layoutAt(sheet, 'r.1')).toMatchObject({ name: 'org', isOwn: false, isExact: true });
 });

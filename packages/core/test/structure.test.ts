@@ -71,9 +71,9 @@ test('says which layout a topic has, and whether it is its own', () => {
     structureClass: 'org.xmind.ui.map.clockwise',
     children: { attached: [{ structureClass: 'org.xmind.ui.fishbone.rightHeaded' }, {}] },
   });
-  expect(layoutAt(sheet, 'r')).toEqual({ name: 'balanced', isOwn: true });
-  expect(layoutAt(sheet, 'r.0')).toEqual({ name: 'fishbone', isOwn: true });
-  expect(layoutAt(sheet, 'r.1')).toEqual({ name: 'logicRight', isOwn: false });
+  expect(layoutAt(sheet, 'r')).toMatchObject({ name: 'balanced', isOwn: true });
+  expect(layoutAt(sheet, 'r.0')).toMatchObject({ name: 'fishbone', isOwn: true });
+  expect(layoutAt(sheet, 'r.1')).toMatchObject({ name: 'logicRight', isOwn: false });
   expect(layoutAt(sheetWith({ structureClass: 'org.xmind.ui.logic.left' }), 'r')!.name).toBe('logicLeft');
   expect(layoutAt(sheet, 'r.9')).toBeNull();
 });

@@ -41,7 +41,7 @@ async function openAndSelect(root: Topic, ...chosen: string[]) {
 
 test('shows options only while topics are selected', async () => {
   const user = await openAndSelect(t('root', t('a')));
-  expect(panel().queryByText('Branch color')).toBeNull();
+  expect(screen.queryByText('Branch color')).toBeNull();
   await user.click(topic('a'));
   expect(panel().getByText('Branch color')).toBeVisible();
   expect(field('Shape')).toHaveValue('roundedRect');

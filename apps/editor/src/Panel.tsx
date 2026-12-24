@@ -5,8 +5,10 @@ import { ContentSection } from './panel/ContentSection.tsx';
 import { EquationSection, type EquationActions } from './panel/EquationSection.tsx';
 import { FileSection, type FileActions } from './panel/FileSection.tsx';
 import { BracketSection, PartSection } from './panel/GroupSection.tsx';
+import { LayoutSection } from './panel/LayoutPicker.tsx';
 import { LinkSection, type LinkActions } from './panel/LinkSection.tsx';
 import { NoteSection } from './panel/NoteSection.tsx';
+import { SheetSection } from './panel/SheetSection.tsx';
 import { StyleSection } from './panel/StyleSection.tsx';
 
 export interface SectionProps {
@@ -20,6 +22,10 @@ export interface SectionProps {
 }
 
 interface Props extends SectionProps {
+  /** The key of the topic in the center, whose layout is that of everything in view. */
+  root: string;
+  /** Like `onEdit`, for changes that move topics to other places. */
+  onLayout: (change: (sheet: Sheet) => Edit | null) => void;
   /** The boundaries and brackets on the map. */
   groups: SceneGroup[];
   /** The selected boundary or relationship. */
@@ -34,8 +40,9 @@ interface Props extends SectionProps {
   children?: ReactNode;
 }
 
-export function Panel({ children, files, links, equations, noteField, groups, part, onRemovePart, ...props }: Props) {
-  const { nodes, onDone } = props;
+export function Panel({ children, files, links, equations, noteField, groups, part, onRemovePart, root, onLayout, ...props }: Props) {
+  const { sheet, nodes, onDone } = props;
+  const isAboutSheet = nodes.length === 0 && part === null;
   /** After a choice with the mouse, keys should act on the map again. With the keyboard, one choice can follow another. */
   const isMouse = useRef(false);
   const chooses = (target: EventTarget) =>
@@ -45,18 +52,25 @@ export function Panel({ children, files, links, equations, noteField, groups, pa
   return (
     <aside
       className="panel"
-      aria-label="Topic options"
+      aria-label={isAboutSheet ? 'Sheet options' : 'Topic options'}
       onPointerDownCapture={() => (isMouse.current = true)}
       onKeyDownCapture={() => (isMouse.current = false)}
       onKeyDown={event => event.key === 'Escape' && onDone()}
       onChange={event => isMouse.current && chooses(event.target) && onDone()}
     >
+      {isAboutSheet && (
+        <>
+          <LayoutSection sheet={sheet} keys={[root]} onLayout={onLayout} />
+          <SheetSection {...props} />
+        </>
+      )}
       {part && <PartSection key={part.key} {...props} part={part} onRemove={onRemovePart} />}
       {brackets.length > 0 && <BracketSection {...props} groups={brackets} />}
       {nodes.some(node => node.kind !== 'central') && <ColorSection {...props} />}
       {nodes.length > 0 && (
         <>
           <StyleSection {...props} />
+          <LayoutSection sheet={sheet} keys={nodes.map(node => node.key)} onLayout={onLayout} />
           <ContentSection key={chosen} {...props} />
           <NoteSection key={`note ${chosen}`} {...props} field={noteField} />
           {nodes.every(node => !node.flags.includes('attachment')) && <LinkSection key={`link ${chosen}`} {...props} {...links} />}

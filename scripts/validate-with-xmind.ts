@@ -26,8 +26,10 @@ import {
   relate,
   renameSheet,
   saveXmind,
+  setBackground,
   setBracketStyle,
   setFolded,
+  setLayout,
   setPartStyle,
   setPartTitle,
   setTitle,
@@ -35,6 +37,7 @@ import {
   topicAt,
   withEdit,
   type Edit,
+  type LayoutName,
   type Moment,
   type Sheet,
   type Topic,
@@ -119,6 +122,20 @@ function grouped(workbook: Workbook): Workbook {
   return { ...workbook, sheets: [sheet, ...workbook.sheets.slice(1)] };
 }
 
+const LAYOUTS: LayoutName[] = ['balanced', 'logicRight', 'logicLeft', 'org', 'tree', 'timeline', 'fishbone'];
+
+/** The first sheet in every layout, each with a branch in another one and a background of its own. */
+function arranged(workbook: Workbook): Workbook {
+  const sheets = LAYOUTS.map((layout, i) => {
+    let [sheet] = duplicateSheet(startHistory(workbook).present, 0)!.workbook.sheets.slice(1);
+    for (const change of [(s: Sheet) => setLayout(s, ['r'], layout), (s: Sheet) => setLayout(s, ['r.0'], LAYOUTS.at(i - 2)!), (s: Sheet) => setBackground(s, '#1d2329')]) {
+      sheet = change(sheet!)?.sheet ?? sheet;
+    }
+    return { ...sheet!, title: layout };
+  });
+  return { ...workbook, sheets };
+}
+
 /** The first topic that a summary covers. */
 function summarizedKey(topic: Topic, key: string): string | null {
   const range = /^\((\d+),\d+\)$/.exec(String((topic.summaries as { range?: string }[] | undefined)?.[0]?.range));
@@ -157,6 +174,10 @@ for (const name of SAMPLES) {
   const fresh = save('edited', edited(workbook)).filter(error => !known.has(kindOf(error)));
   report(fresh.length === 0, `${name}, edited: ${fresh.length} new kinds of error`);
   for (const error of fresh) console.log(error);
+
+  const laidOut = save('layouts', arranged(workbook)).filter(error => !known.has(kindOf(error)));
+  report(laidOut.length === 0, `${name}, in every layout: ${laidOut.length} new kinds of error`);
+  for (const error of laidOut) console.log(error);
 
   const groups = Object.entries({ branch: workbook, 'branch with groups': grouped(workbook) });
   for (const [what, from] of groups) {

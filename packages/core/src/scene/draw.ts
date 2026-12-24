@@ -37,6 +37,7 @@ const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
 
 type Surroundings = Pick<Scene, 'background'>;
 const isDark = ({ background }: Surroundings) => readableOn(background) === LIGHT_TEXT;
+const inkOn = (scene: Surroundings) => (isDark(scene) ? LIGHT_TEXT : INK);
 
 /** Everything on the map, without what only the editor shows. */
 export function drawScene(scene: Scene, highlight: Highlight | null = null): Drawn[] {
@@ -259,7 +260,7 @@ export function drawBadge(node: SceneNode, scene: Surroundings, isFilled = false
     textAnchor: 'middle',
     fontFamily: FALLBACK_FONTS,
     fontSize: 11,
-    fill: isFilled ? readableOn(color) : INK,
+    fill: isFilled ? readableOn(color) : inkOn(scene),
   };
   return [
     badgeOutline(node, isFilled ? color : scene.background),
@@ -270,7 +271,7 @@ export function drawBadge(node: SceneNode, scene: Surroundings, isFilled = false
 /** The button for collapsing a topic. Only the editor shows it. */
 export function drawCollapse(node: SceneNode, scene: Surroundings): Drawn[] {
   const { x, y, w, h } = badgeBox(node);
-  const minus = { d: `M${x + w / 2 - 4} ${y + h / 2}h8`, stroke: INK, strokeWidth: BADGE_LINE };
+  const minus = { d: `M${x + w / 2 - 4} ${y + h / 2}h8`, stroke: inkOn(scene), strokeWidth: BADGE_LINE };
   return [badgeOutline(node, scene.background), { tag: 'path', attributes: minus }];
 }
 

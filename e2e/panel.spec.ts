@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { centerOf, dragTo, keyOf, openMap, selected, shape, t, topic } from './helpers.ts';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Topic options' });
+const sheetPanel = (page: Page) => page.getByRole('complementary', { name: 'Sheet options' });
 const isSaved = (page: Page) => expect(page.locator('header')).toContainText('Saved');
 const checkbox = (page: Page, title: string) => topic(page, title).getByRole('checkbox', { name: 'Done' });
 const todo = (title: string) => ({ ...t(title), extensions: [{ provider: 'org.xmind.ui.task', content: { status: 'todo' } }] });
@@ -67,12 +68,12 @@ test('after choosing from a list, the keyboard acts on the map again', async ({ 
 
 test('the panel stays closed after a reload', async ({ page }) => {
   await openMap(page, t('root', t('a')));
-  await expect(panel(page)).toBeVisible();
+  await expect(sheetPanel(page)).toBeVisible();
   await page.getByRole('button', { name: 'Panel' }).click();
-  await expect(panel(page)).toHaveCount(0);
+  await expect(sheetPanel(page)).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('tree')).toBeVisible();
-  await expect(panel(page)).toHaveCount(0);
+  await expect(sheetPanel(page)).toHaveCount(0);
 });
 
 /** The dates of the first main topic, as the panel shows them. */
