@@ -83,6 +83,7 @@ function looksTheSame(a: Props, b: Props): boolean {
     p.hiddenCount === q.hiddenCount &&
     p.canFold === q.canFold &&
     isEqual(p.box, q.box) &&
+    isEqual(p.pointer, q.pointer) &&
     isEqual(p.style, q.style) &&
     isEqual(p.flags, q.flags) &&
     isEqual(p.size, q.size)

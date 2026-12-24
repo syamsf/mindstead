@@ -2,7 +2,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { expect, test } from 'vitest';
 import { openXmind, pieceWorkbook, saveXmind, setBranchColor, setTopicStyle, topicAt, type Sheet, type Topic, type Workbook } from '../src/index.ts';
 import { styledTopics } from '../src/style/tree.ts';
-import { attached, countDescendants } from '../src/topic/tree.ts';
+import { attached, countHidden } from '../src/topic/tree.ts';
 import { deepFreeze, fixture } from './helpers.ts';
 
 const branchOf = (workbook: Workbook, root: string, sheetIndex = 0) =>
@@ -31,7 +31,7 @@ test('every main branch becomes a map that looks the same', () => {
         const { sheets } = branchOf(workbook, `r.${i}`, sheetIndex);
         expect(sheets).toHaveLength(1);
         expect(sheets[0]!.rootTopic.structureClass).toBe('org.xmind.ui.logic.right');
-        expect(countDescendants(sheets[0]!.rootTopic)).toBe(countDescendants(topicAt(sheet, `r.${i}`)!));
+        expect(countHidden(sheets[0]!.rootTopic)).toBe(countHidden(topicAt(sheet, `r.${i}`)!));
         expectSameStyles(sheet, `r.${i}`, sheets[0]!);
       }
     }

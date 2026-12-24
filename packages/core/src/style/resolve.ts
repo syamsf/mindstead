@@ -1,7 +1,7 @@
 import type { TopicKind } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { DARK_TEXT, darkShade, LIGHT_TEXT, mix, parseColor, readableOn } from './color.ts';
+import { DARK_TEXT, darkShade, LIGHT_TEXT, mix, parseColor, parseSheerColor, readableOn } from './color.ts';
 
 export type Shape = 'roundedRect' | 'rect' | 'ellipse' | 'underline';
 export type LineShape = 'curve' | 'straight' | 'elbow' | 'roundedElbow';
@@ -50,6 +50,8 @@ const THEME_KEYS: Record<TopicKind, string> = {
   main: 'mainTopic',
   sub: 'subTopic',
   floating: 'floatingTopic',
+  summary: 'summaryTopic',
+  callout: 'calloutTopic',
 };
 
 interface KindDefaults {
@@ -58,6 +60,7 @@ interface KindDefaults {
   fontWeight: number;
   shape: Shape;
   lineWidth: number;
+  borderWidth?: number;
 }
 
 const DEFAULTS: Record<TopicKind, KindDefaults> = {
@@ -65,6 +68,8 @@ const DEFAULTS: Record<TopicKind, KindDefaults> = {
   main: { fill: null, fontSize: 16, fontWeight: 600, shape: 'roundedRect', lineWidth: 2 },
   sub: { fill: null, fontSize: 14, fontWeight: 400, shape: 'underline', lineWidth: 2 },
   floating: { fill: '#e3e7ea', fontSize: 16, fontWeight: 600, shape: 'roundedRect', lineWidth: 2 },
+  summary: { fill: null, fontSize: 14, fontWeight: 400, shape: 'roundedRect', lineWidth: 2, borderWidth: 1.5 },
+  callout: { fill: '#1d2329', fontSize: 12, fontWeight: 400, shape: 'roundedRect', lineWidth: 2 },
 };
 
 export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, mainIndex }: StyleContext): TopicStyle {
@@ -108,20 +113,21 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
   }
   const shape = pick('shape-class', parseShape) ?? defaults.shape;
   // An underline continues the line leading to it, so by default it is just as thick.
-  const defaultBorder = shape === 'underline' ? (parent?.lineWidth ?? defaults.lineWidth) : 0;
+  const defaultBorder = shape === 'underline' ? (parent?.lineWidth ?? defaults.lineWidth) : fill === null ? (defaults.borderWidth ?? 0) : 0;
   const inheritedLineWidth = kind === 'sub' ? parent?.lineWidth : undefined;
   const fonts = pick('fo:font-family', parseFontNames);
+  const textColor = pick('fo:color', parseColor) ?? defaultTextColor();
 
   return {
     fill,
-    textColor: pick('fo:color', parseColor) ?? defaultTextColor(),
+    textColor,
     fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
     fontSize: clamp(pick('fo:font-size', parseSize) ?? defaults.fontSize, 6, 200),
     fontWeight: pick('fo:font-weight', parseWeight) ?? defaults.fontWeight,
     italic: pick('fo:font-style', parseKeyword) === 'italic',
     decoration: pick('fo:text-decoration', parseDecoration) ?? 'none',
     align: pick('fo:text-align', parseAlign) ?? (kind === 'central' ? 'center' : 'left'),
-    borderColor: pick('border-line-color', parseColor) ?? lineColor,
+    borderColor: pick('border-line-color', parseColor) ?? (kind === 'summary' ? textColor : lineColor),
     borderWidth: clamp(pick('border-line-width', parseSize) ?? defaultBorder, 0, 20),
     shape,
     incomingColor,
@@ -129,6 +135,53 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
     lineWidth: clamp(pick('line-width', parseSize) ?? inheritedLineWidth ?? defaults.lineWidth, 0, 20),
     lineShape: pick('line-class', parseLineShape) ?? 'curve',
   };
+}
+
+/** How a boundary or the bracket of a summary looks. The text is a boundary's title. */
+export interface GroupStyle {
+  color: string;
+  width: number;
+  dash: 'solid' | 'dash' | 'dot';
+  fill: string | null;
+  textColor: string;
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: number;
+  /** Of a bracket. */
+  shape: 'brace' | 'square';
+}
+
+const BOUNDARY_COLOR = '#9aa3ab';
+/** XMind shows only this much of a boundary's fill, so that topics on it stay readable. */
+const [SHEER, DEFAULT_SHEER] = [0.2, 0.12];
+
+export function resolveGroupStyle(sheet: Sheet, kind: 'boundary' | 'summary', own: unknown): GroupStyle {
+  const background = sheetBackground(sheet);
+  const [first, themed] = [propertiesOf(own), propertiesOf(sheet.theme?.[kind])];
+  const pick = <T>(key: string, parse: (value: unknown) => T | null): T | null => parse(first[key]) ?? parse(themed[key]);
+  const isBoundary = kind === 'boundary';
+  const color = pick('line-color', value => parseSheerColor(value, background)) ?? (isBoundary ? BOUNDARY_COLOR : readableOn(background));
+  const fill = pick('svg:fill', parseFill);
+  const isFilled = isBoundary && fill !== 'none' && pick('fill-pattern', parseKeyword) !== 'none';
+  const fonts = pick('fo:font-family', parseFontNames);
+  return {
+    color,
+    width: clamp(pick('line-width', parseSize) ?? (isBoundary ? 1.5 : 2), 0, 20),
+    dash: pick('line-pattern', parseDash) ?? (isBoundary ? 'dash' : 'solid'),
+    fill: !isFilled ? null : fill === null ? mix(BOUNDARY_COLOR, background, DEFAULT_SHEER) : mix(fill, background, SHEER),
+    textColor: pick('fo:color', parseColor) ?? readableOn(color),
+    fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
+    fontSize: clamp(pick('fo:font-size', parseSize) ?? 11, 6, 60),
+    fontWeight: pick('fo:font-weight', parseWeight) ?? 400,
+    shape: pick('shape-class', lastSegment) === 'square' ? 'square' : 'brace',
+  };
+}
+
+/** 'handdrawn-dash' -> 'dash' */
+function parseDash(value: unknown): GroupStyle['dash'] | null {
+  const word = parseKeyword(value);
+  if (word === null) return null;
+  return word.includes('dash') ? 'dash' : word.includes('dot') ? 'dot' : word.includes('solid') ? 'solid' : null;
 }
 
 export function sheetBackground(sheet: Sheet): string {
@@ -155,7 +208,7 @@ export function sheetPalette(sheet: Sheet): string[] {
     const colors = listed.split(/\s+/).map(parseColor).filter(color => color !== null);
     if (colors.length > 0) return colors;
   }
-  const hasTopicStyles = Object.values(THEME_KEYS).some(key => isObject(sheet.theme?.[key]));
+  const hasTopicStyles = (['central', 'main', 'sub', 'floating'] as const).map(kind => THEME_KEYS[kind]).some(key => isObject(sheet.theme?.[key]));
   return hasTopicStyles ? [] : DEFAULT_PALETTE;
 }
 

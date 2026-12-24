@@ -1,19 +1,16 @@
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { shownNote } from './content.ts';
-import { topicAt } from './path.ts';
+import { childrenOf, topicAt } from './path.ts';
 
-export type TopicKind = 'central' | 'main' | 'sub' | 'floating';
+export type TopicKind = 'central' | 'main' | 'sub' | 'floating' | 'summary' | 'callout';
 
 /** Contents a topic has that are not drawn in full yet, in display order. */
 export type ContentFlag =
   | 'note'
   | 'link'
   | 'attachment'
-  | 'summary'
-  | 'boundary'
   | 'relationship'
-  | 'callout'
   | 'audio';
 
 export function attached(topic: Topic): Topic[] {
@@ -38,12 +35,14 @@ export function allTopics(sheet: Sheet, root = 'r'): Topic[] {
   const start = topicAt(sheet, root);
   if (!start) return [];
   const found = root === 'r' ? [start, ...detached(start)] : [start];
-  for (const topic of found) found.push(...attached(topic)); // the list grows while it is walked
+  for (const topic of found) found.push(...childrenOf(topic).map(child => child.topic)); // the list grows while it is walked
   return found;
 }
 
-export function countDescendants(topic: Topic): number {
-  return attached(topic).reduce((sum, child) => sum + 1 + countDescendants(child), 0);
+/** How many topics a collapsed topic hides. Its own callouts stay in view. */
+export function countHidden(topic: Topic): number {
+  const countAll = ({ topic }: { topic: Topic }): number => childrenOf(topic).reduce((sum, child) => sum + countAll(child), 1);
+  return childrenOf(topic).reduce((sum, child) => sum + (child.list === 'callout' ? 0 : countAll(child)), 0);
 }
 
 export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
@@ -56,10 +55,7 @@ export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
     note: hasNote(topic.notes) && shownNote(topic) === '',
     link: href !== '' && !isAttachment,
     attachment: isAttachment,
-    summary: objectsIn(topic.summaries).length > 0,
-    boundary: objectsIn(topic.boundaries).length > 0,
     relationship: objectsIn(sheet.relationships).some(r => isLinked(r.end1Id) || isLinked(r.end2Id)),
-    callout: objectsIn(topic.children?.callout).length > 0,
     audio: hasExtension('org.xmind.ui.audionotes'),
   };
   return (Object.keys(present) as ContentFlag[]).filter(flag => present[flag]);

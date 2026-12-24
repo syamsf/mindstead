@@ -160,9 +160,9 @@ function firstOverlap<T extends Rect>(boxes: T[]): [T, T] | null {
   return null;
 }
 
-test('topics never overlap', () => {
+test('topics never overlap', async () => {
   let largest = 0;
-  fc.assert(
+  await fc.assert(
     fc.property(randomTree, randomStructure, (root, structureClass) => {
       const { boxes } = layoutSheet({ rootTopic: { ...root, structureClass } }, randomSizeOf);
       largest = Math.max(largest, boxes.size);
@@ -187,9 +187,9 @@ const { tree: randomTopic } = fc.letrec<{ tree: Topic }>(tie => ({
   }, { noNullPrototype: true }) as fc.Arbitrary<Topic>,
 }));
 
-test('nothing on a topic overlaps anything else', () => {
+test('nothing on a topic overlaps anything else', async () => {
   let labels = 0;
-  fc.assert(
+  await fc.assert(
     fc.property(randomTopic, randomStructure, (root, structureClass) => {
       const { nodes, bounds } = buildScene({ rootTopic: { ...root, structureClass } }, (text, font) => text.length * font.size * 0.6);
       const outside: Rect[] = [];

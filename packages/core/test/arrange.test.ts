@@ -189,9 +189,9 @@ const walk = (topic: Topic, key = 'r'): [string, Topic][] => [
   ...rawChildren(topic).flatMap((child, i) => walk(child as Topic, `${key}.${i}`)),
 ];
 
-test('moves lose no topic and keep ranges in bounds', () => {
+test('moves lose no topic and keep ranges in bounds', async () => {
   let changed = 0;
-  fc.assert(
+  await fc.assert(
     fc.property(tree, fc.array(fc.nat(), { minLength: 1, maxLength: 3 }), fc.nat(), fc.nat(), (root, picks, target, at) => {
       let n = 0;
       const numbered = (topic: Topic): Topic => ({

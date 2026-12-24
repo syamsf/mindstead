@@ -65,9 +65,9 @@ test('switching sheets clears the selection', () => {
 
 const keysOf = (topic: Topic, key = 'r'): string[] => [key, ...rawChildren(topic).flatMap((c, i) => keysOf(c as Topic, `${key}.${i}`))];
 
-test('undoing everything gives back the original file', () => {
+test('undoing everything gives back the original file', async () => {
   const original = deepFreeze(openXmind(fixture('xmind-2026')));
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(fc.tuple(fc.nat(5), fc.nat(), fc.nat()), { minLength: 1, maxLength: 12 }), steps => {
       let h = startHistory(original);
       for (const [action, p, q] of steps) {

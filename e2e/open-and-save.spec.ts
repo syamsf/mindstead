@@ -45,7 +45,7 @@ const widestOverflow = (page: Page) =>
 
 test('titles fit inside their boxes', async ({ page }) => {
   await open(page, SAMPLE);
-  await expect(page.locator('[data-key]')).toHaveCount(41);
+  await expect(page.locator('[data-key]')).toHaveCount(42);
   expect(await widestOverflow(page)).toBeLessThanOrEqual(1);
 });
 

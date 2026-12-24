@@ -12,6 +12,13 @@ export function parseColor(value: unknown): string | null {
   return hex.length === 3 ? `#${[...hex].map(c => c + c).join('')}` : `#${hex}`;
 }
 
+/** Also takes colors that let some of the background through, such as '#00000066'. */
+export function parseSheerColor(value: unknown, background: string): string | null {
+  const [, color, alpha] = /^(#[0-9a-f]{6})([0-9a-f]{2})$/i.exec(typeof value === 'string' ? value.trim() : '') ?? [];
+  if (color === undefined) return parseColor(value);
+  return mix(color.toLowerCase(), background, parseInt(alpha!, 16) / 255);
+}
+
 function channels(color: string): [number, number, number] {
   return [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16)) as [number, number, number];
 }

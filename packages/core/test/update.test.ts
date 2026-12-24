@@ -10,8 +10,8 @@ const random = (length: number) => Uint8Array.from({ length }, () => Math.floor(
 const name = fc.constantFrom('resources/a.png', 'resources/b.txt', 'resources/图é.bin', 'metadata.json', 'x', 'Thumbnails/thumbnail.png');
 const files = fc.dictionary(name, fc.uint8Array({ maxLength: 300 }));
 
-test('an updated file holds the same as one saved whole', () => {
-  fc.assert(
+test('an updated file holds the same as one saved whole', async () => {
+  await fc.assert(
     fc.property(files, files, fc.subarray(['resources/a.png', 'resources/b.txt', 'resources/图é.bin', 'metadata.json', 'x']), (before, added, removed) => {
       const saved = openXmind(saveXmind(mapOf('before', before)));
       const kept = Object.fromEntries(Object.entries(saved.entries).filter(([entry]) => !removed.includes(entry)));

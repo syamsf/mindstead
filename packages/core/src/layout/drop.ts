@@ -1,6 +1,6 @@
 import type { Place } from '../edit/arrange.ts';
 import type { Rect, Scene, SceneNode } from '../scene/build.ts';
-import { indexIn, isWithin, parentKey, rawChildren } from '../topic/path.ts';
+import { indexIn, isWithin, listOf, parentKey, rawChildren } from '../topic/path.ts';
 
 interface Point {
   x: number;
@@ -36,7 +36,7 @@ export function dropAt(scene: Scene, dragged: string[], point: Point, moved: Poi
     // Still above where it was: a floating topic is being nudged, and one in the tree stays there.
     return isWhole && own.key.startsWith('f') ? floatingAt(scene, dragged.filter(key => /^f\d+$/.test(key)), moved) : null;
   }
-  if (hit[0]) return isTop(hit[0]) ? dropInto(hit[0]) : dropOn(hit[0], point);
+  if (hit[0]) return dropOnto(hit[0]);
 
   const staying = scene.nodes.filter(node => !isDragged(node));
   const extents = extentsOf(staying);
@@ -48,9 +48,17 @@ export function dropAt(scene: Scene, dragged: string[], point: Point, moved: Poi
   if (!root) return isWhole ? floatingAt(scene, dragged, moved) : null; // nothing floats around a branch
   if (root.kind === 'floating' && !isPastOuterEdge(root.box, point)) return dropInto(root);
 
+  /** Only next to ordinary subtopics is there a place for another one. */
+  function dropOnto(node: SceneNode): Drop {
+    if (isTop(node) || node.kind === 'summary') return dropInto(node);
+    const parent = parentKey(node.key);
+    if (listOf(node.key) !== 'attached') return dropInto(scene.nodes.find(({ key }) => key === parent)!);
+    return dropOn(node, point);
+  }
+
   /** The place in the tree beneath `parent` for a point that is on none of its topics. */
   function dropBeneath(parent: SceneNode): Drop {
-    const isChild = (node: SceneNode) => parentKey(node.key) === parent.key;
+    const isChild = (node: SceneNode) => parentKey(node.key) === parent.key && listOf(node.key) === 'attached';
     let column = staying.filter(isChild);
     if (parent.kind === 'central') {
       const side = point.x < parent.box.x + parent.box.w / 2 ? 'left' : 'right';
@@ -58,6 +66,8 @@ export function dropAt(scene: Scene, dragged: string[], point: Point, moved: Poi
       if (scene.nodes.some(node => isChild(node) && node.box.side === side)) column = column.filter(({ box }) => box.side === side);
     }
     const heightFrom = ({ key }: SceneNode) => distanceTo({ ...extents.get(key)!, x: point.x, w: 0 }, point);
+    const summary = staying.find(node => node.kind === 'summary' && parentKey(node.key) === parent.key && isPastOuterEdge(node.box, point) && heightFrom(node) <= BRANCH_MARGIN);
+    if (summary) return dropBeneath(summary);
     const nearest = nearestBy(column, heightFrom);
     if (!nearest) return dropInto(parent);
     if (isPastOuterEdge(nearest.box, point) && heightFrom(nearest) <= BRANCH_MARGIN) return dropBeneath(nearest);

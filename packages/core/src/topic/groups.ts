@@ -1,0 +1,74 @@
+import { isObject, objectsIn } from '../xmind/guards.ts';
+import type { Topic } from '../xmind/types.ts';
+import { rawChildren } from './path.ts';
+
+/** Some subtopics in a row. The positions are those in `attached`, both included. */
+export interface Range {
+  from: number;
+  to: number;
+}
+
+export interface Boundary extends Range {
+  /** Its position in `boundaries`. */
+  index: number;
+  title: string;
+}
+
+export interface Summary extends Range {
+  /** Its position in `summaries`. */
+  index: number;
+  /** Where its topic is beneath the parent, such as 's0'. */
+  key: string;
+}
+
+/** The part of a list with `count` entries that a range such as '(0,2)' means, or null if there is none. */
+export function rangeIn(value: unknown, count: number): Range | null {
+  const match = typeof value === 'string' ? /^\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*$/.exec(value) : null;
+  if (!match) return null;
+  const [from, to] = [Number(match[1]), Number(match[2])].sort((a, b) => a - b) as [number, number];
+  return from < count ? { from, to: Math.min(to, count - 1) } : null;
+}
+
+/** The same for the subtopics of a topic, of which there has to be one in that part. */
+function subtopicsIn(value: unknown, topic: Topic): Range | null {
+  const entries = rawChildren(topic);
+  const range = rangeIn(value, entries.length);
+  return range && entries.slice(range.from, range.to + 1).some(isObject) ? range : null;
+}
+
+const listed = (list: unknown): [Record<string, unknown>, number][] =>
+  Array.isArray(list) ? list.flatMap((entry, i): [Record<string, unknown>, number][] => (isObject(entry) ? [[entry, i]] : [])) : [];
+const titleIn = ({ title }: Record<string, unknown>) => (typeof title === 'string' ? title : '');
+
+/** The boundaries around subtopics of this topic. */
+export function boundariesOf(topic: Topic): Boundary[] {
+  return listed(topic.boundaries).flatMap(([boundary, index]) => {
+    const range = subtopicsIn(boundary.range, topic);
+    return range ? [{ index, ...range, title: titleIn(boundary) }] : [];
+  });
+}
+
+/** The boundaries around the topic itself, with everything beneath it. */
+export function masterBoundariesOf(topic: Topic): Omit<Boundary, 'from' | 'to'>[] {
+  return listed(topic.boundaries).flatMap(([boundary, index]) => (boundary.range === 'master' ? [{ index, title: titleIn(boundary) }] : []));
+}
+
+/** The summaries of subtopics of this topic. Those without a range or without a topic of their own are left out. */
+export function summariesOf(topic: Topic): Summary[] {
+  if (!Array.isArray(topic.summaries)) return [];
+  const topics = new Map<unknown, number>();
+  for (const [{ id }, i] of listed(topic.children?.summary)) if (id !== undefined && !topics.has(id)) topics.set(id, i);
+  return listed(topic.summaries).flatMap(([{ range: value, topicId }, index]) => {
+    const [range, at] = [subtopicsIn(value, topic), topics.get(topicId)];
+    if (!range || at === undefined) return [];
+    topics.delete(topicId); // one topic cannot be in two places
+    return [{ index, ...range, key: `s${at}` }];
+  });
+}
+
+/** Summary topics that no summary refers to. They are shown like ordinary subtopics, or nobody would know of them. */
+export function straysOf(topic: Topic): { topic: Topic; key: string }[] {
+  if (objectsIn(topic.children?.summary).length === 0) return [];
+  const used = new Set(summariesOf(topic).map(({ key }) => key));
+  return listed(topic.children?.summary).flatMap(([stray, i]) => (used.has(`s${i}`) ? [] : [{ topic: stray as Topic, key: `s${i}` }]));
+}

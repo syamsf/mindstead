@@ -16,7 +16,7 @@ function expectSound(svg: string) {
   expect(count(svg, /</g)).toBe(count(svg, /<\/?(svg|g|rect|ellipse|path|text|tspan|title|circle)[\s>/]/g));
 }
 
-test.each([['xmind-2026', 41], ['xmind-zen', null]])('draws every topic of %s', (name, topics) => {
+test.each([['xmind-2026', 42], ['xmind-zen', null]])('draws every topic of %s', (name, topics) => {
   const svg = thumbnailSvg(openXmind(fixture(name)).sheets[0]!);
   expectSound(svg);
   expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="480" height="300" viewBox="/);

@@ -1,6 +1,7 @@
 import { labelsOf, markersOf, taskOf } from '../topic/content.ts';
 import { canonicalMarker, MARKER_GROUPS } from '../topic/markers.ts';
-import { allTopics, attached } from '../topic/tree.ts';
+import { childrenOf } from '../topic/path.ts';
+import { allTopics } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import type { Scene } from './build.ts';
 
@@ -55,8 +56,9 @@ export function highlight(scene: Scene, traits: Trait[]): Highlight | null {
   return result;
 }
 
+/** What a collapsed topic hides. */
 function beneath(topic: Topic): Topic[] {
-  const found = [...attached(topic)];
-  for (const child of found) found.push(...attached(child)); // the list grows while it is walked
+  const found = childrenOf(topic).flatMap(child => (child.list === 'callout' ? [] : [child.topic]));
+  for (const child of found) found.push(...childrenOf(child).map(each => each.topic)); // the list grows while it is walked
   return found;
 }

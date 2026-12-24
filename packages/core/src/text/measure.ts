@@ -1,4 +1,4 @@
-import { FALLBACK_FONTS, type TopicStyle } from '../style/resolve.ts';
+import { FALLBACK_FONTS, type GroupStyle, type TopicStyle } from '../style/resolve.ts';
 import type { Size } from '../image/size.ts';
 import { dayCount, equationOf, imageOf, labelsOf, markersOf, shownNote, taskOf, type Day, type Task, type TopicImage } from '../topic/content.ts';
 import { titleOf, type TopicKind } from '../topic/tree.ts';
@@ -107,6 +107,7 @@ const NO_IMAGE: Size = { w: 120, h: 90 };
 const IMAGE_GAP = 6;
 
 const MAX_TEXT_WIDTH = 320;
+const MAX_CALLOUT_WIDTH = 200;
 const MIN_WIDTH = 40;
 const MIN_HEIGHT = 24;
 const LINE_HEIGHT = 1.35;
@@ -119,6 +120,8 @@ const PADDING: Record<TopicKind, { x: number; y: number }> = {
   main: { x: 16, y: 9 },
   floating: { x: 14, y: 8 },
   sub: { x: 6, y: 4 },
+  summary: { x: 10, y: 6 },
+  callout: { x: 10, y: 6 },
 };
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -182,13 +185,13 @@ export function measureTopic(
   const text = titleOf(topic);
   const picture = imageOf(topic);
   const image = picture && { ...picture, ...sizeOnMap(picture, imageSizeOf) };
-  const lines = image && text === '' ? [] : wrapText(text, maxTextWidth(topic), widthOf);
+  const lines = image && text === '' ? [] : wrapText(text, maxTextWidth(topic, kind), widthOf);
   const lineHeight = style.fontSize * LINE_HEIGHT;
   const task = taskOf(topic);
   const card = task?.kind === 'plan' ? contentsOf(task, measure) : null;
   // An equation without its picture is better read than not seen.
   const equation = picture === null ? equationOf(topic) : null;
-  const note = noteLines([equation, shownNote(topic)].filter(Boolean).join('\n'), maxTextWidth(topic), measure);
+  const note = noteLines([equation, shownNote(topic)].filter(Boolean).join('\n'), maxTextWidth(topic, kind), measure);
   const labels = labelsOf(topic).map(label => tagFor(label, measure));
   const ids: Pick<Icon, 'kind' | 'id'>[] = markersOf(topic).map(id => ({ kind: 'marker', id }));
   if (task?.kind === 'check') ids.unshift({ kind: 'check', id: task.isDone ? 'done' : 'todo' });
@@ -297,8 +300,21 @@ export function formatDay(day: Day): string {
 }
 
 function tagFor(label: string, measure: MeasureText): Label {
-  const widthOf = (text: string) => measure(text, appFont(LABEL_FONT));
-  const line = label.replace(/\s+/g, ' ').trim();
+  const { text, w } = shorten(label, text => measure(text, appFont(LABEL_FONT)));
+  return { label, text, rect: { x: 0, y: 0, w: w + 2 * LABEL_PADDING, h: LABEL_HEIGHT } };
+}
+
+/** The title of a boundary, as it is shown above it. */
+export function measureGroupTitle(title: string, style: GroupStyle, measure: MeasureText): { text: string; w: number; h: number } | null {
+  if (title.trim() === '') return null;
+  const font: FontSpec = { family: style.fontFamily, size: style.fontSize, weight: style.fontWeight, italic: false };
+  const { text, w } = shorten(title, text => measure(text, font));
+  return { text, w: w + 2 * LABEL_PADDING, h: Math.max(20, style.fontSize * 1.5) };
+}
+
+/** On one line, and cut if it is very long. */
+function shorten(title: string, widthOf: (text: string) => number): { text: string; w: number } {
+  const line = title.replace(/\s+/g, ' ').trim();
   let text = line.length > MAX_LABEL_WIDTH ? '' : line;
   if (text === '' || widthOf(text) > MAX_LABEL_WIDTH) {
     text = '';
@@ -308,7 +324,7 @@ function tagFor(label: string, measure: MeasureText): Label {
     }
     text += '…';
   }
-  return { label, text, rect: { x: 0, y: 0, w: widthOf(text) + 2 * LABEL_PADDING, h: LABEL_HEIGHT } };
+  return { text, w: widthOf(text) };
 }
 
 /** Puts labels beneath a box, side by side as long as they fit within its width. */
@@ -326,7 +342,7 @@ function inRows(labels: Label[], w: number, h: number): Pick<TopicSize, 'labels'
   return { labels: placed, below: labels.length > 0 ? y + LABEL_HEIGHT - h : 0 };
 }
 
-function maxTextWidth(topic: Topic): number {
+function maxTextWidth(topic: Topic, kind: TopicKind): number {
   const { width } = topic;
-  return typeof width === 'number' && width >= 40 && width <= 2000 ? width : MAX_TEXT_WIDTH;
+  return typeof width === 'number' && width >= 40 && width <= 2000 ? width : kind === 'callout' ? MAX_CALLOUT_WIDTH : MAX_TEXT_WIDTH;
 }

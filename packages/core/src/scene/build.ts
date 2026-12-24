@@ -1,11 +1,11 @@
 import { layoutSheet } from '../layout/sheet.ts';
 import type { Box } from '../layout/tree.ts';
-import { sheetBackground, type TopicStyle } from '../style/resolve.ts';
+import { resolveGroupStyle, sheetBackground, type GroupStyle, type TopicStyle } from '../style/resolve.ts';
 import { styledTopics } from '../style/tree.ts';
-import { measureTopic, type ImageSizeOf, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
-import { attached, contentFlags, countDescendants, isFolded, type ContentFlag, type TopicKind } from '../topic/tree.ts';
+import { measureGroupTitle, measureTopic, type ImageSizeOf, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
+import { attached, contentFlags, countHidden, isFolded, titleOf, type ContentFlag, type TopicKind } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { BADGE_LINE, badgeBox } from './draw.ts';
+import { BADGE_LINE, badgeBox, badgeRoom } from './draw.ts';
 import { edgePath } from './edge.ts';
 
 export type { Rect };
@@ -25,6 +25,23 @@ export interface SceneNode {
   hiddenCount: number;
   /** Whether later siblings are drawn above earlier ones, as on the left of a clockwise map. */
   reversed: boolean;
+  /** What a callout points at. Other topics have none. */
+  pointer: { x: number; y: number } | null;
+}
+
+/** A boundary around topics, or the bracket beside topics that are summed up. */
+export interface SceneGroup {
+  /** 'boundary:r.0:1' is the second entry of `boundaries` in the topic at r.0. A bracket on both sides of the map is there twice. */
+  key: string;
+  kind: 'boundary' | 'summary';
+  /** The key of the topic that holds it. */
+  topic: string;
+  rect: Rect;
+  title: Rect | null;
+  /** The title as shown. */
+  text: string;
+  style: GroupStyle;
+  side: Box['side'];
 }
 
 export interface SceneEdge {
@@ -41,6 +58,8 @@ export interface Scene {
   background: string;
   nodes: SceneNode[];
   edges: SceneEdge[];
+  /** Those further back come first. */
+  groups: SceneGroup[];
   bounds: Rect;
   unsupported: string[];
 }
@@ -50,11 +69,22 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
   const topics = styledTopics(sheet, root).map(styled => {
     const { topic, kind, style } = styled;
     const flags = contentFlags(topic, sheet);
-    const hiddenCount = styled.key !== root && isFolded(topic) ? countDescendants(topic) : 0;
+    const hiddenCount = styled.key !== root && isFolded(topic) ? countHidden(topic) : 0;
     return { ...styled, flags, hiddenCount, size: measureTopic(topic, kind, style, flags.length, measure, imageSizeOf) };
   });
-  const sizes = new Map(topics.map(({ topic, size }) => [topic, size]));
-  const { boxes, unsupported, reversed } = layoutSheet(sheet, topic => sizes.get(topic)!, root);
+  const sizes = new Map(topics.map(({ topic, size, hiddenCount }) => [topic, { ...size, beside: badgeRoom(hiddenCount) }]));
+  const looks = new Map<unknown, { style: GroupStyle; title: ReturnType<typeof measureGroupTitle> }>();
+  const lookOf = (topic: Topic, kind: 'boundary' | 'summary', index: number) => {
+    const entry = ((kind === 'boundary' ? topic.boundaries : topic.summaries) as Pick<Topic, 'title' | 'style'>[])[index]!;
+    let look = looks.get(entry);
+    if (!look) {
+      const style = resolveGroupStyle(sheet, kind, entry.style);
+      looks.set(entry, (look = { style, title: kind === 'boundary' ? measureGroupTitle(titleOf(entry), style, measure) : null }));
+    }
+    return look;
+  };
+  const layout = layoutSheet(sheet, topic => sizes.get(topic)!, root, (topic, index) => lookOf(topic, 'boundary', index).title);
+  const { boxes, unsupported, reversed, tips } = layout;
 
   const nodes = new Map<string, SceneNode>();
   const edges: SceneEdge[] = [];
@@ -64,17 +94,24 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
       box: boxes.get(topic.topic)!,
       canFold: topic.key !== root && attached(topic.topic).length > 0,
       reversed: reversed.has(topic.topic),
+      pointer: tips.get(topic.topic) ?? null,
     };
     nodes.set(node.key, node);
     const parent = parentKey === null ? undefined : nodes.get(parentKey);
-    if (parent) edges.push({ key: node.key, d: edgePath(parent, node), color: node.style.incomingColor, width: parent.style.lineWidth });
+    const isInTree = node.kind !== 'summary' && node.kind !== 'callout'; // those have a bracket or a pointer
+    if (parent && isInTree) edges.push({ key: node.key, d: edgePath(parent, node), color: node.style.incomingColor, width: parent.style.lineWidth });
   }
 
   const all = [...nodes.values()];
-  return { root, background: sheetBackground(sheet), nodes: all, edges, bounds: boundsOf(all), unsupported };
+  const keys = new Map(all.map(({ topic, key }) => [topic, key]));
+  const groups = layout.groups.map(({ kind, owner, index, rect, title, side }): SceneGroup => {
+    const [key, look] = [keys.get(owner)!, lookOf(owner, kind, index)];
+    return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side };
+  });
+  return { root, background: sheetBackground(sheet), nodes: all, edges, groups, bounds: boundsOf(all, groups), unsupported };
 }
 
-export function boundsOf(nodes: SceneNode[]): Rect {
+export function boundsOf(nodes: SceneNode[], groups: SceneGroup[]): Rect {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
   function include({ x, y, w, h }: Rect, border: number) {
     left = Math.min(left, x - border / 2);
@@ -85,7 +122,12 @@ export function boundsOf(nodes: SceneNode[]): Rect {
   for (const node of nodes) {
     include(node.box, node.style.borderWidth);
     if (node.hiddenCount > 0) include(badgeBox(node), BADGE_LINE);
+    if (node.pointer) include({ ...node.pointer, w: 0, h: 0 }, 0);
     for (const { rect } of node.size.labels) include({ ...rect, x: node.box.x + rect.x, y: node.box.y + rect.y }, 1);
+  }
+  for (const { rect, title, style } of groups) {
+    include(rect, style.width);
+    if (title) include(title, 0);
   }
   return { x: left, y: top, w: right - left, h: bottom - top };
 }

@@ -42,14 +42,17 @@ test('a summary without members goes away with its topic', () => {
 });
 
 test('other ranges stay as they are', () => {
-  for (const range of ['master', '', '(2,1)', 'junk', '(1,99)']) {
+  for (const range of ['master', '', 'junk', '(9,9)']) {
     expect(ranges(rearrange(parent(range), [b, c, d], new Set())), range).toEqual([range, range]);
   }
+  // These are drawn, so they have to follow their topics as well.
+  expect(ranges(rearrange(parent('(2,1)'), [b, c, d], new Set()))).toEqual(['(0,1)', '(0,1)']);
+  expect(ranges(rearrange(parent('(1,99)'), [b, c, d], new Set()))).toEqual(['(0,2)', '(0,2)']);
   const untouched = { title: 'p', children: { attached: [a, b] } };
   expect(rearrange(untouched, [b, a], new Set([a]))).toEqual({ title: 'p', children: { attached: [b, a] } });
 });
 
-test('surviving ranges are in bounds and cover every member that stayed', () => {
+test('surviving ranges are in bounds and cover every member that stayed', async () => {
   const plan = fc
     .record({ size: fc.integer({ min: 1, max: 8 }), seed: fc.array(fc.nat(), { minLength: 12, maxLength: 12 }) })
     .map(({ size, seed }) => {
@@ -61,7 +64,7 @@ test('surviving ranges are in bounds and cover every member that stayed', () => 
       after.splice(seed[10]! % (after.length + 1), 0, ...moved, ...(seed[5]! % 2 ? [{ title: 'new' }] : []));
       return { before, after, moved, from, to };
     });
-  fc.assert(
+  await fc.assert(
     fc.property(plan, ({ before, after, moved, from, to }) => {
       const topic: Topic = { boundaries: [{ range: `(${from},${to})` }], children: { attached: before } };
       const next = rearrange(topic, after, moved);

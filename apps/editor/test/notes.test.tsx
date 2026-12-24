@@ -33,8 +33,8 @@ const blocks = fc
   .array(fc.record({ kind: fc.constantFrom('line' as const, 'bullet' as const, 'number' as const), level: fc.nat(3), spans: fc.array(span, { maxLength: 4 }).map(merged) }), { minLength: 1, maxLength: 8 })
   .map(withSoundLevels);
 
-test('what is written is read the same', () => {
-  fc.assert(
+test('what is written is read the same', async () => {
+  await fc.assert(
     fc.property(blocks, note => {
       expect(readHtml(writeNote(note).html)).toEqual({ blocks: note, isSimplified: false });
     }),

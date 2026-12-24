@@ -1,4 +1,4 @@
-import { drawEdge, FADED, isWithin, type ContentFlag, type Highlight, type Place, type Rect, type Scene } from '@mindmap/core';
+import { drawBack, drawBrackets, drawEdge, FADED, isWithin, type ContentFlag, type Highlight, type Place, type Rect, type Scene } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import type { LinkState } from './links.ts';
 import { Shapes } from './Shapes.tsx';
@@ -93,11 +93,13 @@ interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'o
 const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick, onFlag, links }: ContentProps) {
   return (
     <>
+      <Shapes shapes={drawBack(scene)} />
       {scene.edges.map(edge => (
         <g key={edge.key} className={faded.has(edge.key) ? 'faded' : undefined} opacity={highlight?.faded.has(edge.key) ? FADED : undefined}>
           <Shapes shapes={[drawEdge(edge)]} />
         </g>
       ))}
+      <Shapes shapes={drawBrackets(scene)} />
       {scene.nodes.map(node => (
         <TopicNode
           key={node.key}

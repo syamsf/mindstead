@@ -48,7 +48,8 @@ export function piecesOf({ workbook, sheetIndex, root, selection }: View, name: 
 export function cropScene(scene: Scene, key: string): Scene {
   const nodes = scene.nodes.filter(node => isWithin(node.key, key));
   const edges = scene.edges.filter(edge => edge.key !== key && isWithin(edge.key, key));
-  return { ...scene, nodes, edges, bounds: boundsOf(nodes) };
+  const groups = scene.groups.filter(({ topic }) => isWithin(topic, key));
+  return { ...scene, nodes, edges, groups, bounds: boundsOf(nodes, groups) };
 }
 
 const LONGEST = 120;

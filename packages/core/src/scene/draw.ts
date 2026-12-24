@@ -4,6 +4,7 @@ import { CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT, NOTE_FONT } from '../text
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
 import { isOnCard, joinY } from './edge.ts';
+import { drawBack, drawBrackets } from './groups.ts';
 import { FADED, type Highlight } from './highlight.ts';
 import { drawCheck, drawMarker } from './icons.ts';
 
@@ -17,6 +18,8 @@ export interface Drawn {
   children?: Drawn[];
 }
 
+export { drawBack, drawBrackets };
+
 const INK = '#1d2329';
 const CORNER = 8;
 /** Between a topic and the badge or button beside it. */
@@ -29,10 +32,7 @@ const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
   note: { hint: 'Has a note', path: 'M2 4h10M2 7h10M2 10h6' },
   link: { hint: 'Has a link', path: 'M6 3H3v8h8V8M8 2.5h3.5V6M11.5 2.5L6.5 7.5' },
   attachment: { hint: 'Has an attached file', path: 'M10 5v5a3 3 0 0 1-6 0V4a2 2 0 0 1 4 0v5.5' },
-  summary: { hint: 'Has a summary', path: 'M4 2q3 0 3 2.5T10 7Q7 7 7 9.500T4 12' },
-  boundary: { hint: 'Has a boundary', path: 'M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9' },
   relationship: { hint: 'Is connected to another topic', path: 'M2 10Q7 1 12 8M12 8l-.5-3.500M12 8L8.700 7' },
-  callout: { hint: 'Has a callout', path: 'M2 3h10v6H8l-2 3V9H2z' },
   audio: { hint: 'Has an audio note', path: 'M5 6V4a2 2 0 0 1 4 0v2a2 2 0 0 1-4 0M3 6.500a4 4 0 0 0 8 0M7 10.500V13' },
 };
 
@@ -48,7 +48,7 @@ export function drawScene(scene: Scene, highlight: Highlight | null = null): Dra
     const badge = drawBadge(node, scene, isHolding);
     return isHolding ? [...fade(node.key, topic), ...badge] : fade(node.key, [...topic, ...badge]);
   });
-  return [...scene.edges.flatMap(edge => fade(edge.key, [drawEdge(edge)])), ...topics];
+  return [...drawBack(scene), ...scene.edges.flatMap(edge => fade(edge.key, [drawEdge(edge)])), ...drawBrackets(scene), ...topics];
 }
 
 /**
@@ -77,16 +77,26 @@ export function drawOutline(node: SceneNode, scene: Surroundings): Drawn[] {
   let border: Drawn['attributes'] = style.borderWidth > 0 ? { stroke: style.borderColor, strokeWidth: style.borderWidth } : {};
   if (isCard && (style.shape === 'underline' || style.borderWidth === 0)) border = { stroke: cardBorder(scene), strokeWidth: 1 };
   const rect: Drawn = { tag: 'rect', attributes: { x, y, width: w, height: h, rx: shape === 'roundedRect' ? CORNER : 0, fill } };
+  const pointer = drawPointer(node);
   switch (shape) {
     case 'underline': {
       const line: Drawn = { tag: 'path', attributes: { d: `M${x} ${y + h}H${x + w}`, fill: 'none', ...border } };
-      return style.fill === null ? [line] : [rect, line];
+      return style.fill === null ? [...pointer, line] : [...pointer, rect, line];
     }
     case 'ellipse':
-      return [{ tag: 'ellipse', attributes: { cx: x + w / 2, cy: y + h / 2, rx: w / 2, ry: h / 2, fill, ...border } }];
+      return [...pointer, { tag: 'ellipse', attributes: { cx: x + w / 2, cy: y + h / 2, rx: w / 2, ry: h / 2, fill, ...border } }];
     default:
-      return [{ ...rect, attributes: { ...rect.attributes, ...border } }];
+      return [...pointer, { ...rect, attributes: { ...rect.attributes, ...border } }];
   }
+}
+
+/** From a callout to what it is about. */
+function drawPointer({ box, style, pointer }: SceneNode): Drawn[] {
+  if (!pointer) return [];
+  const half = Math.min(5, box.w / 2);
+  const top = box.y + box.h * (style.shape === 'ellipse' ? 0.8 : 1) - 1;
+  const d = `M${pointer.x - half} ${top}L${pointer.x + half} ${top}L${pointer.x} ${pointer.y}Z`;
+  return [{ tag: 'path', attributes: { d, fill: style.fill ?? style.borderColor } }];
 }
 
 const cardFill = (scene: Surroundings) => (isDark(scene) ? mix('#ffffff', scene.background, 0.1) : '#ffffff');
@@ -225,10 +235,14 @@ function drawFlags(node: SceneNode): Drawn[] {
   }));
 }
 
+const badgeWidth = (hiddenCount: number) => (hiddenCount > 0 ? Math.max(28, 8 + 6.5 * `+${hiddenCount}`.length) : BADGE_HEIGHT);
+/** How much room the badge of a collapsed topic takes beside it. */
+export const badgeRoom = (hiddenCount: number) => (hiddenCount > 0 ? BADGE_GAP + badgeWidth(hiddenCount) : 0);
+
 /** Where the badge of a topic goes, on its outer side, where its subtopics are or would be. */
 export function badgeBox(node: Pick<SceneNode, 'box' | 'size' | 'style' | 'hiddenCount'>): Rect {
   const { box, hiddenCount } = node;
-  const w = hiddenCount > 0 ? Math.max(28, 8 + 6.5 * `+${hiddenCount}`.length) : BADGE_HEIGHT;
+  const w = badgeWidth(hiddenCount);
   const x = box.side === 'right' ? box.x + box.w + BADGE_GAP : box.x - BADGE_GAP - w;
   return { x, y: joinY(node) - BADGE_HEIGHT / 2, w, h: BADGE_HEIGHT };
 }

@@ -1,4 +1,5 @@
 import { centralStructure, UNBALANCED } from '../layout/sheet.ts';
+import { rangeIn } from '../topic/groups.ts';
 import { rawChildren } from '../topic/path.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
@@ -13,7 +14,7 @@ export function rearrange(parent: Topic, after: unknown[], moved: Set<unknown>, 
   const positions = new Map(after.map((topic, i) => [topic, i]));
 
   function newRange(value: unknown): string | null {
-    const range = parseRange(value, before.length);
+    const range = rangeIn(value, before.length);
     if (!range) return value as string; // "master" or something unknown
     const present = before.slice(range.from, range.to + 1).filter(topic => positions.has(topic));
     const stayed = present.filter(topic => !moved.has(topic));
@@ -56,13 +57,6 @@ export function rearrange(parent: Topic, after: unknown[], moved: Set<unknown>, 
   if (Object.keys(children).length > 0) next.children = children as Topic['children'];
   else delete next.children;
   return rightNumber === undefined ? next : withRightNumber(next, rightNumber);
-}
-
-function parseRange(value: unknown, count: number): { from: number; to: number } | null {
-  const match = typeof value === 'string' ? /^\((\d+),(\d+)\)$/.exec(value) : null;
-  if (!match) return null;
-  const [from, to] = [Number(match[1]), Number(match[2])];
-  return from <= to && to < count ? { from, to } : null;
 }
 
 /** How many main topics an unbalanced map puts on the right, or null if the app decides that itself. */

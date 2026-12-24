@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { openXmind, type Topic } from '../src/index.ts';
-import { attached, contentFlags, countDescendants, isFolded } from '../src/topic/tree.ts';
+import { attached, contentFlags, countHidden, isFolded } from '../src/topic/tree.ts';
 import { fixture } from './helpers.ts';
 
 function find(topic: Topic, matches: (t: Topic) => boolean): Topic | undefined {
@@ -25,7 +25,7 @@ test('knows which topics are collapsed', () => {
 });
 
 test('counts everything beneath a topic', () => {
-  expect(countDescendants({ children: { attached: [{ children: { attached: [{}] } }, {}] } })).toBe(3);
+  expect(countHidden({ children: { attached: [{ children: { attached: [{}] } }, {}] } })).toBe(3);
 });
 
 test('flags contents that are not drawn yet', () => {
@@ -37,7 +37,7 @@ test('flags contents that are not drawn yet', () => {
   expect(contentFlags(byTitle('marker'), sheet)).toEqual([]);
   expect(contentFlags(byTitle('0.jpeg'), sheet)).toEqual([]); // images are drawn as well
   expect(contentFlags(byTitle('to url'), sheet)).toEqual(['link']);
-  expect(contentFlags(byTitle('c'), sheet)).toEqual(['summary']);
+  expect(contentFlags(byTitle('c'), sheet)).toEqual([]); // its summary is drawn
   expect(contentFlags(byTitle('</>{}[]*+-'), sheet)).toEqual(['relationship']);
   expect(contentFlags(byTitle('d'), sheet)).toEqual([]);
 });
@@ -48,8 +48,8 @@ test('flags contents missing from the sample', () => {
   expect(contentFlags({ href: 'xap:resources/a.txt' }, sheet)).toEqual(['attachment']);
   expect(contentFlags({ extensions: [task] }, sheet)).toEqual([]);
   expect(contentFlags({ extensions: [{ provider: 'org.xmind.ui.audionotes' }] }, sheet)).toEqual(['audio']);
-  expect(contentFlags({ boundaries: [{ range: 'master' }] }, sheet)).toEqual(['boundary']);
-  expect(contentFlags({ children: { callout: [{ title: 'x' }] } }, sheet)).toEqual(['callout']);
+  expect(contentFlags({ boundaries: [{ range: 'master' }] }, sheet)).toEqual([]);
+  expect(contentFlags({ children: { callout: [{ title: 'x' }] } }, sheet)).toEqual([]);
   const equation = { extensions: [{ provider: 'org.xmind.ui.mathJax', content: { content: 'x' } }] };
   expect(contentFlags(equation, sheet)).toEqual([]); // its picture is drawn, or else its text
 });

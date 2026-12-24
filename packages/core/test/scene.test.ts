@@ -16,9 +16,9 @@ const endOf = (path: string) => ({ x: numbers(path).at(-2), y: numbers(path).at(
 
 test('draws every visible topic once', () => {
   const scene = buildScene(sheet2026, measure);
-  expect(scene.nodes).toHaveLength(41); // central + 36 attached + floating + 3 below it
-  expect(scene.edges).toHaveLength(39); // every topic except central and floating
-  expect(new Set(scene.nodes.map(n => n.key)).size).toBe(41);
+  expect(scene.nodes).toHaveLength(42); // central + 36 attached + floating + 3 below it + the topic of a summary
+  expect(scene.edges).toHaveLength(39); // every topic except central, floating and the one of the summary
+  expect(new Set(scene.nodes.map(n => n.key)).size).toBe(42);
 });
 
 test('keys follow the order in the file, even when ids repeat', () => {

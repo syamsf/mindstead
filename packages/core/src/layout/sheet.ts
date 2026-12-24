@@ -1,11 +1,11 @@
-import { attached, detached } from '../topic/tree.ts';
+import { summariesOf } from '../topic/groups.ts';
+import { detached } from '../topic/tree.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
-import { topicAt } from '../topic/path.ts';
+import { rawChildren, topicAt } from '../topic/path.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { centeredBox, ColumnLayout, visibleChildren, type Box, type SizeOf } from './tree.ts';
+import { childrenInTree, ColumnLayout, SIBLING_GAP, visibleChildren, type Layout, type Side, type SizeOf, type TitleSizeOf } from './tree.ts';
 
-export interface SheetLayout {
-  boxes: Map<Topic, Box>;
+export interface SheetLayout extends Layout {
   /** Structure classes in the file that are drawn as something simpler. */
   unsupported: string[];
   /** Topics in a column where later siblings are drawn above earlier ones. */
@@ -15,6 +15,8 @@ export interface SheetLayout {
 export const UNBALANCED = 'org.xmind.ui.map.unbalanced';
 const FLOATING_GAP = 40;
 const FARTHEST = 1e6;
+/** Heights that differ less than this are the same. */
+const ROUNDING = 1e-6;
 
 const CENTRAL_LAYOUTS = new Set([
   'org.xmind.ui.logic.right',
@@ -27,34 +29,46 @@ const CENTRAL_LAYOUTS = new Set([
 ]);
 
 /** With another `root`, that topic is in the center, with everything beneath it to the right. */
-export function layoutSheet(sheet: Sheet, sizeOf: SizeOf, root = 'r'): SheetLayout {
-  if (root !== 'r') return layoutBranch(topicAt(sheet, root)!, sizeOf);
+export function layoutSheet(sheet: Sheet, sizeOf: SizeOf, root = 'r', titleSizeOf: TitleSizeOf = () => null): SheetLayout {
+  if (root !== 'r') return layoutBranch(topicAt(sheet, root)!, sizeOf, titleSizeOf);
   const central = sheet.rootTopic;
   const structure = centralStructure(sheet);
-  const columns = new ColumnLayout(sizeOf);
-  const boxes = new Map<Topic, Box>();
+  const columns = new ColumnLayout(sizeOf, titleSizeOf);
+  const layout = emptyLayout();
 
-  const centralBox = centeredBox({ x: 0, y: 0 }, sizeOf(central), 'right', 0);
-  boxes.set(central, centralBox);
-  const { right, left, reversed } = splitSides(central, structure, topics => columns.columnHeight(topics, 0));
-  columns.placeColumn(right, centralBox, 'right', boxes);
-  columns.placeColumn(left, centralBox, 'left', boxes);
+  const { right, left, reversed } = splitSides(central, structure, topics => columns.heightsOf(topics));
+  const sideOf = summarySides(central, right);
+  const branchesOn = (side: Side) => columns.branchesOf(central, side === 'right' ? right : left, 0, summary => sideOf(summary) === side);
+  columns.placeCentral(central, { x: 0, y: 0 }, { right: branchesOn('right'), left: branchesOn('left') }, 0, layout);
 
   for (const topic of detached(central)) {
     const size = sizeOf(topic);
-    const center = positionOf(topic) ?? { x: 0, y: lowestEdge(boxes, sizeOf) + FLOATING_GAP + size.h / 2 };
-    const box = centeredBox(center, size, center.x < 0 ? 'left' : 'right', 1);
-    boxes.set(topic, box);
-    columns.placeColumn(visibleChildren(topic), box, box.side, boxes);
+    const center = positionOf(topic) ?? { x: 0, y: lowestEdge(layout, sizeOf) + FLOATING_GAP + size.h / 2 };
+    const side = center.x < 0 ? 'left' : 'right';
+    columns.place(topic, center.x + (side === 'right' ? -size.w / 2 : size.w / 2), center.y, side, 1, layout);
   }
-  return { boxes, unsupported: unsupportedStructures(central, structure, boxes), reversed: new Set(reversed) };
+  return { ...layout, unsupported: unsupportedStructures(central, structure, layout), reversed: new Set(reversed) };
 }
 
-function layoutBranch(topic: Topic, sizeOf: SizeOf): SheetLayout {
-  const box = centeredBox({ x: 0, y: 0 }, sizeOf(topic), 'right', 0);
-  const boxes = new Map([[topic, box]]);
-  new ColumnLayout(sizeOf).placeColumn(attached(topic), box, 'right', boxes);
-  return { boxes, unsupported: unsupportedStructures(topic, undefined, boxes), reversed: new Set() };
+const emptyLayout = (): Layout => ({ boxes: new Map(), groups: [], tips: new Map() });
+
+/** Where each summary's topic goes: to the side that has most of what it sums up. */
+function summarySides(central: Topic, right: Topic[]): (summary: number) => Side {
+  const isRight = new Set<unknown>(right);
+  const sides = new Map(
+    summariesOf(central).map(({ index, from, to }): [number, Side] => {
+      const members = rawChildren(central).slice(from, to + 1).filter(isObject);
+      return [index, members.filter(member => isRight.has(member)).length * 2 >= members.length ? 'right' : 'left'];
+    }),
+  );
+  return summary => sides.get(summary)!;
+}
+
+function layoutBranch(topic: Topic, sizeOf: SizeOf, titleSizeOf: TitleSizeOf): SheetLayout {
+  const columns = new ColumnLayout(sizeOf, titleSizeOf);
+  const layout = emptyLayout();
+  columns.placeCentral(topic, { x: 0, y: 0 }, { right: columns.branchesOf(topic, childrenInTree(topic), 0) }, 0, layout);
+  return { ...layout, unsupported: unsupportedStructures(topic, undefined, layout), reversed: new Set() };
 }
 
 export function centralStructure(sheet: Sheet): string | undefined {
@@ -69,7 +83,7 @@ export function centralStructure(sheet: Sheet): string | undefined {
 function splitSides(
   central: Topic,
   structure: string | undefined,
-  heightOf: (topics: Topic[]) => number,
+  heightsOf: (topics: Topic[]) => number[],
 ): { right: Topic[]; left: Topic[]; reversed: Topic[] } {
   const topics = visibleChildren(central);
   switch (structure) {
@@ -79,7 +93,7 @@ function splitSides(
       return { right: [], left: topics, reversed: [] };
   }
 
-  const count = (structure === UNBALANCED ? rightNumber(central, topics.length) : null) ?? balancedCount(topics, heightOf);
+  const count = (structure === UNBALANCED ? rightNumber(central, topics.length) : null) ?? balancedCount(heightsOf(topics));
   const first = topics.slice(0, count);
   const rest = topics.slice(count);
   switch (structure) {
@@ -93,15 +107,19 @@ function splitSides(
 }
 
 /** How many topics to put on the first side so both sides are as close in height as possible. */
-function balancedCount(topics: Topic[], heightOf: (topics: Topic[]) => number): number {
+function balancedCount(heights: number[]): number {
+  const withGaps = (sum: number, count: number) => sum + Math.max(0, count - 1) * SIBLING_GAP.central;
+  let [first, rest] = [0, heights.reduce((sum, height) => sum + height, 0)];
   let best = 0;
   let smallest = Infinity;
-  for (let count = 0; count <= topics.length; count++) {
-    const difference = Math.abs(heightOf(topics.slice(0, count)) - heightOf(topics.slice(count)));
-    if (difference <= smallest) {
+  for (let count = 0; count <= heights.length; count++) {
+    const difference = Math.abs(withGaps(first, count) - withGaps(rest, heights.length - count));
+    if (difference <= smallest + ROUNDING) {
       smallest = difference;
       best = count;
     }
+    first += heights[count] ?? 0;
+    rest -= heights[count] ?? 0;
   }
   return best;
 }
@@ -124,13 +142,13 @@ function isUsable(coordinate: unknown): coordinate is number {
   return typeof coordinate === 'number' && Math.abs(coordinate) <= FARTHEST; // also false for NaN
 }
 
-function lowestEdge(boxes: Map<Topic, Box>, sizeOf: SizeOf): number {
-  let lowest = 0;
+function lowestEdge({ boxes, groups }: Layout, sizeOf: SizeOf): number {
+  let lowest = Math.max(0, ...groups.map(({ rect }) => rect.y + rect.h));
   for (const [topic, box] of boxes) lowest = Math.max(lowest, box.y + box.h + (sizeOf(topic).below ?? 0));
   return lowest;
 }
 
-function unsupportedStructures(central: Topic, structure: string | undefined, boxes: Map<Topic, Box>): string[] {
+function unsupportedStructures(central: Topic, structure: string | undefined, { boxes }: Layout): string[] {
   const found = new Set<string>();
   if (structure !== undefined && !CENTRAL_LAYOUTS.has(structure)) found.add(structure);
   for (const topic of boxes.keys()) {
