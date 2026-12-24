@@ -204,7 +204,7 @@ test('parts of the panel can be folded, and stay so', async () => {
   expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   await user.click(toggle());
   expect(panel().queryByRole('button', { name: 'Attach files…' })).toBeNull();
-  expect(JSON.parse(localStorage.getItem('sections')!)).toEqual(['files']);
+  expect(JSON.parse(localStorage.getItem('sections')!)).toEqual(['equation', 'files']);
   await user.click(panel().getByRole('button', { name: 'Highlight section' }));
   Element.prototype.scrollIntoView = () => {}; // jsdom does not scroll
   await user.click(screen.getByRole('button', { name: 'Highlight' })); // asks for it, so it opens

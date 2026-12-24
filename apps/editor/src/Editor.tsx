@@ -16,7 +16,9 @@ import {
   placeOf,
   record,
   redo,
+  removeEquation,
   saveXmind,
+  setEquation,
   setFolded,
   setTask,
   setTitle,
@@ -46,6 +48,7 @@ import { rootAfter, showsAnotherSheet } from './branch.ts';
 import { readClip, readPastedFiles, writeClip } from './clipboard.ts';
 import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import { ExportDialog } from './ExportDialog.tsx';
+import { BadEquation, renderEquation, type EquationPicture } from './equation.ts';
 import { withPreview } from './export/run.ts';
 import { download } from './files.ts';
 import type { Command } from './keyboard.ts';
@@ -306,6 +309,42 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     else setProblem(`“${file.name}” is not a picture that can be shown here.`);
   }
 
+  /** Counts the equations that were entered for a topic, because an earlier one can take longer to draw. */
+  const equationTurns = useRef(new Map<string, number>());
+  /** Works on topics of the sheet being shown when it is called. Resolves to what is wrong with the equation, or null. */
+  async function enterEquation(keys: string[], latex: string, merge: string): Promise<string | null> {
+    const turns = equationTurns.current;
+    const entered = keys.map(key => {
+      const target = targetIn(present, { on: key });
+      const name = target.topicId ?? `${present.sheetIndex} ${key}`;
+      const turn = (turns.get(name) ?? 0) + 1;
+      turns.set(name, turn);
+      return { target, isLast: () => turns.get(name) === turn };
+    });
+    let picture: EquationPicture | null = null;
+    try {
+      if (latex.trim() !== '') picture = await renderEquation(latex);
+    } catch (error) {
+      if (error instanceof BadEquation) return error.message;
+      console.warn('An equation could not be drawn', error);
+      return 'The part of the app that draws equations could not be loaded. Change the equation to try again.';
+    }
+    const moment = latest.current.present;
+    let { workbook: next } = moment;
+    for (const { target, isLast } of entered) {
+      const place = isLast() ? locate(next, target) : null;
+      if (!place || !('on' in place.spot)) continue;
+      const { sheetIndex, spot } = place;
+      if (picture) next = setEquation(next, sheetIndex, spot.on, latex, picture)?.workbook ?? next;
+      else {
+        const removed = removeEquation(next.sheets[sheetIndex]!, [spot.on]);
+        if (removed) next = { ...next, sheets: next.sheets.with(sheetIndex, removed.sheet) };
+      }
+    }
+    if (next !== moment.workbook) update(step({ ...moment, workbook: next }, merge));
+    return null;
+  }
+
   function saveFile(key: string) {
     const { workbook: current, sheetIndex } = latest.current.present;
     const topic = topicAt(current.sheets[sheetIndex]!, key);
@@ -545,6 +584,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
                 onSaveFile: saveFile,
               }}
               noteField={noteField}
+              equations={{ onEquation: enterEquation, onProblem: setProblem }}
               links={{
                 stateOf: key => links.get(key) ?? null,
                 onFollow: follow,

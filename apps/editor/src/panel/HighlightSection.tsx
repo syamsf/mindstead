@@ -32,7 +32,7 @@ export function HighlightSection({ traits, chosen, onChoose }: Props) {
   );
   return (
     <Section title="Highlight" id="highlight" action={chosen.length > 0 && clear}>
-      {traits.length === 0 && <p className="quiet">Topics can be highlighted by the labels, markers and tasks they have. This sheet has none yet.</p>}
+      {traits.length === 0 && <p className="quiet wrapping">Topics can be highlighted by the labels, markers and tasks they have. This sheet has none yet.</p>}
       <div className="row-fields">
         {traits.map(({ trait, count }) => {
           const { name, text } = describe(trait);

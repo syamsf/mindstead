@@ -17,4 +17,13 @@ function mapServer(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [react(), mapServer()] });
+export default defineConfig({
+  plugins: [react(), mapServer()],
+  build: { chunkSizeWarningLimit: 2_000 }, // MathJax, which is only loaded for equations
+  resolve: {
+    alias: {
+      // MathJax imports a font of its own, which equation.ts replaces by a smaller one. It would only make the app larger.
+      '#default-font/svg/default.js': join(import.meta.dirname, 'src/noFont.ts'),
+    },
+  },
+});

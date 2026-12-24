@@ -10,7 +10,6 @@ export type ContentFlag =
   | 'note'
   | 'link'
   | 'attachment'
-  | 'equation'
   | 'summary'
   | 'boundary'
   | 'relationship'
@@ -57,7 +56,6 @@ export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
     note: hasNote(topic.notes) && shownNote(topic) === '',
     link: href !== '' && !isAttachment,
     attachment: isAttachment,
-    equation: hasExtension('org.xmind.ui.mathJax') && !isObject(topic.image), // otherwise its picture is drawn
     summary: objectsIn(topic.summaries).length > 0,
     boundary: objectsIn(topic.boundaries).length > 0,
     relationship: objectsIn(sheet.relationships).some(r => isLinked(r.end1Id) || isLinked(r.end2Id)),

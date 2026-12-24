@@ -1,6 +1,6 @@
 import { FALLBACK_FONTS, type TopicStyle } from '../style/resolve.ts';
 import type { Size } from '../image/size.ts';
-import { dayCount, imageOf, labelsOf, markersOf, shownNote, taskOf, type Day, type Task, type TopicImage } from '../topic/content.ts';
+import { dayCount, equationOf, imageOf, labelsOf, markersOf, shownNote, taskOf, type Day, type Task, type TopicImage } from '../topic/content.ts';
 import { titleOf, type TopicKind } from '../topic/tree.ts';
 import type { Topic } from '../xmind/types.ts';
 
@@ -38,7 +38,7 @@ export interface TopicSize {
   title: Rect;
   /** Before the title, each ICON_SIZE wide. */
   icons: Icon[];
-  /** Beneath the title, if the note is shown on the map. `y` is the middle of the first line. */
+  /** Beneath the title: the note, if it is shown on the map, and an equation that has no picture. `y` is the middle of the first line. */
   note: { lines: string[]; x: number; y: number; lineHeight: number } | null;
   card: Card | null;
   /** Beneath the box. */
@@ -186,7 +186,9 @@ export function measureTopic(
   const lineHeight = style.fontSize * LINE_HEIGHT;
   const task = taskOf(topic);
   const card = task?.kind === 'plan' ? contentsOf(task, measure) : null;
-  const note = noteLines(shownNote(topic), maxTextWidth(topic), measure);
+  // An equation without its picture is better read than not seen.
+  const equation = picture === null ? equationOf(topic) : null;
+  const note = noteLines([equation, shownNote(topic)].filter(Boolean).join('\n'), maxTextWidth(topic), measure);
   const labels = labelsOf(topic).map(label => tagFor(label, measure));
   const ids: Pick<Icon, 'kind' | 'id'>[] = markersOf(topic).map(id => ({ kind: 'marker', id }));
   if (task?.kind === 'check') ids.unshift({ kind: 'check', id: task.isDone ? 'done' : 'todo' });

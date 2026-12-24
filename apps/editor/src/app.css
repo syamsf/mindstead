@@ -437,6 +437,7 @@ p.problem {
 }
 
 .note-field {
+  position: relative;
   min-height: 84px;
   max-height: 260px;
   padding: 7px 9px;
@@ -621,6 +622,22 @@ p.problem {
   border-radius: 6px;
 }
 
+.panel .code {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 6px;
+  color: inherit;
+  font: 13px/18px ui-monospace, monospace;
+  background: var(--chrome);
+  border: 1px solid #c3cad0;
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.panel .wrong {
+  color: #b3261e;
+}
+
 .panel select {
   flex: 1 1 auto;
 }
@@ -634,7 +651,8 @@ p.problem {
 }
 
 .panel select:focus-visible,
-.panel input:focus-visible {
+.panel input:focus-visible,
+.panel .code:focus-visible {
   border-color: var(--focus);
   outline: 1px solid var(--focus);
 }

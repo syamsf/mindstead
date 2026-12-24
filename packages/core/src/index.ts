@@ -17,6 +17,7 @@ export { isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.t
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { attachFiles, attachmentOf, removeImage, setImage, setImageWidth, type Attachment, type FileEdit, type NewFile } from './edit/images.ts';
 export { numbersOf, plainNote, setNote, showNote, withSoundLevels, writeNote, type Block, type Marks, type Span } from './edit/notes.ts';
+export { equationOf, removeEquation, setEquation } from './edit/equation.ts';
 export { linkToTopic, setLink, unfoldTo } from './edit/links.ts';
 export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';

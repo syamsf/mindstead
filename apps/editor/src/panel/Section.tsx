@@ -2,6 +2,9 @@ import { useId, useSyncExternalStore, type ReactNode } from 'react';
 
 const STORED = 'sections';
 
+/** Few topics have what is in these. */
+const FOLDED_AT_FIRST = ['equation'];
+
 /** The ids of the sections that are folded. Browsers can refuse to remember them. */
 let folded: ReadonlySet<string> | null = null;
 const listeners = new Set<() => void>();
@@ -9,10 +12,10 @@ const listeners = new Set<() => void>();
 function readFolded(): ReadonlySet<string> {
   if (folded) return folded;
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORED) ?? '[]');
-    folded = new Set(Array.isArray(stored) ? stored : []);
+    const stored: unknown = JSON.parse(localStorage.getItem(STORED) ?? 'null');
+    folded = new Set(Array.isArray(stored) ? stored : FOLDED_AT_FIRST);
   } catch {
-    folded = new Set();
+    folded = new Set(FOLDED_AT_FIRST);
   }
   return folded;
 }

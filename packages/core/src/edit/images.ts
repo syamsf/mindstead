@@ -1,5 +1,5 @@
 import { imageSize, imageType, type ImageType } from '../image/size.ts';
-import { imageOf, resourceIn } from '../topic/content.ts';
+import { EQUATION_PROVIDER, imageOf, resourceIn } from '../topic/content.ts';
 import { replaceTopic, rawChildren, topicAt } from '../topic/path.ts';
 import { titleOf } from '../topic/tree.ts';
 import { naturalSize } from '../text/measure.ts';
@@ -10,8 +10,6 @@ import { onOneLine } from './clip.ts';
 import { changeTopics } from './content.ts';
 import { newId } from './id.ts';
 import { insertFloating, insertTopics, type Edit } from './topics.ts';
-
-export const EQUATION_PROVIDER = 'org.xmind.ui.mathJax';
 
 /** The result of an edit that also changes the files in the map. */
 export interface FileEdit {
@@ -50,9 +48,13 @@ export function removeImage(sheet: Sheet, keys: string[]): Edit | null {
 }
 
 /** Without its picture. An equation is nothing without its own. */
-function withoutImage({ image, ...topic }: Topic): Topic {
-  if (!isObject(image) || image.isMathJaxImage !== true || !Array.isArray(topic.extensions)) return topic;
+export function withoutImage({ image, ...topic }: Topic): Topic {
+  return isObject(image) && image.isMathJaxImage === true ? withoutEquation(topic) : topic;
+}
+
+export function withoutEquation(topic: Topic): Topic {
   const { extensions, ...rest } = topic;
+  if (!Array.isArray(extensions)) return topic;
   const others = (extensions as Extension[]).filter(extension => !isObject(extension) || extension.provider !== EQUATION_PROVIDER);
   return others.length > 0 ? { ...rest, extensions: others } : rest;
 }

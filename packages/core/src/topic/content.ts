@@ -2,6 +2,7 @@ import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Topic } from '../xmind/types.ts';
 
 export const TASK_PROVIDER = 'org.xmind.ui.task';
+export const EQUATION_PROVIDER = 'org.xmind.ui.mathJax';
 export const DAY_MS = 86_400_000;
 
 /** A calendar day such as '2027-03-15'. In files, days are moments in local time, as XMind writes them. */
@@ -46,6 +47,13 @@ export function resourceIn(address: string): string | null {
   return address.startsWith('xap:') ? address.slice(4) : null;
 }
 
+/** The LaTeX of the equation on a topic, or null if it has none. */
+export function equationOf(topic: Topic): string | null {
+  const content = objectsIn(topic.extensions).find(({ provider }) => provider === EQUATION_PROVIDER)?.content;
+  const latex = isObject(content) ? content.content : content;
+  return typeof latex === 'string' && latex.trim() !== '' ? latex : null;
+}
+
 /** The text of a note, without empty lines at its end. */
 export function plainNote({ notes }: Topic): string {
   if (!isObject(notes)) return '';
@@ -56,7 +64,7 @@ export function plainNote({ notes }: Topic): string {
   return lines.join('\n').trimEnd();
 }
 
-/** The note as it is shown on the map, or nothing if only an icon stands for it. */
+/** The note, if it is shown on the map. Otherwise only an icon stands for it. */
 export function shownNote(topic: Topic): string {
   return topic.notesDisplay === 'block' ? plainNote(topic) : '';
 }

@@ -29,7 +29,6 @@ const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
   note: { hint: 'Has a note', path: 'M2 4h10M2 7h10M2 10h6' },
   link: { hint: 'Has a link', path: 'M6 3H3v8h8V8M8 2.5h3.5V6M11.5 2.5L6.5 7.5' },
   attachment: { hint: 'Has an attached file', path: 'M10 5v5a3 3 0 0 1-6 0V4a2 2 0 0 1 4 0v5.5' },
-  equation: { hint: 'Has an equation', path: 'M2 8l1.5-1L6 12l2-10h4' },
   summary: { hint: 'Has a summary', path: 'M4 2q3 0 3 2.5T10 7Q7 7 7 9.500T4 12' },
   boundary: { hint: 'Has a boundary', path: 'M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9' },
   relationship: { hint: 'Is connected to another topic', path: 'M2 10Q7 1 12 8M12 8l-.5-3.500M12 8L8.700 7' },
