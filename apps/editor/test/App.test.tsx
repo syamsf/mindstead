@@ -14,12 +14,23 @@ test('opens a map and switches sheets', async () => {
   expect(screen.queryByText('Central Topic')).toBeNull();
 });
 
-test('says when a layout is only approximate', async () => {
-  const rootTopic = { title: 'r', structureClass: 'org.xmind.ui.fishbone.leftHeaded' };
-  openFile('f.xmind', buildXmind([{ title: 'S', rootTopic }]));
+test('says which layouts are shown as another one', async () => {
+  const [up, matrix] = ['org.xmind.ui.org-chart.up', 'org.xmind.ui.spreadsheet'];
+  const branches = [{ title: 'a', structureClass: matrix }, { title: 'b', structureClass: 'org.xmind.ui.timeline.vertical' }];
+  openFile('f.xmind', buildXmind([
+    { title: 'One', rootTopic: { title: 'r', structureClass: up } },
+    { title: 'Several', rootTopic: { title: 'r', structureClass: up, children: { attached: branches } } },
+    { title: 'None', rootTopic: { title: 'r', structureClass: 'org.xmind.ui.timeline.horizontal' } },
+  ]));
   expect(await screen.findByRole('status')).toHaveTextContent(
-    'This sheet uses a layout that is not supported yet. It is shown as a balanced map, and the file keeps its original layout.',
+    'This sheet uses the layout “org chart (up)”, which is shown here as an org chart. The file keeps its own layout until you pick another.',
   );
+  await userEvent.click(screen.getByRole('tab', { name: 'Several' }));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'This sheet uses layouts that are shown here as others: “org chart (up)” as an org chart, “spreadsheet” as a logic chart and “timeline (vertical)” as a tree. The file keeps its own layouts until you pick others.',
+  );
+  await userEvent.click(screen.getByRole('tab', { name: 'None' }));
+  expect(screen.queryByRole('status')).toBeNull();
 });
 
 test('names contents that are not drawn yet, and counts hidden topics', async () => {

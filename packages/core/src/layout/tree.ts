@@ -6,6 +6,7 @@ import { attached, isFolded } from '../topic/tree.ts';
 import { objectsIn } from '../xmind/guards.ts';
 import type { Topic } from '../xmind/types.ts';
 import { distanceFor, isOutside, listBeneath, rowBeneath, type Beneath, type Flow, type Members, type Point } from './below.ts';
+import { ribsBeneath, timelineBeneath, twigsBeneath, type OnLine } from './line.ts';
 import { BOUNDARY_PADDING, BRACKET, stack, TITLE_INSET, type Block, type Column, type Placed } from './groups.ts';
 
 export type Side = 'left' | 'right';
@@ -16,6 +17,8 @@ export interface Box extends Rect {
   depth: number;
   /** Where its subtopics are, or would be. */
   flow: Flow;
+  /** Whether they are above it. */
+  isUp: boolean;
   /** Where the line to it has to be before other topics are in the way, see `Spot`. */
   joint: Point | null;
 }
@@ -71,13 +74,10 @@ export function childrenInTree(topic: Topic): Topic[] {
 }
 
 function centeredBox(center: Point, { w, h }: { w: number; h: number }, depth: number): Box {
-  return { x: center.x - w / 2, y: center.y - h / 2, w, h, side: 'right', depth, flow: 'beside', joint: null };
+  return { x: center.x - w / 2, y: center.y - h / 2, w, h, side: 'right', depth, flow: 'beside', isUp: false, joint: null };
 }
 
-/** The arrangements that are drawn as what they are. */
-function flowOf({ arrangement }: Structure): Flow {
-  return arrangement === 'org' ? 'row' : arrangement === 'tree' ? 'list' : 'beside';
-}
+const FLOWS: Record<Structure['arrangement'], Flow> = { beside: 'beside', org: 'row', tree: 'list', timeline: 'axis', fishbone: 'ribs', twigs: 'twigs' };
 
 /** Topics beside a parent, and the groups around them. */
 export interface Branches extends Members {
@@ -94,6 +94,8 @@ interface Plan extends Block {
   branches: Branches | null;
   /** Its subtopics if they are not beside it. */
   beneath: Beneath | null;
+  /** Without its subtopics and the boundaries around everything. */
+  own: Block;
   masters: { index: number; place: Placed; title: { w: number; h: number } | null }[];
 }
 
@@ -105,6 +107,7 @@ interface Waiting {
   side: Side;
   depth: number;
   joint?: Point | null;
+  lift?: number;
 }
 
 /**
@@ -118,6 +121,8 @@ export class TopicLayout {
   private readonly start: Topic | null;
   /** On the left everything is mirrored, but rows still read from left to right. */
   private readonly plans = { left: new Map<Topic, Plan>(), right: new Map<Topic, Plan>() };
+  /** Topics on a line whose own subtopics are above them, or that are above the axis of a fishbone themselves. */
+  private readonly up = new Set<Topic>();
   private waiting: Waiting[] = [];
 
   constructor(sizeOf: SizeOf, titleSizeOf: TitleSizeOf, structures: Map<Topic, Structure>, start: Topic | null = null) {
@@ -128,7 +133,7 @@ export class TopicLayout {
   }
 
   private flowOf(topic: Topic): Flow {
-    return flowOf(this.structures.get(topic)!);
+    return FLOWS[this.structures.get(topic)!.arrangement];
   }
 
   private childrenShown(topic: Topic): Topic[] {
@@ -177,6 +182,7 @@ export class TopicLayout {
       const waiting = [{ topic, depth }];
       for (const { topic: above, depth: level } of waiting) {
         const beneath = childrenOf(above).filter(({ list }) => list === 'callout' || above === this.start || !isFolded(above));
+        this.chooseSides(above);
         waiting.push(...beneath.map(child => ({ topic: child.topic, depth: level + 1 }))); // the list grows while it is walked
       }
       for (const next of waiting.reverse()) {
@@ -184,6 +190,32 @@ export class TopicLayout {
       }
     }
     return plans.get(topic)!;
+  }
+
+  /** Along a line, topics go to one side and the other in turn. */
+  private chooseSides(topic: Topic): void {
+    const { arrangement, hang } = this.structures.get(topic)!;
+    if (arrangement !== 'timeline' && arrangement !== 'fishbone') return;
+    for (const [i, child] of this.childrenShown(topic).entries()) {
+      const [flow, hasTopics] = [this.flowOf(child), this.childrenShown(child).length > 0];
+      const isBeneathIt = hasTopics && (flow === 'row' || flow === 'list');
+      // Where a rib ends beneath a topic, there is no room for a row or a list.
+      if (arrangement === 'fishbone' ? i % 2 === 0 && !isBeneathIt : flow === 'list' && hasTopics && (hang === 'both' ? i % 2 === 1 : hang === 'up')) this.up.add(child);
+    }
+  }
+
+  private onLine(topic: Topic, depth: number, side: Side): OnLine {
+    const { above, below, inner, outer, own, beneath, masters } = this.planOf(topic, depth, side);
+    const [flow, isUp] = [this.flowOf(topic), this.up.has(topic)];
+    const hasTopics = this.childrenShown(topic).length > 0;
+    const isOutward = hasTopics && flow !== 'row' && flow !== 'list';
+    return { size: this.sizeOf(topic), whole: { above, below, inner, outer }, own, beneath: flow === 'list' || flow === 'twigs' ? beneath : null, isSolid: masters.length > 0, isUp, hasTopics, isOutward };
+  }
+
+  /** Whether nothing is right above or beneath a topic. */
+  private isPlain(topic: Topic, depth: number, side: Side): boolean {
+    const { beneath, callouts, masters } = this.planOf(topic, depth, side);
+    return beneath === null && callouts.length === 0 && masters.length === 0 && (this.sizeOf(topic).below ?? 0) === 0;
   }
 
   private planWith(topic: Topic, depth: number, side: Side): Plan {
@@ -203,25 +235,38 @@ export class TopicLayout {
 
   private planBeneath(topic: Topic, topics: Topic[], depth: number, side: Side): Plan {
     const { w, h, below: labels = 0, badge = 0 } = this.sizeOf(topic);
-    const [flow, isCentral] = [this.flowOf(topic), depth === 0];
+    const [flow, isCentral, isUp] = [this.flowOf(topic), depth === 0, this.up.has(topic)];
     const callouts = this.calloutsOf(topic, depth, h, { half: 0, reach: Infinity }, side);
-    const below = labels + (badge > 0 ? BADGE.gap + BADGE.height : 0);
-    const badgeStart = flow === 'row' ? (w - badge) / 2 : 0;
+    const isBadgeBeneath = badge > 0 && (flow === 'row' || flow === 'list');
+    const badgeStart = !isBadgeBeneath ? w + BADGE.gap : flow === 'row' ? (w - badge) / 2 : 0;
+    const below = labels + (isBadgeBeneath ? BADGE.gap + BADGE.height : 0);
+    const own: Block = {
+      above: Math.max(h / 2, callouts.height),
+      below: h / 2 + below,
+      inner: Math.max(0, -badgeStart),
+      outer: Math.max(w, badge > 0 ? badgeStart + badge : 0, callouts.width),
+    };
     let beneath: Beneath | null = null;
     if (topics.length > 0) {
       const members = this.membersOf(topic, topics, depth, side);
-      const parent = { w, h, below };
-      beneath = flow === 'row' ? rowBeneath(parent, members, this.sizeOf, isCentral, side === 'left') : listBeneath(parent, members, isCentral);
+      const parent = { w, h, above: own.above, below };
+      const onLine = () => topics.map(child => this.onLine(child, depth + 1, side));
+      if (flow === 'row') beneath = rowBeneath(parent, members, this.sizeOf, isCentral, side === 'left');
+      else if (flow === 'list') beneath = listBeneath(parent, members, isCentral, isUp);
+      else if (flow === 'axis') beneath = timelineBeneath(w, own.outer, members, onLine(), this.sizeOf, isCentral);
+      else if (flow === 'ribs') beneath = ribsBeneath(own.outer, members, onLine(), this.sizeOf, isCentral);
+      else beneath = twigsBeneath({ w, h, ...own }, members, this.sizeOf, child => this.isPlain(child, depth + 1, side), isUp);
     }
     return {
-      above: Math.max(h / 2, callouts.height, beneath?.above ?? 0),
-      below: Math.max(h / 2 + below, beneath?.below ?? 0),
-      inner: Math.max(0, -badgeStart, beneath?.inner ?? 0),
-      outer: Math.max(w, badgeStart + badge, callouts.width, beneath?.outer ?? 0),
+      above: Math.max(own.above, beneath?.above ?? 0),
+      below: Math.max(own.below, beneath?.below ?? 0),
+      inner: Math.max(own.inner, beneath?.inner ?? 0),
+      outer: Math.max(own.outer, beneath?.outer ?? 0),
       callouts: callouts.callouts,
       start: w,
       branches: null,
       beneath,
+      own,
       masters: [],
     };
   }
@@ -242,6 +287,7 @@ export class TopicLayout {
       start,
       branches,
       beneath: null,
+      own: { above: Math.max(h / 2, above.height), below: h / 2 + below, inner: 0, outer: Math.max(w + (badge > 0 ? BADGE.gap + badge : 0), above.width) },
       masters: [],
     };
   }
@@ -281,13 +327,13 @@ export class TopicLayout {
     this.waiting = [];
   }
 
-  private placeOne({ topic, edge, middle, side, depth, joint = null }: Waiting, layout: Layout): void {
+  private placeOne({ topic, edge, middle, side, depth, joint = null, lift = 0 }: Waiting, layout: Layout): void {
     const plan = this.planOf(topic, depth, side);
     const { w, h } = this.sizeOf(topic);
-    const box: Box = { x: side === 'right' ? edge : edge - w, y: middle - h / 2, w, h, side, depth, flow: this.flowOf(topic), joint };
+    const box: Box = { x: side === 'right' ? edge : edge - w, y: middle - h / 2, w, h, side, depth, flow: this.flowOf(topic), isUp: this.up.has(topic), joint };
     layout.boxes.set(topic, box);
     this.placeMasters(topic, plan, edge, middle, side, layout);
-    if (plan.beneath) this.placeBeneath(topic, plan.beneath, edge, middle, side, depth, layout);
+    if (plan.beneath) this.placeBeneath(topic, plan.beneath, edge, middle + lift, middle, side, depth, layout);
     if (plan.branches) this.placeBranches(topic, plan.branches, edge + (side === 'right' ? plan.start : -plan.start), middle, side, depth, layout);
     for (const { topic: callout, plan: own, middle: at, tip } of plan.callouts) {
       this.placeCallout(callout, edge + (side === 'right' ? own.inner : -own.inner), middle + at, side, depth, layout, { x: box.x + w / 2, y: middle + tip });
@@ -352,14 +398,15 @@ export class TopicLayout {
     }
   }
 
-  private placeBeneath(parent: Topic, { spots, groups }: Beneath, edge: number, middle: number, side: Side, depth: number, layout: Layout): void {
+  /** `middle` is that of the topic, or further away if what is beneath it is to begin later. `own` is always that of the topic. */
+  private placeBeneath(parent: Topic, { spots, groups }: Beneath, edge: number, middle: number, own: number, side: Side, depth: number, layout: Layout): void {
     const sign = side === 'right' ? 1 : -1;
     for (const { group, index, place, faces } of groups) {
       const rect = rectOf(place, edge, middle, side);
       layout.groups.push({ kind: group.kind, owner: parent, index, rect, title: group.title && titleBox(rect, group.title, side), side, faces: faces === 'down' ? 'down' : side });
     }
-    for (const { topic, edge: x, middle: y, joint } of spots) {
-      this.placeSoon({ topic, edge: edge + sign * x, middle: middle + y, side, depth: depth + 1, joint: joint && { x: edge + sign * joint.x, y: middle + joint.y } });
+    for (const { topic, edge: x, middle: y, joint, lift } of spots) {
+      this.placeSoon({ topic, edge: edge + sign * x, middle: middle + y, side, depth: depth + 1, lift, joint: joint && { x: edge + sign * joint.x, y: own + joint.y } });
     }
   }
 

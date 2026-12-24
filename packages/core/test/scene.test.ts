@@ -133,7 +133,7 @@ test('rounded elbows turn with a curve that fits the space', () => {
 });
 
 test('passes on layouts it could not honor', () => {
-  expect(buildScene(sheetWith([], 'org.xmind.ui.fishbone.leftHeaded'), measure).unsupported).toHaveLength(1);
+  expect(buildScene(sheetWith([], 'org.xmind.ui.spreadsheet'), measure).unsupported).toHaveLength(1);
 });
 
 test('1,000 topics are ready in time', () => {

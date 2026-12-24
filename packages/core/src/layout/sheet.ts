@@ -2,13 +2,18 @@ import { summariesOf } from '../topic/groups.ts';
 import { detached } from '../topic/tree.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import { rawChildren, topicAt } from '../topic/path.ts';
-import { ownClass, structuresIn, wanted, type Structure } from '../topic/structure.ts';
+import { structuresIn, wanted, type LayoutName, type Structure } from '../topic/structure.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { childrenInTree, SIBLING_GAP, TopicLayout, visibleChildren, type Layout, type Side, type SizeOf, type TitleSizeOf } from './tree.ts';
 
+export interface Substitute {
+  wanted: string;
+  shown: LayoutName;
+}
+
 export interface SheetLayout extends Layout {
-  /** Structure classes in the file that are drawn as something simpler. */
-  unsupported: string[];
+  /** Structure classes in the file that are drawn as something else. */
+  unsupported: Substitute[];
   /** Topics in a column where later siblings are drawn above earlier ones. */
   reversed: Set<Topic>;
 }
@@ -28,7 +33,7 @@ export function layoutSheet(sheet: Sheet, sizeOf: SizeOf, root = 'r', titleSizeO
   const { arrangement, side } = structures.get(start)!;
   let reversed: Topic[] = [];
 
-  if (arrangement === 'org' || arrangement === 'tree') {
+  if (arrangement !== 'beside') {
     const half = sizeOf(start).w / 2;
     topics.place(start, side === 'left' ? half : -half, 0, side ?? 'right', 0, layout);
   } else if (root === 'r') {
@@ -131,12 +136,11 @@ function lowestEdge({ boxes, groups }: Layout, sizeOf: SizeOf): number {
   return lowest;
 }
 
-function unsupportedStructures(structures: Map<Topic, Structure>, { boxes }: Layout): string[] {
-  const found = new Set<string>();
+function unsupportedStructures(structures: Map<Topic, Structure>, { boxes }: Layout): Substitute[] {
+  const found = new Map<string, LayoutName>();
   for (const topic of boxes.keys()) {
-    const { arrangement, instead } = structures.get(topic)!;
-    if (instead !== null) found.add(instead);
-    else if ((arrangement === 'timeline' || arrangement === 'fishbone') && ownClass(topic)) found.add(ownClass(topic)!);
+    const { instead, name } = structures.get(topic)!;
+    if (instead !== null) found.set(instead, name);
   }
-  return [...found];
+  return [...found].map(([wanted, shown]) => ({ wanted, shown }));
 }

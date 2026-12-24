@@ -52,7 +52,7 @@ function mainKeys(central: Topic): string[] {
 /** The scene without everything that is not beneath one topic. */
 export function cropScene(scene: Scene, key: string): Scene {
   const nodes = scene.nodes.filter(node => isWithin(node.key, key));
-  const edges = scene.edges.filter(edge => edge.key !== key && isWithin(edge.key, key));
+  const edges = scene.edges.filter(({ to }) => to !== key && isWithin(to, key));
   const groups = scene.groups.filter(({ topic }) => isWithin(topic, key));
   const isInside = (end: string) => isWithin(ownerOf(end), key);
   const relationships = scene.relationships.filter(({ from, to }) => isInside(from) && isInside(to));

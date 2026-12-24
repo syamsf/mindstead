@@ -85,10 +85,10 @@ test('a summary in a row is beneath it, with its topic in the middle', () => {
   expect(box(scene, 's1').y).toBeGreaterThan(bottom(box(scene, 'sum')));
 });
 
-test('a row is a column on its side', () => {
+test('a row is a column on its side', async () => {
   const block = fc.record({ above: fc.nat(100), below: fc.nat(100), inner: fc.nat(30), outer: fc.nat(300) });
   const range = fc.tuple(fc.nat(4), fc.nat(4), fc.option(block, { nil: null }), fc.boolean());
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(block, { minLength: 5, maxLength: 5 }), fc.array(range, { maxLength: 3 }), (blocks: Block[], ranges) => {
       const groups = ranges.map(([a, b, topic, isSummary]): Group => ({ kind: isSummary ? 'summary' : 'boundary', from: Math.min(a, b), to: Math.max(a, b), title: null, topic: isSummary ? topic : null }));
       expect(stack(blocks, groups, 10, true)).toEqual(stack(blocks, groups, 10));

@@ -64,6 +64,15 @@ export function highlight(scene: Scene, traits: Trait[]): Highlight | null {
     const hasMatch = members.some(member => around.has(member)) || (leadsTo !== null && !result.faded.has(leadsTo));
     if (!hasMatch) result.faded.add(key);
   }
+  // The axis leads on to all that come later.
+  const isPastLast = new Map<string, boolean>();
+  for (const { key, to } of scene.edges.toReversed()) {
+    if (!key.startsWith('axis:')) continue;
+    const parent = parentKey(to)!;
+    const isFaded = result.faded.has(to) && (isPastLast.get(parent) ?? true);
+    isPastLast.set(parent, isFaded);
+    if (isFaded) result.faded.add(key);
+  }
   for (const { key, from, to } of scene.relationships) if (result.faded.has(from) || result.faded.has(to)) result.faded.add(key);
   return result;
 }

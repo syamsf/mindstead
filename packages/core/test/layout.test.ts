@@ -122,11 +122,14 @@ test('collapsed topics hide what is beneath them', () => {
   expect(l.boxes.size).toBe(2);
 });
 
-test('unsupported layouts are drawn as a balanced map and reported once', () => {
-  const fishbone = 'org.xmind.ui.fishbone.leftHeaded';
-  const l = layoutOf(fishbone, [{ title: 'a', structureClass: fishbone }, { title: 'b', structureClass: 'org.xmind.ui.logic.left' }]);
-  expect(l.unsupported).toEqual([fishbone]);
-  expect(l.boxes.size).toBe(3);
+test('says which layouts are drawn as another one, once for each', () => {
+  const [up, spreadsheet] = ['org.xmind.ui.org-chart.up', 'org.xmind.ui.spreadsheet'];
+  const l = layoutOf(up, [{ title: 'a', structureClass: spreadsheet }, { title: 'b', structureClass: 'org.xmind.ui.logic.left' }, { title: 'c', structureClass: spreadsheet }]);
+  expect(l.unsupported).toEqual([{ wanted: up, shown: 'org' }, { wanted: spreadsheet, shown: 'logicRight' }]);
+  expect(l.boxes.size).toBe(4);
+  for (const known of ['map', 'logic.left', 'org-chart.down', 'tree.left', 'timeline.horizontal', 'timeline.horizontal.up', 'fishbone.leftHeaded', 'fishbone.rightHeaded']) {
+    expect(layoutOf(`org.xmind.ui.${known}`, mains('a')).unsupported).toEqual([]);
+  }
 });
 
 test('works with no structureClass and null children', () => {

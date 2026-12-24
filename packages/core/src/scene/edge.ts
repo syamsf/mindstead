@@ -1,9 +1,6 @@
+import type { Point } from '../layout/below.ts';
+import { SLANT } from '../layout/line.ts';
 import type { SceneNode } from './build.ts';
-
-interface Point {
-  x: number;
-  y: number;
-}
 
 /** A straight line (one point), or a curve with one or two control points before its end. */
 type Segment = Point[];
@@ -17,6 +14,8 @@ export function edgePath(from: SceneNode, to: SceneNode): string {
   const { joint } = to.box;
   if (joint && from.box.flow === 'row') return fromAbove(from, to, joint);
   if (joint && from.box.flow === 'list') return alongTrunk(from, to, joint);
+  if (joint && from.box.flow === 'ribs') return linePath(joint, { x: to.box.x + to.box.w / 2, y: to.box.isUp ? to.box.y + to.box.h : to.box.y });
+  if (joint && from.box.flow === 'twigs') return fromRib(from, to, joint);
   const isCentral = from.kind === 'central';
   const start = isCentral ? centerOf(from) : { x: outerX(from, to), y: joinY(from) };
   const end = { x: innerX(to), y: joinY(to) };
@@ -36,9 +35,23 @@ function fromAbove(from: SceneNode, to: SceneNode, joint: Point): string {
   return write(start, level.y < end.y ? [...across, [end]] : across);
 }
 
+/** To a topic along a rib, level with it. */
+function fromRib(from: SceneNode, to: SceneNode, joint: Point): string {
+  const y = joinY(to);
+  const outward = (from.box.side === 'right' ? 1 : -1) * (from.box.isUp ? -1 : 1);
+  return linePath({ x: joint.x + outward * (y - joint.y) * SLANT, y }, { x: innerX(to), y });
+}
+
+/** The middle of the side where an axis leaves its topic. */
+export function farSide({ box: { x, y, w, h, side } }: SceneNode): Point {
+  return { x: side === 'right' ? x + w : x, y: y + h / 2 };
+}
+
+export const linePath = (from: Point, to: Point): string => write(from, [[to]]);
+
 /** To a topic in a list: down along the line that all of them share, and out to its side. */
 function alongTrunk(from: SceneNode, to: SceneNode, joint: Point): string {
-  const start = { x: joint.x, y: bottomAt(from, joint.x) };
+  const start = { x: joint.x, y: from.box.isUp ? 2 * centerOf(from).y - bottomAt(from, joint.x) : bottomAt(from, joint.x) };
   const end = { x: innerX(to), y: joinY(to) };
   const { lineShape } = from.style;
   if (lineShape === 'straight' || lineShape === 'elbow') return write(start, [[{ x: joint.x, y: end.y }], [end]]);
@@ -135,7 +148,7 @@ function centerOf({ box }: SceneNode): Point {
 }
 
 /** The edge of a topic that faces its parent. */
-const innerX = ({ box }: SceneNode) => (box.side === 'right' ? box.x : box.x + box.w);
+export const innerX = ({ box }: SceneNode) => (box.side === 'right' ? box.x : box.x + box.w);
 
 /** The edge of `from` that faces `to`. */
 function outerX(from: SceneNode, to: SceneNode): number {

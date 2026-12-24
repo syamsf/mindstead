@@ -54,6 +54,7 @@ import { BadEquation, renderEquation, type EquationPicture } from './equation.ts
 import { withPreview } from './export/run.ts';
 import { download } from './files.ts';
 import type { Command } from './keyboard.ts';
+import { layoutNotice } from './layouts.ts';
 import { linkState } from './links.ts';
 import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
@@ -158,6 +159,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
   const { present } = history;
   const sheet = present.workbook.sheets[present.sheetIndex]!;
   const scene = sceneOf(sheet, root);
+  const layoutsShown = layoutNotice(scene.unsupported);
   const last = present.selection.at(-1);
   const primary = scene.nodes.find(node => node.key === last) ?? null;
   /** The selected boundary or relationship, which can only be selected alone. */
@@ -565,10 +567,9 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
             </button>
           </div>
         )}
-        {scene.unsupported.length > 0 && (
+        {layoutsShown !== null && (
           <div className="message" role="status">
-            This sheet uses a layout that is not supported yet. It is shown as a balanced map, and the file keeps its
-            original layout.
+            {layoutsShown}
           </div>
         )}
         <div className="workspace">

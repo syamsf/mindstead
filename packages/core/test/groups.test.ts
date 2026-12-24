@@ -16,6 +16,7 @@ const measure: MeasureText = (text, font) => [...text].length * font.size * 0.6;
 const t = (title: string, ...attached: Topic[]): Topic => ({ title, id: title, ...(attached.length > 0 && { children: { attached } }) });
 const RIGHT = 'org.xmind.ui.logic.right';
 const [ORG, TREE] = ['org.xmind.ui.org-chart.down', 'org.xmind.ui.tree.right'];
+const [TIMELINE, FISHBONE] = ['org.xmind.ui.timeline.horizontal', 'org.xmind.ui.fishbone.leftHeaded'];
 const sceneOf = (rootTopic: Topic, structureClass = RIGHT, root = 'r') => buildScene({ rootTopic: { ...rootTopic, structureClass } }, measure, root);
 const node = (scene: Scene, title: string) => scene.nodes.find(({ topic }) => titleOf(topic) === title)!;
 const isInside = (inner: Rect, outer: Rect) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
@@ -252,7 +253,7 @@ const { tree } = fc.letrec<{ tree: Topic }>(tie => ({
       labels: fc.constantFrom([], ['label']),
       branch: fc.constantFrom(undefined, undefined, undefined, 'folded'),
       hasGroups: fc.boolean(),
-      structureClass: fc.constantFrom(undefined, undefined, undefined, RIGHT, ORG, TREE),
+      structureClass: fc.constantFrom(undefined, undefined, undefined, undefined, RIGHT, ORG, TREE, TIMELINE, FISHBONE),
     })
     .map(({ title, attached, boundaries, ranges, summary, callout, labels, branch, hasGroups, structureClass }) => {
       if (!hasGroups) return { title, labels, branch, structureClass, children: { attached } } as Topic;
@@ -284,7 +285,7 @@ function membersOf(scene: Scene, { key, topic }: Scene['groups'][0]): Set<string
 test('nothing overlaps, and every boundary holds exactly its topics', async () => {
   const counts = { boundary: 0, summary: 0, callout: 0 };
   await fc.assert(
-    fc.property(tree, fc.constantFrom('org.xmind.ui.map.clockwise', RIGHT, 'org.xmind.ui.logic.left', 'org.xmind.ui.map.unbalanced', ORG, TREE, 'org.xmind.ui.tree.left'), (root, structureClass) => {
+    fc.property(tree, fc.constantFrom('org.xmind.ui.map.clockwise', RIGHT, 'org.xmind.ui.logic.left', 'org.xmind.ui.map.unbalanced', ORG, TREE, 'org.xmind.ui.tree.left', TIMELINE, FISHBONE, 'org.xmind.ui.fishbone.rightHeaded'), (root, structureClass) => {
       const scene = sceneOf(root, structureClass);
       const boxes = scene.nodes.map(({ box }) => box);
       for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) if (overlaps(a, b)) expect([a, b]).toEqual('apart');

@@ -1,4 +1,5 @@
-import { layoutSheet } from '../layout/sheet.ts';
+import { layoutSheet, type Substitute } from '../layout/sheet.ts';
+import type { Point } from '../layout/below.ts';
 import { titleBox, type Box } from '../layout/tree.ts';
 import { resolveGroupStyle, resolveRelationshipStyle, sheetBackground, type GroupStyle, type TopicStyle } from '../style/resolve.ts';
 import { styledTopics } from '../style/tree.ts';
@@ -8,7 +9,7 @@ import { boundariesOf, keysIn, partOf, relationshipsOf, summariesOf } from '../t
 import { isObject } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { BADGE_LINE, badgeBox, badgeWidth } from './draw.ts';
-import { edgePath } from './edge.ts';
+import { edgePath, farSide, innerX, linePath } from './edge.ts';
 import { placeRelationship, type SceneRelationship } from './relationship.ts';
 
 export type { Rect, SceneRelationship };
@@ -54,7 +55,10 @@ export interface SceneGroup {
 }
 
 export interface SceneEdge {
+  /** The key of the topic it leads to, or 'axis:r.0' for the part of an axis that leads to that topic. */
   key: string;
+  /** The topic it leads to. */
+  to: string;
   d: string;
   color: string;
   width: number;
@@ -72,7 +76,8 @@ export interface Scene {
   /** Those with both ends in view. */
   relationships: SceneRelationship[];
   bounds: Rect;
-  unsupported: string[];
+  /** Layouts that are drawn as another one. */
+  unsupported: Substitute[];
 }
 
 /** With another `root`, only that topic and what is beneath it, looking the same as in the whole map. */
@@ -102,6 +107,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
 
   const nodes = new Map<string, SceneNode>();
   const edges: SceneEdge[] = [];
+  const ends = new Map<string, Point>();
   const sharing: { edge: SceneEdge; way: number }[] = [];
   for (const { parentKey, ...topic } of topics) {
     const node: SceneNode = {
@@ -115,7 +121,16 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
     const parent = parentKey === null ? undefined : nodes.get(parentKey);
     const isInTree = node.kind !== 'summary' && node.kind !== 'callout'; // those have a bracket or a pointer
     if (!parent || !isInTree) continue;
-    const edge = { key: node.key, d: edgePath(parent, node), color: node.style.incomingColor, width: parent.style.lineWidth };
+    if (parent.box.flow === 'axis' || parent.box.flow === 'ribs') {
+      // One after the other, each from where the one before ended.
+      const isRib = parent.box.flow === 'ribs';
+      const from = isRib ? (ends.get(parent.key) ?? farSide(parent)) : node.box.joint!;
+      const to = isRib ? node.box.joint! : { x: innerX(node), y: from.y };
+      edges.push({ key: `axis:${node.key}`, to: node.key, d: linePath(from, to), color: parent.style.lineColor, width: parent.style.lineWidth });
+      ends.set(parent.key, to);
+      if (!isRib) continue;
+    }
+    const edge = { key: node.key, to: node.key, d: edgePath(parent, node), color: node.style.incomingColor, width: parent.style.lineWidth };
     const { box } = node;
     if (parent.box.flow === 'row') sharing.push({ edge, way: Math.abs(box.x + box.w / 2 - box.joint!.x) });
     else if (parent.box.flow === 'list') sharing.push({ edge, way: box.y - box.joint!.y });
