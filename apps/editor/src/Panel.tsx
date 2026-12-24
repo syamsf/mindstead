@@ -3,6 +3,7 @@ import { useRef, type ReactNode } from 'react';
 import { ColorSection } from './panel/ColorSection.tsx';
 import { ContentSection } from './panel/ContentSection.tsx';
 import { FileSection, type FileActions } from './panel/FileSection.tsx';
+import { LinkSection, type LinkActions } from './panel/LinkSection.tsx';
 import { StyleSection } from './panel/StyleSection.tsx';
 
 export interface SectionProps {
@@ -17,11 +18,12 @@ export interface SectionProps {
 
 interface Props extends SectionProps {
   files: FileActions;
+  links: LinkActions;
   /** Shown whether or not topics are selected. */
   children?: ReactNode;
 }
 
-export function Panel({ children, files, ...props }: Props) {
+export function Panel({ children, files, links, ...props }: Props) {
   const { nodes, onDone } = props;
   /** After a choice with the mouse, keys should act on the map again. With the keyboard, one choice can follow another. */
   const isMouse = useRef(false);
@@ -41,6 +43,7 @@ export function Panel({ children, files, ...props }: Props) {
         <>
           <StyleSection {...props} />
           <ContentSection key={nodes.map(node => node.key).join(' ')} {...props} />
+          {nodes.every(node => !node.flags.includes('attachment')) && <LinkSection key={`link ${nodes.map(node => node.key).join(' ')}`} {...props} {...links} />}
           <FileSection key={`files ${nodes.map(node => node.key).join(' ')}`} {...props} {...files} />
         </>
       )}

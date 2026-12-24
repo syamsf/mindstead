@@ -7,9 +7,13 @@ import {
   highlight,
   imageType,
   isWithin,
+  linkOf,
+  linkToTopic,
+  listTopics,
   look,
   moveTopics,
   pasteTopics,
+  placeOf,
   record,
   redo,
   saveXmind,
@@ -21,6 +25,7 @@ import {
   topicAt,
   traitsOn,
   undo,
+  unfoldTo,
   withEdit,
   withoutUnused,
   type ContentFlag,
@@ -44,6 +49,7 @@ import { ExportDialog } from './ExportDialog.tsx';
 import { withPreview } from './export/run.ts';
 import { download } from './files.ts';
 import type { Command } from './keyboard.ts';
+import { linkState } from './links.ts';
 import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
@@ -53,6 +59,7 @@ import type { Pictures } from './pictures.ts';
 import type { SceneOf } from './scenes.ts';
 import { PictureAddress } from './Shapes.tsx';
 import { SheetTabs } from './SheetTabs.tsx';
+import { TopicPicker } from './TopicPicker.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { fit, reveal, toMap, type Viewport } from './viewport.ts';
 
@@ -83,13 +90,15 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   const field = useRef<HTMLTextAreaElement>(null);
   /** The title being typed for the last selected topic, or null. */
   const [draft, setDraft] = useState<string | null>(null);
-  /** What could not be done with files, for people. */
-  const [fileProblem, setFileProblem] = useState<string | null>(null);
+  /** What could not be done, for people. */
+  const [problem, setProblem] = useState<string | null>(null);
   /** The topic under files that are being dragged over the map. */
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(wasPanelOpen);
   /** What to highlight by. The sheet being shown does not need to have all of it. */
   const [chosen, setChosen] = useState<Trait[]>([]);
+  /** The topics that are to be linked to another one, while that is being chosen. */
+  const [linking, setLinking] = useState<string[] | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const highlightSection = useRef<HTMLDivElement>(null);
 
@@ -128,6 +137,16 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   const traits = useMemo(() => traitsOn(sheet, root), [sheet, root]);
   const chosenHere = useMemo(() => chosen.filter(trait => traits.some(other => other.trait === trait)), [chosen, traits]);
   const highlighted = useMemo(() => highlight(scene, chosenHere), [scene, chosenHere]);
+
+  const { sheets } = present.workbook;
+  const links = useMemo(() => {
+    const linked = scene.nodes.filter(node => node.flags.includes('link'));
+    if (linked.length === 0) return new Map();
+    // Ids can be there twice, and links lead to the first one.
+    const topics = listTopics({ sheets, entries: {} }).filter(({ id }) => id !== undefined).reverse();
+    const titles = new Map([...topics.map(({ id, title }) => [id, title] as const), ...sheets.map(({ id, rootTopic }) => [id, titleOf(rootTopic)] as const)]);
+    return new Map(linked.flatMap(({ key, topic }) => (linkOf(topic) ? [[key, linkState(topic, id => titles.get(id))!] as const] : [])));
+  }, [scene, sheets]);
 
   const typed = draft === titleOf(primary?.topic) ? null : draft;
   useEffect(() => {
@@ -241,7 +260,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
       pictures.use(pasted.workbook.entries);
       sceneOf(pasted.workbook.sheets[sheetIndex]!); // so that what cannot be drawn is never pasted
       update(step({ ...moment, workbook: pasted.workbook, selection: pasted.selection }), true);
-      setFileProblem(describeMissing(pasted.missing, pasted.selection.map(key => topicAt(pasted.workbook.sheets[sheetIndex]!, key)!)));
+      setProblem(describeMissing(pasted.missing, pasted.selection.map(key => topicAt(pasted.workbook.sheets[sheetIndex]!, key)!)));
     } catch (error) {
       console.warn('The clipboard holds topics that cannot be pasted', error);
     }
@@ -269,14 +288,14 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
       const isInView = place!.sheetIndex === moment.sheetIndex;
       update(step({ ...moment, workbook: result.workbook, selection: isInView ? result.selection : moment.selection }), isInView);
     }
-    setFileProblem(problems.length > 0 ? problems.join('\n') : null);
+    setProblem(problems.length > 0 ? problems.join('\n') : null);
   }
 
   /** Only a picture will do, and it goes on the topic itself. */
   async function addPicture(key: string, file: File) {
     const start = new Uint8Array(await file.slice(0, 100_000).arrayBuffer().catch(() => new ArrayBuffer(0)));
     if (imageType(start)) await addFiles([file], { on: key });
-    else setFileProblem(`“${file.name}” is not a picture that can be shown here.`);
+    else setProblem(`“${file.name}” is not a picture that can be shown here.`);
   }
 
   function saveFile(key: string) {
@@ -285,7 +304,28 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     const attachment = topic && attachmentOf(topic, current.entries);
     if (!attachment) return;
     if (attachment.bytes) download(attachment.bytes, attachment.name);
-    else setFileProblem(`The file “${attachment.name}” is missing in this map.`);
+    else setProblem(`The file “${attachment.name}” is missing in this map.`);
+  }
+
+  /** Follows the link on a topic, if it leads anywhere. */
+  function follow(key: string) {
+    const moment = latest.current.present;
+    const topic = topicAt(moment.workbook.sheets[moment.sheetIndex]!, key);
+    const link = topic && linkOf(topic);
+    if (link?.kind === 'web') window.open(link.address, '_blank', 'noopener,noreferrer');
+    if (link?.kind !== 'topic') return;
+    const place = placeOf(moment.workbook, link.id);
+    if (!place) return;
+    const unfolded = unfoldTo(moment.workbook.sheets[place.sheetIndex]!, place.key);
+    if (!unfolded) return update(look(latest.current, { sheetIndex: place.sheetIndex, selection: [place.key] }), true);
+    const next = { ...moment, sheetIndex: place.sheetIndex, selection: [] };
+    update(step(withEdit(next, unfolded)), true);
+  }
+  function linkTo(keys: string[], place: { sheetIndex: number; key: string }) {
+    setLinking(null);
+    const moment = latest.current.present;
+    const linked = linkToTopic(moment.workbook, moment.sheetIndex, keys, place);
+    if (linked) update(step({ ...moment, workbook: linked }));
   }
 
   function onDragOver(event: DragEvent) {
@@ -333,7 +373,10 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
           current => setTask(current, [key], task => (task?.kind === 'check' ? { ...task, isDone: !task.isDone } : task)),
           latest.current.present.sheetIndex,
         ),
-      flag: (key, flag) => flag === 'attachment' && saveFile(key),
+      flag: (key, which) => {
+        if (which === 'attachment') saveFile(key);
+        if (which === 'link') follow(key);
+      },
     };
   });
   const fold = useCallback((key: string, isFolded: boolean) => now.current!.fold(key, isFolded), []);
@@ -404,10 +447,10 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
           </button>
         </header>
         {notice}
-        {fileProblem !== null && (
+        {problem !== null && (
           <div className="message" role="status">
-            <span>{fileProblem}</span>
-            <button type="button" onClick={() => setFileProblem(null)}>
+            <span>{problem}</span>
+            <button type="button" onClick={() => setProblem(null)}>
               Dismiss
             </button>
           </div>
@@ -455,6 +498,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
               onTick={tick}
               onFlag={flag}
               target={dropKey}
+              links={links}
             />
             <TitleEditor
               ref={field}
@@ -483,6 +527,12 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
                 onAttach: (key, files) => void addFiles(files, { under: key }, false),
                 onSaveFile: saveFile,
               }}
+              links={{
+                stateOf: key => links.get(key) ?? null,
+                onFollow: follow,
+                onChooseTopic: setLinking,
+                onProblem: setProblem,
+              }}
             >
               <div ref={highlightSection}>
                 <HighlightSection traits={traits} chosen={chosenHere} onChoose={setChosen} />
@@ -509,6 +559,14 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
           </button>
         </footer>
       </div>
+      {linking && (
+        <TopicPicker
+          workbook={present.workbook}
+          isOffered={({ sheetIndex: index, key }) => index !== present.sheetIndex || !linking.includes(key)}
+          onChoose={place => linkTo(linking, place)}
+          onCancel={() => setLinking(null)}
+        />
+      )}
       {isExporting && <ExportDialog view={view} name={name} onClose={() => setIsExporting(false)} />}
     </PictureAddress>
   );

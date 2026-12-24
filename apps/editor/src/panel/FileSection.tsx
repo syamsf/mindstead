@@ -1,4 +1,4 @@
-import { attachmentOf, removeImage, setImageWidth, titleOf, type Workbook } from '@mindmap/core';
+import { attachmentOf, removeImage, setImageWidth, setLink, titleOf, type Workbook } from '@mindmap/core';
 import { useRef } from 'react';
 import type { SectionProps } from '../Panel.tsx';
 import { NumberField, Row } from './fields.tsx';
@@ -51,6 +51,11 @@ export function FileSection({ nodes, onEdit, entries, onPicture, onAttach, onSav
           {attachment && (
             <button type="button" className="small one-line" title={titleOf(only.topic)} onClick={() => onSaveFile(only.key)}>
               Save {attachment.name}
+            </button>
+          )}
+          {attachment && (
+            <button type="button" className="small" aria-label="Remove file" onClick={() => onEdit(sheet => setLink(sheet, [only.key], null))}>
+              Remove
             </button>
           )}
           <FileButton label="Files to attach" text="Attach files…" isMultiple onFiles={files => onAttach(only.key, files)} />

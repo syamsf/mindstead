@@ -1,5 +1,6 @@
 import { attachmentOf, drawBadge, drawCollapse, drawTopic, FADED, flagBox, ICON_SIZE, type ContentFlag, type SceneNode } from '@mindmap/core';
 import { memo, type ReactNode } from 'react';
+import type { LinkState } from './links.ts';
 import { Shapes } from './Shapes.tsx';
 
 const SELECTION_GAP = 3;
@@ -14,13 +15,14 @@ interface Props {
   isDimmed: boolean;
   /** Collapsed, with a highlighted topic beneath. */
   isHolding: boolean;
+  link: LinkState | null;
   onFold: (key: string, isFolded: boolean) => void;
   onTick: (key: string) => void;
   onFlag: (key: string, flag: ContentFlag) => void;
 }
 
 /** Every edit builds a new scene, but only topics that look different are drawn again. */
-export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, isDimmed, isHolding, onFold, onTick, onFlag }: Props) {
+export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, isDimmed, isHolding, link, onFold, onTick, onFlag }: Props) {
   const { box, hiddenCount } = node;
   const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
@@ -42,6 +44,7 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
         />
       )}
       <FlagButton node={node} flag="attachment" label={`Save the file ${attachmentOf(node.topic, {})?.name}`} onFlag={onFlag} />
+      {link && <FlagButton node={node} flag="link" label={link.label} isBroken={link.isBroken} onFlag={onFlag} />}
       {isSelected && (
         <rect
           className="selection"
@@ -68,6 +71,7 @@ function Dimmed({ when, children }: { when: boolean; children: ReactNode }) {
 function looksTheSame(a: Props, b: Props): boolean {
   if (a.isSelected !== b.isSelected || a.isFaded !== b.isFaded) return false;
   if (a.isDimmed !== b.isDimmed || a.isHolding !== b.isHolding) return false;
+  if (!isEqual(a.link, b.link)) return false;
   if (a.background !== b.background || a.onFold !== b.onFold || a.onTick !== b.onTick || a.onFlag !== b.onFlag) return false;
   const [p, q] = [a.node, b.node];
   return (
@@ -92,14 +96,17 @@ function isEqual(a: unknown, b: unknown): boolean {
 }
 
 /** Over an icon that does something when it is clicked. */
-function FlagButton({ node, flag, label, onFlag }: Pick<Props, 'node' | 'onFlag'> & { flag: ContentFlag; label: string }) {
+function FlagButton({ node, flag, label, isBroken = false, onFlag }: Pick<Props, 'node' | 'onFlag'> & { flag: ContentFlag; label: string; isBroken?: boolean }) {
   const place = flagBox(node, flag);
   if (!place) return null;
   const { x, y, w, h } = place;
   return (
-    <rect role="button" aria-label={label} className="tick" x={x - 2} y={y - 2} width={w + 4} height={h + 4} onClick={() => onFlag(node.key, flag)}>
-      <title>{label}</title>
-    </rect>
+    <>
+      {isBroken && <path className="broken" d={`M${x} ${y + h}L${x + w} ${y}`} stroke={node.style.textColor} />}
+      <rect role="button" aria-label={label} className="tick" x={x - 2} y={y - 2} width={w + 4} height={h + 4} onClick={() => onFlag(node.key, flag)}>
+        <title>{label}</title>
+      </rect>
+    </>
   );
 }
 

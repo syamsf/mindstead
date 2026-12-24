@@ -1,5 +1,6 @@
 import { drawEdge, FADED, isWithin, type ContentFlag, type Highlight, type Place, type Rect, type Scene } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
+import type { LinkState } from './links.ts';
 import { Shapes } from './Shapes.tsx';
 import { TopicNode } from './TopicNode.tsx';
 import { usePointer, type DragPicture } from './usePointer.ts';
@@ -25,11 +26,13 @@ interface Props {
   onTick: (key: string) => void;
   /** Called for an icon on a topic. Must stay the same function as well. */
   onFlag: (key: string, flag: ContentFlag) => void;
+  /** For the topics being shown that have a link. */
+  links: ReadonlyMap<string, LinkState>;
   /** The topic that files would go to if they were let go now. */
   target: string | null;
 }
 
-export function MapView({ scene, highlight, onFold, onTick, onFlag, target, ...props }: Props) {
+export function MapView({ scene, highlight, onFold, onTick, onFlag, target, links, ...props }: Props) {
   const { selection, viewport, onViewport } = props;
   const svg = useRef<SVGSVGElement>(null);
   const { picture, isSpaceHeld, handlers } = usePointer({ view: svg, scene, ...props });
@@ -69,7 +72,7 @@ export function MapView({ scene, highlight, onFold, onTick, onFlag, target, ...p
   return (
     <svg ref={svg} className="map" data-space={isSpaceHeld} style={{ background: scene.background }} {...handlers}>
       <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} onFold={onFold} onTick={onTick} onFlag={onFlag} />
+        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} onFold={onFold} onTick={onTick} onFlag={onFlag} links={links} />
         {targeted && <rect className="drop-target" {...outlineOf(targeted.box)} />}
       </g>
       {picture && (
@@ -81,13 +84,13 @@ export function MapView({ scene, highlight, onFold, onTick, onFlag, target, ...p
   );
 }
 
-interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'onTick' | 'onFlag'> {
+interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'onTick' | 'onFlag' | 'links'> {
   selected: ReadonlySet<string>;
   faded: ReadonlySet<string>;
 }
 
 /** Separate so that panning and zooming do not redraw every topic. */
-const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick, onFlag }: ContentProps) {
+const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick, onFlag, links }: ContentProps) {
   return (
     <>
       {scene.edges.map(edge => (
@@ -104,6 +107,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
           isFaded={faded.has(node.key)}
           isDimmed={highlight?.faded.has(node.key) ?? false}
           isHolding={highlight?.holding.has(node.key) ?? false}
+          link={links.get(node.key) ?? null}
           onFold={onFold}
           onTick={onTick}
           onFlag={onFlag}

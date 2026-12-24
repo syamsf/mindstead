@@ -16,9 +16,11 @@ export { allTopics, titleOf, type ContentFlag, type TopicKind } from './topic/tr
 export { isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { attachFiles, attachmentOf, removeImage, setImage, setImageWidth, type Attachment, type FileEdit, type NewFile } from './edit/images.ts';
+export { linkToTopic, setLink, unfoldTo } from './edit/links.ts';
 export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
 export { dayAt, dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from './topic/content.ts';
+export { cleanAddress, linkOf, listTopics, placeOf, type Link, type ListedTopic } from './topic/links.ts';
 export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGroup } from './topic/markers.ts';
 export { FADED, highlight, traitsOn, type Highlight, type Trait } from './scene/highlight.ts';
 export { drawMarker } from './scene/icons.ts';

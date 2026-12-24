@@ -334,6 +334,10 @@ p.problem {
   fill: transparent;
 }
 
+.broken {
+  stroke-width: 1.5;
+}
+
 .drag {
   fill: none;
   stroke: var(--focus);
@@ -430,6 +434,48 @@ p.problem {
   align-items: center;
   justify-content: space-between;
   min-height: 26px;
+}
+
+.panel .wrapping {
+  white-space: normal;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.picker input {
+  padding: 7px 9px;
+  color: inherit;
+  font: inherit;
+  background: var(--chrome);
+  border: 1px solid #c3cad0;
+  border-radius: 6px;
+}
+.picker ul {
+  height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.picker li {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.picker li:hover {
+  background: var(--hover);
+}
+.picker li[aria-selected='true'] {
+  background: #dbe7fb;
+}
+.picker p {
+  margin: 0;
 }
 
 .panel h2 button {
