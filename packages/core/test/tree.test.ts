@@ -35,7 +35,7 @@ test('flags contents that are not drawn yet', () => {
   // Labels, markers and tasks are drawn in full.
   expect(contentFlags(byTitle('label'), sheet)).toEqual([]);
   expect(contentFlags(byTitle('marker'), sheet)).toEqual([]);
-  expect(contentFlags(byTitle('0.jpeg'), sheet)).toEqual(['image']);
+  expect(contentFlags(byTitle('0.jpeg'), sheet)).toEqual([]); // images are drawn as well
   expect(contentFlags(byTitle('to url'), sheet)).toEqual(['link']);
   expect(contentFlags(byTitle('c'), sheet)).toEqual(['summary']);
   expect(contentFlags(byTitle('</>{}[]*+-'), sheet)).toEqual(['relationship']);
@@ -50,8 +50,9 @@ test('flags contents missing from the sample', () => {
   expect(contentFlags({ extensions: [{ provider: 'org.xmind.ui.audionotes' }] }, sheet)).toEqual(['audio']);
   expect(contentFlags({ boundaries: [{ range: 'master' }] }, sheet)).toEqual(['boundary']);
   expect(contentFlags({ children: { callout: [{ title: 'x' }] } }, sheet)).toEqual(['callout']);
-  const equation = { image: { isMathJaxImage: true }, extensions: [{ provider: 'org.xmind.ui.mathJax' }] };
-  expect(contentFlags(equation, sheet)).toEqual(['equation']);
+  const equation = { extensions: [{ provider: 'org.xmind.ui.mathJax' }] };
+  expect(contentFlags(equation, sheet)).toEqual(['equation']); // unless there is a picture of it
+  expect(contentFlags({ ...equation, image: { src: 'xap:resources/e.svg', isMathJaxImage: true } }, sheet)).toEqual([]);
 });
 
 test('ignores empty and malformed contents', () => {

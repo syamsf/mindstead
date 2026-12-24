@@ -65,6 +65,7 @@ test('selected topics as SVG, which bring their font along', async ({ page }) =>
   const { name, bytes } = await exported(page);
   expect(name).toBe('Кофе.svg');
   const svg = strFromU8(bytes);
+  expect(svg).not.toContain('xap:');
   expect(svg.match(/@font-face/g)).toHaveLength(2);
   expect(svg).not.toContain('>b</tspan>');
   await page.setContent(svg); // the browser can read it

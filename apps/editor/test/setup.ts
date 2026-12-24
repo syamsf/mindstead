@@ -13,3 +13,7 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.removeAttribute('open');
 };
+
+// jsdom cannot show pictures, so any address will do.
+URL.createObjectURL = () => 'blob:test';
+URL.revokeObjectURL = () => {};

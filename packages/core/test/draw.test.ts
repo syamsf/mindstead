@@ -123,3 +123,30 @@ test('cards and labels can be read on a dark sheet', () => {
   const label = flat(rest).find(shape => shape.text === 'x')!;
   expect(label.attributes.fill).not.toBe('#5b6670');
 });
+
+const image = (more: object = {}): Topic => ({ title: 'a', image: { src: 'xap:resources/p.png', width: 60, height: 40, ...more } });
+
+test('an image is drawn in its place, or a gray box where it cannot be had', () => {
+  const { node, shapes } = drawingOf(image());
+  const { rect } = node.size.image!;
+  const place = { x: node.box.x + rect.x, y: node.box.y + rect.y, width: 60, height: 40 };
+  const drawn = shapes.find(shape => shape.tag === 'image')!;
+  expect(drawn.attributes).toEqual({ href: 'xap:resources/p.png', ...place });
+  expect(toMarkup([drawn], 2, href => (href === 'xap:resources/p.png' ? 'data:image/png;base64,AA==' : null))).toContain('href="data:image/png;base64,AA=="');
+  for (const markup of [toMarkup([drawn]), toMarkup([drawn], 2, () => null)]) {
+    expect(markup).not.toMatch(/<image|xap:/);
+    expect(markup).toContain('<rect');
+  }
+});
+
+test('an equation stays readable on a dark topic', () => {
+  const on = (fill: string, isMathJaxImage: boolean) => {
+    const { shapes, node } = drawingOf({ ...image({ isMathJaxImage }), style: { properties: { 'svg:fill': fill } } });
+    const before = shapes[shapes.findIndex(shape => shape.tag === 'image') - 1]!;
+    return { plate: before.attributes.fill === '#ffffff' ? before.attributes : null, image: node.size.image!.rect, box: node.box };
+  };
+  const { plate, image: rect, box } = on('#223a5e', true);
+  expect(plate).toMatchObject({ x: box.x + rect.x - 4, y: box.y + rect.y - 4, width: 68, height: 48, rx: 4 });
+  expect(on('#ffeecc', true).plate).toBeNull();
+  expect(on('#223a5e', false).plate).toBeNull();
+});

@@ -59,3 +59,10 @@ test('labels and markers appear, but no dates, which depend on the time zone', (
   expect(svg).toContain('>40%</text>');
   expect(svg).not.toMatch(/2027|1 day/);
 });
+
+test('images leave a gray box', () => {
+  const svg = thumbnailSvg({ rootTopic: { title: 'r', image: { src: 'xap:resources/a.png', width: 100, height: 50 } } });
+  expectSound(svg);
+  expect(svg).toContain('width="100" height="50"');
+  expect(svg).not.toContain('xap:');
+});

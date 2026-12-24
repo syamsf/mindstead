@@ -1,13 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { openXmind, type Sheet } from '../packages/core/src/index.ts';
-import { open, SAMPLE } from './helpers.ts';
-import type { pictures as Pictures } from './pictures-page.ts';
+import { openXmind } from '../packages/core/src/index.ts';
+import { built, open, SAMPLE } from './helpers.ts';
+import type { Input, pictures as Pictures } from './pictures-page.ts';
 
 declare const pictures: typeof Pictures;
 
-const sheet: Sheet = openXmind(new Uint8Array(readFileSync(SAMPLE))).sheets[0]!;
+function inputOf(file: string): Input {
+  const { sheets, entries } = openXmind(new Uint8Array(readFileSync(file)));
+  const files = Object.entries(entries).map(([name, bytes]) => [name, Buffer.from(bytes).toString('base64')]);
+  return { sheet: sheets[0]!, files: Object.fromEntries(files) };
+}
+const sheet = inputOf(SAMPLE);
 let code: string;
 
 test.beforeAll(async () => {
@@ -20,8 +25,8 @@ test.beforeAll(async () => {
 });
 
 /** The app's own page, with its style sheets and its security rules. */
-async function openPage(page: Page) {
-  await open(page, SAMPLE);
+async function openPage(page: Page, file = SAMPLE) {
+  await open(page, file);
   await expect(page.getByRole('tree')).toBeVisible();
   await page.evaluate(code);
 }
@@ -41,9 +46,11 @@ test('pictures have exactly the size asked for, and nothing is loaded from elsew
   expect(outside).toEqual([]);
 });
 
-test('a picture looks like the screen', async ({ page }) => {
-  await page.setViewportSize({ width: 2200, height: 2000 });
-  await openPage(page);
+for (const file of ['xmind-2026', 'xmind-zen']) test(`a picture of ${file} looks like the screen`, async ({ page }) => {
+  const place = `packages/core/test/fixtures/${file}.xmind`;
+  const sheet = inputOf(place);
+  await page.setViewportSize({ width: 2600, height: 2400 });
+  await openPage(page, place);
   await page.getByRole('button', { name: 'Panel' }).click();
   await page.getByRole('button', { name: 'Fit' }).click();
   await expect(page.locator('.zoom')).toHaveText('100%');
@@ -94,4 +101,25 @@ test('a picture that comes back empty, or cannot be read or stored, counts as to
     return [empty, unread, await pictures.outcome(100, 100, 1)];
   });
   expect(outcomes).toEqual(['too large', 'too large', 'too large']);
+});
+
+test('an SVG image cannot do anything', async ({ page }) => {
+  const outside: string[] = [];
+  page.on('request', r => !/^(http:\/\/localhost:4173\/|blob:|data:)/.test(r.url()) && outside.push(r.url()));
+  await page.addInitScript(() => Object.assign(window, { alert: () => Object.assign(window, { wasFooled: true }) }));
+  const evil = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60" onload="alert()"><script>alert()</script>
+    <style>@import url(https://evil.example/a.css);</style><rect width="80" height="60" fill="#00ff00"/>
+    <image href="https://evil.example/b.png" width="9" height="9"/><image href="/api/maps" width="9" height="9"/></svg>`;
+  const calls: string[] = [];
+  page.on('request', r => r.url().endsWith('/api/maps') && calls.push(r.url()));
+  await open(page, built([{ rootTopic: { title: 'r', image: { src: 'xap:resources/e.svg' } } }], 'e.xmind', { 'resources/e.svg': new TextEncoder().encode(evil) }));
+  const image = page.locator('[data-key] image');
+  await expect(image).toHaveAttribute('href', /^blob:/);
+  await page.waitForTimeout(300);
+  const { x, y, width, height } = (await image.boundingBox())!;
+  expect([Math.round(width / height * 3)]).toEqual([4]);
+  const shot = await page.screenshot({ clip: { x: x + width / 2, y: y + height / 2, width: 1, height: 1 } });
+  await page.evaluate(code);
+  expect((await page.evaluate(png => pictures.firstPixel(png), shot.toString('base64'))).slice(0, 3)).toEqual([0, 255, 0]);
+  expect([outside, calls, await page.evaluate(() => 'wasFooled' in window)]).toEqual([[], [], false]);
 });

@@ -9,7 +9,6 @@ export type ContentFlag =
   | 'note'
   | 'link'
   | 'attachment'
-  | 'image'
   | 'equation'
   | 'summary'
   | 'boundary'
@@ -50,7 +49,6 @@ export function countDescendants(topic: Topic): number {
 export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
   const href = typeof topic.href === 'string' ? topic.href : '';
   const isAttachment = href.startsWith('xap:');
-  const image = isObject(topic.image) ? topic.image : null;
   const hasExtension = (provider: string) => objectsIn(topic.extensions).some(e => e.provider === provider);
   const isLinked = (end: unknown) => topic.id !== undefined && end === topic.id;
 
@@ -58,8 +56,7 @@ export function contentFlags(topic: Topic, sheet: Sheet): ContentFlag[] {
     note: hasNote(topic.notes),
     link: href !== '' && !isAttachment,
     attachment: isAttachment,
-    image: image !== null && image.isMathJaxImage !== true,
-    equation: hasExtension('org.xmind.ui.mathJax'),
+    equation: hasExtension('org.xmind.ui.mathJax') && !isObject(topic.image), // otherwise its picture is drawn
     summary: objectsIn(topic.summaries).length > 0,
     boundary: objectsIn(topic.boundaries).length > 0,
     relationship: objectsIn(sheet.relationships).some(r => isLinked(r.end1Id) || isLinked(r.end2Id)),

@@ -7,9 +7,9 @@ import { isOnCard, joinY } from './edge.ts';
 import { FADED, type Highlight } from './highlight.ts';
 import { drawCheck, drawMarker } from './icons.ts';
 
-/** One shape of a drawing. Attributes have the names React uses, such as `strokeWidth`. */
+/** One shape of a drawing. Attributes have the names React uses, such as `strokeWidth`. An `image` names its file as the map does, 'xap:resources/a.png'. */
 export interface Drawn {
-  tag: 'rect' | 'ellipse' | 'circle' | 'path' | 'text' | 'tspan' | 'g';
+  tag: 'rect' | 'ellipse' | 'circle' | 'path' | 'text' | 'tspan' | 'g' | 'image';
   attributes: Record<string, string | number>;
   text?: string;
   /** Shown while the mouse rests on the shape. */
@@ -29,7 +29,6 @@ const FLAGS: Record<ContentFlag, { hint: string; path: string }> = {
   note: { hint: 'Has a note', path: 'M2 4h10M2 7h10M2 10h6' },
   link: { hint: 'Has a link', path: 'M6 3H3v8h8V8M8 2.5h3.5V6M11.5 2.5L6.5 7.5' },
   attachment: { hint: 'Has an attached file', path: 'M10 5v5a3 3 0 0 1-6 0V4a2 2 0 0 1 4 0v5.5' },
-  image: { hint: 'Has an image', path: 'M2 3h10v8H2zM2 10l3-3 2 2 2-2 3 3M9 5.2v.1' },
   equation: { hint: 'Has an equation', path: 'M2 8l1.5-1L6 12l2-10h4' },
   summary: { hint: 'Has a summary', path: 'M4 2q3 0 3 2.5T10 7Q7 7 7 9.500T4 12' },
   boundary: { hint: 'Has a boundary', path: 'M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9' },
@@ -60,6 +59,7 @@ export function drawScene(scene: Scene, highlight: Highlight | null = null): Dra
 export function drawTopic(node: SceneNode, scene: Surroundings, hasDates = true): Drawn[] {
   return [
     ...drawOutline(node, scene),
+    ...drawImage(node, scene),
     ...drawTitle(node),
     ...drawIcons(node),
     ...drawCard(node, scene, hasDates),
@@ -112,6 +112,35 @@ export function drawTitle({ box, size, style }: SceneNode): Drawn[] {
       children: size.lines.map((text, i) => ({ tag: 'tspan', attributes: { x, y: first + i * size.lineHeight }, text })),
     },
   ];
+}
+
+const PLATE = 4;
+
+function drawImage({ box, size, style }: SceneNode, scene: Surroundings): Drawn[] {
+  if (!size.image) return [];
+  const { name, rect, isEquation } = size.image;
+  const [x, y] = [box.x + rect.x, box.y + rect.y];
+  const place = { x, y, width: rect.w, height: rect.h };
+  const image: Drawn[] = name === null ? missingImage(place) : [{ tag: 'image', attributes: { href: `xap:${name}`, ...place } }];
+  // Equations are black, whatever they are on.
+  if (!isEquation || readableOn(style.fill ?? scene.background) !== LIGHT_TEXT) return image;
+  const plate = { x: x - PLATE, y: y - PLATE, width: rect.w + 2 * PLATE, height: rect.h + 2 * PLATE };
+  return [{ tag: 'rect', attributes: { ...plate, rx: PLATE, fill: '#ffffff' } }, ...image];
+}
+
+/** A gray box in the place of a picture that cannot be shown. */
+export function missingImage({ x, y, width, height }: Drawn['attributes']): Drawn[] {
+  const [left, top, w, h] = [x, y, width, height].map(Number) as [number, number, number, number];
+  const scale = Math.min(w, h, 60) / 28;
+  const icon = {
+    d: 'M2 3h10v8H2zM2 10l3-3 2 2 2-2 3 3M9 5.2v.1',
+    transform: `translate(${left + w / 2 - 7 * scale} ${top + h / 2 - 7 * scale}) scale(${scale})`,
+    fill: 'none',
+    stroke: '#9aa3ab',
+    strokeWidth: 0.9,
+    strokeLinejoin: 'round',
+  };
+  return [group([{ tag: 'rect', attributes: { x: left, y: top, width: w, height: h, rx: 4, fill: '#e8ebee' } }, { tag: 'path', attributes: icon }])];
 }
 
 function drawIcons({ box, size }: SceneNode): Drawn[] {

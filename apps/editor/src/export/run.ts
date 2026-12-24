@@ -18,6 +18,7 @@ import {
   type What,
   type Workbook,
 } from '@mindmap/core';
+import type { Pictures } from '../pictures.ts';
 import type { SceneOf } from '../scenes.ts';
 import { fontCss } from './fonts.ts';
 import { canMake, largestScale, toPng, TooLarge } from './png.ts';
@@ -42,6 +43,7 @@ export interface View {
   /** What is highlighted by, see `Trait`. */
   chosen: Trait[];
   sceneOf: SceneOf;
+  pictures: Pictures;
 }
 
 /** This browser cannot make a PNG in the size asked for. */
@@ -97,16 +99,16 @@ export async function runExport(
 export const isWholeFile = ({ what, format }: Pick<Choices, 'what' | 'format'>) => what === 'sheets' && format === 'xmind';
 
 async function makeFile(view: View, piece: Piece | null, { format, scale, isTransparent, keepsHighlight }: Choices): Promise<Uint8Array> {
-  if (piece === null) return saveXmind(await withPreview(view.workbook, view.sceneOf));
+  if (piece === null) return saveXmind(await withPreview(view.workbook, view.sceneOf, view.pictures));
   const sheet = view.workbook.sheets[piece.sheetIndex]!;
   switch (format) {
     case 'xmind':
-      return saveXmind(await withPreview(pieceWorkbook(view.workbook, piece), view.sceneOf));
+      return saveXmind(await withPreview(pieceWorkbook(view.workbook, piece), view.sceneOf, view.pictures));
     case 'md':
       return new TextEncoder().encode(toMarkdown(sheet, piece.crop ?? piece.root));
     default: {
       const { scene, faded } = sceneFor(view, piece);
-      const picture = await pictureOf(scene, { isTransparent, highlight: keepsHighlight ? faded : null });
+      const picture = await pictureOf(scene, view.pictures, { isTransparent, highlight: keepsHighlight ? faded : null });
       return format === 'svg' ? new TextEncoder().encode(picture.svg) : toPng(picture, scale);
     }
   }
@@ -121,11 +123,11 @@ function sceneFor({ workbook, chosen, sceneOf }: View, { sheetIndex, root, crop 
   return { scene: crop === null ? scene : cropScene(scene, crop), faded };
 }
 
-async function pictureOf(scene: Scene, options: { isTransparent?: boolean; highlight?: Highlight | null } = {}) {
+async function pictureOf(scene: Scene, pictures: Pictures, options: { isTransparent?: boolean; highlight?: Highlight | null } = {}) {
   const { svg } = sceneSvg(scene, options);
   // The whole file is a little more than the text in it, but all the rest is plain Latin.
   const css = await fontCss(svg, scene.nodes.some(({ style }) => style.italic));
-  return sceneSvg(scene, { ...options, css });
+  return sceneSvg(scene, { ...options, css, addressOf: await pictures.dataUrlsIn(scene) });
 }
 
 /** Before anything is made, so that nobody waits for eleven files to learn that the twelfth is too large. */
@@ -146,9 +148,9 @@ export function pictureSizes(view: View, name: string, what: What): { w: number;
 }
 
 /** The map with a new picture of its first sheet, which file managers and XMind show. Without one, it keeps the old picture. */
-export async function withPreview(workbook: Workbook, sceneOf: SceneOf): Promise<Workbook> {
+export async function withPreview(workbook: Workbook, sceneOf: SceneOf, pictures: Pictures): Promise<Workbook> {
   try {
-    const picture = await pictureOf(sceneOf(workbook.sheets[0]!));
+    const picture = await pictureOf(sceneOf(workbook.sheets[0]!), pictures);
     const bytes = await toPng(picture, Math.min(1, PREVIEW_SIZE / picture.w, PREVIEW_SIZE / picture.h));
     const entries = { ...workbook.entries, [PREVIEW]: bytes };
     return { ...workbook, entries: withManifest(entries, [PREVIEW]) };

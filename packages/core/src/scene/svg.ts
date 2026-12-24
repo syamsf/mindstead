@@ -1,5 +1,5 @@
 import type { Rect, Scene } from './build.ts';
-import { drawScene, type Drawn } from './draw.ts';
+import { drawScene, missingImage, type Drawn } from './draw.ts';
 import type { Highlight } from './highlight.ts';
 
 const MARGIN = 20;
@@ -9,7 +9,11 @@ export interface SvgOptions {
   highlight?: Highlight | null;
   /** Rules for fonts. They go into the file as they are, so nothing from a map may be in them. */
   css?: string;
+  /** Where the picture with this name in the map can be had, or null. */
+  addressOf?: AddressOf;
 }
+
+export type AddressOf = (href: string) => string | null;
 
 /** The part of the map that a picture of it shows, in whole pixels. */
 export function sceneSize({ bounds }: Scene): Rect {
@@ -18,10 +22,10 @@ export function sceneSize({ bounds }: Scene): Rect {
 }
 
 /** The scene as a complete SVG file, and its size in pixels at 100%. */
-export function sceneSvg(scene: Scene, { isTransparent = false, highlight = null, css = '' }: SvgOptions = {}): { svg: string; w: number; h: number } {
+export function sceneSvg(scene: Scene, { isTransparent = false, highlight = null, css = '', addressOf }: SvgOptions = {}): { svg: string; w: number; h: number } {
   const { x, y, w, h } = sceneSize(scene);
   const background: Drawn[] = isTransparent ? [] : [{ tag: 'rect', attributes: { x, y, width: w, height: h, fill: scene.background } }];
-  const inside = (css && `<style>${css}</style>`) + toMarkup([...background, ...drawScene(scene, highlight)]);
+  const inside = (css && `<style>${css}</style>`) + toMarkup([...background, ...drawScene(scene, highlight)], undefined, addressOf);
   return { svg: svgFile({ x, y, w, h }, { w, h }, inside), w, h };
 }
 
@@ -31,9 +35,12 @@ export function svgFile(view: { x: number; y: number; w: number; h: number }, si
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size.w}" height="${size.h}" viewBox="${box}">${inside}</svg>`;
 }
 
-/** SVG text for these shapes. Numbers get at most this many decimals. */
-export function toMarkup(shapes: Drawn[], decimals = 2): string {
-  function write({ tag, attributes, text, hint, children }: Drawn): string {
+/** SVG text for these shapes. Numbers get at most this many decimals. Pictures without an address become gray boxes. */
+export function toMarkup(shapes: Drawn[], decimals = 2, addressOf: AddressOf = () => null): string {
+  function write({ tag, attributes: given, text, hint, children }: Drawn): string {
+    const address = tag === 'image' ? addressOf(String(given.href)) : null;
+    if (tag === 'image' && address === null) return missingImage(given).map(write).join('');
+    const attributes = address === null ? given : { ...given, href: address };
     const written = Object.entries(attributes).map(([name, value]) => ` ${nameOf(name)}="${valueOf(name, value)}"`);
     const inside =
       (hint === undefined ? '' : `<title>${escape(hint)}</title>`) +

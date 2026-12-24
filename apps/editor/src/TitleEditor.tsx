@@ -101,20 +101,24 @@ interface FieldBox extends Rect {
  * It leaves out the sides that have icons or a card, so that they stay in view.
  */
 export function fieldBox(node: SceneNode, measure: MeasureText, title: string): FieldBox {
-  const size = measureTopic({ ...node.topic, title }, node.kind, node.style, node.flags.length, measure);
+  const image = node.size.image?.rect;
+  // Beneath an image, an empty title takes no room, but the field needs some.
+  const shown = image && title === '' ? ' ' : title;
+  const size = measureTopic({ ...node.topic, title: shown }, node.kind, node.style, node.flags.length, measure, () => image ?? null);
   const { box } = node;
   const w = Math.max(box.w, size.w);
   const h = Math.max(box.h, size.h);
   const isCentered = node.kind === 'central' || node.kind === 'floating';
   const x = isCentered ? box.x + (box.w - w) / 2 : box.side === 'left' ? box.x + box.w - w : box.x;
-  const y = box.y + (box.h - h) / 2;
+  // An image stays where it is, and the title under it.
+  const y = image ? box.y + image.y - size.image!.rect.y : box.y + (box.h - h) / 2;
 
   // A topic keeps its place while its title gets shorter, so there can be more room than the text needs.
-  const text = { ...size.title, y: size.title.y + (h - size.h) / 2, w: size.title.w + w - size.w };
+  const text = { ...size.title, y: size.title.y + (image ? 0 : (h - size.h) / 2), w: size.title.w + w - size.w };
   const pad = {
-    top: text.y,
+    top: image ? CLEAR : text.y,
     right: node.flags.length > 0 ? CLEAR : w - text.x - text.w,
-    bottom: size.card ? CLEAR : h - text.y - text.h,
+    bottom: size.card || image ? CLEAR : h - text.y - text.h,
     left: size.icons.length > 0 ? CLEAR : text.x,
   };
   return {

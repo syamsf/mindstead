@@ -133,3 +133,43 @@ test('a topic is at least as wide as its widest label, and long labels are cut',
   expect(w(label!.text)).toBeLessThanOrEqual(200);
   expect(size.w).toBeGreaterThanOrEqual(label!.rect.w);
 });
+
+/* ---------- images ---------- */
+
+const natural = (sizes: Record<string, [number, number]>) => (name: string) => (sizes[name] ? { w: sizes[name][0], h: sizes[name][1] } : null);
+const withImage = (image: Record<string, unknown>, title = 'abc', sizes = {}) =>
+  measureTopic({ title, image: { src: 'xap:resources/p.png', ...image } }, 'sub', subStyle, 0, measure, natural(sizes));
+
+test('an image goes above the title and moves everything else down', () => {
+  const topic: Topic = { title: 'abc', labels: ['x'], extensions: PLAN, markers: [{ markerId: 'priority-1' }] };
+  const plain = measureTopic(topic, 'sub', subStyle, 0, measure);
+  const size = measureTopic({ ...topic, image: { src: 'xap:resources/p.png', width: 140, height: 80 } }, 'sub', subStyle, 0, measure);
+  expect(size.image).toMatchObject({ name: 'resources/p.png', rect: { w: 140, h: 80, y: size.padY }, isEquation: false });
+  expect(size.image!.rect.x + 70).toBeCloseTo(size.w / 2);
+  expect(size.h - plain.h).toBe(86);
+  expect(size.title.y - plain.title.y).toBe(86);
+  expect(size.icons[0]!.y - plain.icons[0]!.y).toBe(86);
+  expect(size.card!.bar.y - plain.card!.bar.y).toBe(86);
+  expect(size.labels[0]!.rect.y - plain.labels[0]!.rect.y).toBe(86);
+  expect(withImage({ width: 500, height: 10 }).w).toBeGreaterThanOrEqual(500);
+});
+
+test('an image without a title takes no room for one', () => {
+  const size = withImage({ width: 100, height: 50 }, '');
+  expect(size.h).toBe(50 + 2 * size.padY);
+});
+
+test.each([
+  [{ width: 140, height: 80 }, [1000, 10], [140, 80]],
+  [{ width: 140 }, [280, 100], [140, 50]],
+  [{ height: 50 }, [280, 100], [140, 50]],
+  [{}, [100, 50], [100, 50]],
+  [{}, [1000, 500], [320, 160]],
+  [{}, [100, 6400], [5, 320]],
+  [{ width: 0, height: -3 }, [100, 50], [100, 50]],
+  [{ width: 1e9, height: '80' }, [100, 50], [100, 50]],
+  [{}, null, [120, 90]],
+  [{ width: 60 }, null, [60, 45]],
+] as const)('the size of an image with %j in the file and %j itself', (image, itself, [w, h]) => {
+  expect(withImage(image, 'abc', itself ? { 'resources/p.png': itself } : {}).image!.rect).toMatchObject({ w, h });
+});

@@ -24,6 +24,28 @@ export function markersOf(topic: Topic): string[] {
   return [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== ''))];
 }
 
+export interface TopicImage {
+  /** The file in the zip, such as 'resources/a.png', or null if it is somewhere else. */
+  name: string | null;
+  /** The size on the map as the file has it. */
+  width: number | null;
+  height: number | null;
+  isEquation: boolean;
+}
+
+export function imageOf(topic: Topic): TopicImage | null {
+  const { image } = topic;
+  if (!isObject(image)) return null;
+  const size = (value: unknown) => (typeof value === 'number' && value >= 1 && value <= 4000 ? value : null);
+  const name = typeof image.src === 'string' ? resourceIn(image.src) : null;
+  return { name, width: size(image.width), height: size(image.height), isEquation: image.isMathJaxImage === true };
+}
+
+/** 'xap:resources/a.png' -> 'resources/a.png' */
+export function resourceIn(address: string): string | null {
+  return address.startsWith('xap:') ? address.slice(4) : null;
+}
+
 export function taskOf(topic: Topic): Task | null {
   const content = objectsIn(topic.extensions).find(extension => extension.provider === TASK_PROVIDER)?.content;
   if (!isObject(content)) return null;

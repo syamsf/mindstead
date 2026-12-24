@@ -5,6 +5,7 @@ import { Dialog, useAction } from './Dialog.tsx';
 import { contentOf, type Draft, type Drafts } from './drafts.ts';
 import { Editor } from './Editor.tsx';
 import { explain } from './files.ts';
+import { createPictures, type Pictures } from './pictures.ts';
 import { folderOf, nameOf, navigate } from './route.ts';
 import { addCopy, createSaver, type Saver, type SaveState } from './saver.ts';
 import { createScenes, type SceneOf } from './scenes.ts';
@@ -32,6 +33,7 @@ interface OpenMap {
   id: number;
   workbook: Workbook;
   sceneOf: SceneOf;
+  pictures: Pictures;
   saver: Saver;
 }
 
@@ -78,9 +80,15 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
 
   const measureAgain = useEffectEvent(() => {
     measure.forget();
-    setMap(open => open && { ...open, sceneOf: createScenes(measure) });
+    setMap(open => open && { ...open, sceneOf: createScenes(measure, open.pictures.sizeOf) });
   });
   useEffect(() => onFontsLoaded(() => measureAgain()), [onFontsLoaded]);
+
+  const pictures = map?.pictures;
+  useEffect(() => {
+    pictures?.keep();
+    return () => pictures?.close();
+  }, [pictures]);
 
   /** Loads the map, with changes left over from a closed tab. `isWanted` says whether to go on after each wait. */
   async function load(isWanted: () => boolean, note?: string) {
@@ -100,7 +108,8 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       const { workbook, version } = onServer ?? { workbook: null, version: draft!.base };
       const shown = (draft?.workbook ?? workbook)!;
       await loadFonts(JSON.stringify(shown.sheets));
-      const sceneOf = createScenes(measure);
+      const pictures = createPictures(shown.entries);
+      const sceneOf = createScenes(measure, pictures.sizeOf);
       shown.sheets.forEach(sheet => sceneOf(sheet)); // so that contents that cannot be drawn are a problem now, not later
       if (!isWanted()) return;
 
@@ -109,7 +118,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       if (draft) held.current.delete(draft.id);
       setState(draft ? 'saving' : 'saved');
       setProblem(null);
-      setMap(before => ({ id: (before?.id ?? 0) + 1, workbook: shown, sceneOf, saver: saver.current! }));
+      setMap(before => ({ id: (before?.id ?? 0) + 1, workbook: shown, sceneOf, pictures, saver: saver.current! }));
       const isRestored = onServer && draft?.base === version;
       setNotes([note, isRestored && 'Restored changes that had not been saved.'].filter(text => typeof text === 'string'));
 
@@ -219,6 +228,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
         name={name}
         workbook={map.workbook}
         sceneOf={map.sceneOf}
+        pictures={map.pictures}
         measure={measure}
         onChange={mine.change}
         status={

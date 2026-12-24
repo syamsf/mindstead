@@ -41,7 +41,9 @@ import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
 import { fieldBox, TitleEditor } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
+import type { Pictures } from './pictures.ts';
 import type { SceneOf } from './scenes.ts';
+import { PictureAddress } from './Shapes.tsx';
 import { SheetTabs } from './SheetTabs.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { fit, reveal, type Viewport } from './viewport.ts';
@@ -51,6 +53,7 @@ interface Props {
   /** The map as opened. Give the editor a new React key for another map. */
   workbook: Workbook;
   sceneOf: SceneOf;
+  pictures: Pictures;
   measure: MeasureText;
   /** Gets the map after every change, and with every letter of a title that is still being typed. */
   onChange: (workbook: Workbook) => void;
@@ -61,7 +64,7 @@ interface Props {
   notice: ReactNode;
 }
 
-export function Editor({ name, workbook, sceneOf, measure, onChange, status, onHome, notice }: Props) {
+export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, status, onHome, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   /** The key of the topic in the center. Another than 'r' is shown alone, with what is beneath it. */
   const [root, setRoot] = useState('r');
@@ -214,6 +217,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
       const clip = readClip(data);
       const pasted = clip && pasteTopics(current, sheetIndex, selection.at(-1) ?? latestRoot.current, clip);
       if (!pasted) return;
+      pictures.use(pasted.workbook.entries);
       sceneOf(pasted.workbook.sheets[sheetIndex]!); // so that what cannot be drawn is never pasted
       update(record(latest.current, { ...moment, workbook: pasted.workbook, selection: pasted.selection }), true);
       setIsMissingFiles(pasted.missing.length > 0);
@@ -263,14 +267,14 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
 
   async function downloadMap() {
     endTitle(true);
-    download(saveXmind(await withPreview(latest.current.present.workbook, sceneOf)), `${name}.xmind`);
+    download(saveXmind(await withPreview(latest.current.present.workbook, sceneOf, pictures)), `${name}.xmind`);
   }
   function openExport() {
     endTitle(true);
     setIsExporting(true);
   }
   const { workbook: shown, sheetIndex, selection } = present;
-  const view = useMemo(() => ({ workbook: shown, sheetIndex, root, selection, chosen: chosenHere, sceneOf }), [shown, sheetIndex, root, selection, chosenHere, sceneOf]);
+  const view = useMemo(() => ({ workbook: shown, sheetIndex, root, selection, chosen: chosenHere, sceneOf, pictures }), [shown, sheetIndex, root, selection, chosenHere, sceneOf, pictures]);
 
   function showPanel(isOpen: boolean) {
     setIsPanelOpen(isOpen);
@@ -282,7 +286,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
   }
 
   return (
-    <>
+    <PictureAddress value={pictures.urlOf}>
       <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
         <header className="bar">
           <button type="button" onClick={onHome}>
@@ -406,7 +410,7 @@ export function Editor({ name, workbook, sceneOf, measure, onChange, status, onH
         </footer>
       </div>
       {isExporting && <ExportDialog view={view} name={name} onClose={() => setIsExporting(false)} />}
-    </>
+    </PictureAddress>
   );
 }
 

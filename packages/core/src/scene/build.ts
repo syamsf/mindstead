@@ -2,7 +2,7 @@ import { layoutSheet } from '../layout/sheet.ts';
 import type { Box } from '../layout/tree.ts';
 import { sheetBackground, type TopicStyle } from '../style/resolve.ts';
 import { styledTopics } from '../style/tree.ts';
-import { measureTopic, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
+import { measureTopic, type ImageSizeOf, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
 import { attached, contentFlags, countDescendants, isFolded, type ContentFlag, type TopicKind } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { BADGE_LINE, badgeBox } from './draw.ts';
@@ -46,12 +46,12 @@ export interface Scene {
 }
 
 /** With another `root`, only that topic and what is beneath it, looking the same as in the whole map. */
-export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r'): Scene {
+export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', imageSizeOf?: ImageSizeOf): Scene {
   const topics = styledTopics(sheet, root).map(styled => {
     const { topic, kind, style } = styled;
     const flags = contentFlags(topic, sheet);
     const hiddenCount = styled.key !== root && isFolded(topic) ? countDescendants(topic) : 0;
-    return { ...styled, flags, hiddenCount, size: measureTopic(topic, kind, style, flags.length, measure) };
+    return { ...styled, flags, hiddenCount, size: measureTopic(topic, kind, style, flags.length, measure, imageSizeOf) };
   });
   const sizes = new Map(topics.map(({ topic, size }) => [topic, size]));
   const { boxes, unsupported, reversed } = layoutSheet(sheet, topic => sizes.get(topic)!, root);

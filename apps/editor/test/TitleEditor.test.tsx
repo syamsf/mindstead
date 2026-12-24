@@ -138,3 +138,13 @@ test('the field grows with the text the way the topic will', () => {
   expect(w - pad.left - pad.right).toBeCloseTo(after.size.title.w);
   expect(x + pad.left).toBeCloseTo(nodes[1]!.box.x + after.size.title.x);
 });
+
+test('beneath an image, the field covers the title only', () => {
+  const picture = { image: { src: 'xap:resources/p.png', width: 100, height: 80 } };
+  for (const [title, typed] of [['a title', 'a title'], ['', 'x']] as const) {
+    const [node] = buildScene({ rootTopic: { title, ...picture } }, measure).nodes;
+    const { y, h, size, pad } = fieldBox(node!, measure, typed);
+    expect(y).toBeGreaterThanOrEqual(node!.box.y + node!.size.image!.rect.y + 80);
+    expect(h - pad.top - pad.bottom).toBeCloseTo(size.lineHeight);
+  }
+});

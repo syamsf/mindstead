@@ -45,3 +45,18 @@ export function unmarkedName(name: Uint8Array): Uint8Array {
   for (let i = at(0); i !== -1; i = at(i + name.length)) zip.set(name, i);
   return zip;
 }
+
+/** The beginning of a PNG file, which says how large it is. */
+export function png(w: number, h: number): Uint8Array {
+  const start = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0]);
+  const view = new DataView(start.buffer);
+  view.setUint32(16, w);
+  view.setUint32(20, h);
+  return start;
+}
+
+/** The part of a JPEG file that says how a camera was held. */
+export function exif(orientation: number): Uint8Array {
+  const tiff = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 2, 0, 0x0f, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0];
+  return new Uint8Array([0xff, 0xe1, 0, tiff.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff]);
+}

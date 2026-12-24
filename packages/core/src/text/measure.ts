@@ -1,5 +1,6 @@
 import { FALLBACK_FONTS, type TopicStyle } from '../style/resolve.ts';
-import { dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from '../topic/content.ts';
+import type { Size } from '../image/size.ts';
+import { dayCount, imageOf, labelsOf, markersOf, taskOf, type Day, type Task, type TopicImage } from '../topic/content.ts';
 import { titleOf, type TopicKind } from '../topic/tree.ts';
 import type { Topic } from '../xmind/types.ts';
 
@@ -12,6 +13,9 @@ export interface FontSpec {
 
 /** Width in pixels of one line of text. Supplied by the caller, since only a browser can measure fonts. */
 export type MeasureText = (text: string, font: FontSpec) => number;
+
+/** The size of a picture in the map, or null if there is none with this name. */
+export type ImageSizeOf = (name: string) => Size | null;
 
 export interface Rect {
   x: number;
@@ -28,6 +32,8 @@ export interface TopicSize {
   lineHeight: number;
   padX: number;
   padY: number;
+  /** Above the title. */
+  image: { name: string | null; rect: Rect; isEquation: boolean } | null;
   /** Where the lines of text go. */
   title: Rect;
   /** Before the title, each ICON_SIZE wide. */
@@ -85,6 +91,11 @@ const PERCENT_WIDTH = 34;
 const BAR_HEIGHT = 4;
 /** From the title to the bar's row, and from there to the row with the dates. */
 const [BAR_ROW, DATES_ROW] = [22, 22];
+
+const MAX_IMAGE = 320;
+/** For pictures that are missing or cannot be read. */
+const NO_IMAGE: Size = { w: 120, h: 90 };
+const IMAGE_GAP = 6;
 
 const MAX_TEXT_WIDTH = 320;
 const MIN_WIDTH = 40;
@@ -150,6 +161,7 @@ export function measureTopic(
   style: TopicStyle,
   flagCount: number,
   measure: MeasureText,
+  imageSizeOf: ImageSizeOf = () => null,
 ): TopicSize {
   const font: FontSpec = {
     family: style.fontFamily,
@@ -159,7 +171,9 @@ export function measureTopic(
   };
   const widthOf = (s: string) => measure(s, font);
   const text = titleOf(topic);
-  const lines = wrapText(text, maxTextWidth(topic), widthOf);
+  const picture = imageOf(topic);
+  const image = picture && { ...picture, ...sizeOnMap(picture, imageSizeOf) };
+  const lines = image && text === '' ? [] : wrapText(text, maxTextWidth(topic), widthOf);
   const lineHeight = style.fontSize * LINE_HEIGHT;
   const task = taskOf(topic);
   const card = task?.kind === 'plan' ? contentsOf(task, measure) : null;
@@ -172,20 +186,22 @@ export function measureTopic(
   const flagsW = flagCount * FLAG_WIDTH;
   const titleW = Math.max(MIN_WIDTH - 2 * pad.x, ...lines.map(widthOf));
   // Wide enough for the widest label, which then never reaches into the next column.
-  const widest = Math.max(card?.width ?? 0, ...labels.map(({ rect }) => rect.w - 2 * pad.x));
+  const widest = Math.max(card?.width ?? 0, image?.w ?? 0, ...labels.map(({ rect }) => rect.w - 2 * pad.x));
   const contentW = Math.max(iconsW + titleW + flagsW, widest);
 
   const titleH = lines.length * lineHeight;
-  const rowH = Math.max(titleH, ids.length > 0 ? ICON_SIZE : 0);
+  const rowH = Math.max(titleH, ids.length > 0 || (image && flagCount > 0) ? ICON_SIZE : 0);
+  const imageH = image ? image.h + (rowH > 0 || card ? IMAGE_GAP : 0) : 0;
   const cardH = card ? BAR_ROW + (card.dates === null ? 0 : DATES_ROW) : 0;
-  const contentH = Math.max(MIN_HEIGHT - 2 * pad.y, rowH + cardH);
+  const contentH = Math.max(MIN_HEIGHT - 2 * pad.y, imageH + rowH + cardH);
   const inset = style.shape === 'ellipse' ? ELLIPSE_INSET : 0;
   const padX = pad.x + inset * contentW;
   const padY = pad.y + inset * contentH;
   const w = contentW + 2 * padX;
   const h = contentH + 2 * padY;
 
-  const top = padY + (contentH - rowH - cardH) / 2;
+  const imageY = padY + (contentH - imageH - rowH - cardH) / 2;
+  const top = imageY + imageH;
   const title = { x: padX + iconsW, y: top + (rowH - titleH) / 2, w: contentW - iconsW - flagsW, h: titleH };
   const iconY = top + (rowH - ICON_SIZE) / 2;
   const barY = top + rowH + BAR_ROW - 8;
@@ -196,6 +212,7 @@ export function measureTopic(
     lineHeight,
     padX,
     padY,
+    image: image && { name: image.name, rect: { x: (w - image.w) / 2, y: imageY, w: image.w, h: image.h }, isEquation: image.isEquation },
     title,
     icons: ids.map((icon, i) => ({ ...icon, x: padX + i * (ICON_SIZE + ICON_GAP), y: iconY })),
     card: card && {
@@ -208,6 +225,16 @@ export function measureTopic(
     },
     ...inRows(labels, w, h),
   };
+}
+
+/** The size in the file, with a missing side by proportion. Without either, the picture's own size within limits. */
+function sizeOnMap({ name, width, height }: TopicImage, imageSizeOf: ImageSizeOf): Size {
+  const itself = (name === null ? null : imageSizeOf(name)) ?? NO_IMAGE;
+  if (width !== null && height !== null) return { w: width, h: height };
+  if (width !== null) return { w: width, h: (width * itself.h) / itself.w };
+  if (height !== null) return { w: (height * itself.w) / itself.h, h: height };
+  const scale = Math.min(1, MAX_IMAGE / itself.w, MAX_IMAGE / itself.h);
+  return { w: itself.w * scale, h: itself.h * scale };
 }
 
 const appFont = (size: number): FontSpec => ({ family: FALLBACK_FONTS, size, weight: 400, italic: false });

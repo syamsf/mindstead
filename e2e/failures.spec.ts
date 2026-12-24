@@ -19,7 +19,7 @@ const test = base.extend<{ middle: Middle }>({
     const middle: Middle = { url: '', losesAnswers: false, lost: 0 };
     const server: Server = createServer((req, res) => {
       const forward = request(own.url + req.url, { method: req.method, headers: req.headers }, answer => {
-        if (req.method === 'PUT' && middle.losesAnswers) {
+        if ((req.method === 'PUT' || req.method === 'PATCH') && middle.losesAnswers) {
           answer.resume().on('end', () => {
             middle.lost++;
             res.destroy();

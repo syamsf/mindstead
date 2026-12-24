@@ -2,6 +2,7 @@
 import { buildScene, sceneSvg, type Sheet, type SvgOptions } from '../packages/core/src/index.ts';
 import { createBrowserMeasure, loadFonts } from '../apps/editor/src/browserMeasure.ts';
 import { fontCss } from '../apps/editor/src/export/fonts.ts';
+import { createPictures } from '../apps/editor/src/pictures.ts';
 import { largestScale, toPng, TooLarge } from '../apps/editor/src/export/png.ts';
 
 export interface Pixels {
@@ -19,20 +20,31 @@ async function pixelsOf(png: Uint8Array) {
   return context.getImageData(0, 0, image.width, image.height);
 }
 
+/** A sheet, and the files of its map as base64. */
+export interface Input {
+  sheet: Sheet;
+  files: Record<string, string>;
+}
+
 export const pictures = {
-  async make(sheet: Sheet, options: SvgOptions = {}) {
+  async make({ sheet, files }: Input, options: SvgOptions = {}) {
     await loadFonts(JSON.stringify(sheet));
-    const scene = buildScene(sheet, createBrowserMeasure());
+    const entries = Object.entries(files).map(([name, text]) => [name, Uint8Array.from(atob(text), letter => letter.charCodeAt(0))] as const);
+    const images = createPictures(Object.fromEntries(entries));
+    const scene = buildScene(sheet, createBrowserMeasure(), 'r', images.sizeOf);
     const plain = sceneSvg(scene, options);
-    return sceneSvg(scene, { ...options, css: await fontCss(plain.svg, false) });
+    return sceneSvg(scene, { ...options, css: await fontCss(plain.svg, false), addressOf: await images.dataUrlsIn(scene) });
   },
-  async sizeAt(sheet: Sheet, scale: number, options: SvgOptions = {}) {
+  async firstPixel(png: string) {
+    return [...(await pixelsOf(Uint8Array.from(atob(png), letter => letter.charCodeAt(0)))).data.slice(0, 4)];
+  },
+  async sizeAt(sheet: Input, scale: number, options: SvgOptions = {}) {
     const picture = await pictures.make(sheet, options);
     const { width, height, data } = await pixelsOf(await toPng(picture, scale));
     return { w: picture.w, h: picture.h, width, height, corner: [...data.slice(0, 4)], last: [...data.slice(-4)] };
   },
   /** The share of pixels that differ clearly from a screenshot, given as base64, whose top left corner is at `x`, `y` of the picture. */
-  async difference(sheet: Sheet, screenshot: string) {
+  async difference(sheet: Input, screenshot: string) {
     const ours = await pixelsOf(await toPng(await pictures.make(sheet), 1));
     const screen = await pixelsOf(Uint8Array.from(atob(screenshot), letter => letter.charCodeAt(0)));
     if (ours.width !== screen.width || ours.height !== screen.height) return `${ours.width}x${ours.height}, not ${screen.width}x${screen.height}`;
