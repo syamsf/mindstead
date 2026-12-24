@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
 import { openXmind } from '../packages/core/src/index.ts';
-import { built, open, SAMPLE } from './helpers.ts';
+import { built, open, SAMPLE, t } from './helpers.ts';
 import type { Input, pictures as Pictures } from './pictures-page.ts';
 
 declare const pictures: typeof Pictures;
@@ -68,6 +68,20 @@ for (const file of ['xmind-2026', 'xmind-zen']) test(`a picture of ${file} looks
   const different = await page.evaluate(([s, png]) => pictures.difference(s, png), [sheet, screenshot.toString('base64')] as const);
   expect(different).toBeLessThan(0.0005);
 });
+
+for (const [name, titles] of Object.entries({
+  Czech: ['Žluťoučký kůň'],
+  Cyrillic: ['Кофе'],
+  'all kinds of': ['中文标题测试', 'مرحبا', 'Кофе και καφές', 'Tiếng Việt'],
+})) {
+  test(`the very first picture has all its ${name} letters`, async ({ page }) => {
+    const rootTopic = t('Coffee', ...titles.map(title => t(title)));
+    await open(page, built([{ title: 'S', rootTopic }]));
+    await expect(page.getByRole('tree')).toBeVisible();
+    await page.evaluate(code);
+    expect(await page.evaluate(input => pictures.lateInFirst(input), { sheet: { rootTopic }, files: {} } as Input)).toBe(0);
+  });
+}
 
 test('a size the browser cannot make is noticed', async ({ page }) => {
   await openPage(page);

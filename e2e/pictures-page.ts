@@ -56,6 +56,17 @@ export const pictures = {
     }
     return different / (ours.width * ours.height);
   },
+  /** How many pixels of the first picture that this page makes are not as in a later one. */
+  async lateInFirst(sheet: Input) {
+    const picture = await pictures.make(sheet);
+    const first = await pixelsOf(await toPng(picture, 1));
+    for (let i = 0; i < 3; i++) {
+      await toPng(picture, 1);
+      await new Promise(resolve => setTimeout(resolve, 100)); // whatever is late has arrived by then
+    }
+    const last = await pixelsOf(await toPng(picture, 1));
+    return first.data.filter((value, i) => Math.abs(value - last.data[i]!) > 40).length;
+  },
   async outcome(w: number, h: number, scale: number) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#f00"/></svg>`;
     try {

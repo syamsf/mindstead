@@ -18,6 +18,7 @@ export async function toPng(picture: Picture, scale: number): Promise<Uint8Array
     // With its full size in the file, the picture is drawn sharp instead of being enlarged.
     const svg = picture.svg.replace(/ width="\d+" height="\d+"/, ` width="${width}" height="${height}"`);
     const context = canvas.getContext('2d')!;
+    await loadFontsIn(svg);
     context.drawImage(await load(withMark(svg, scale)), 0, 0, width, height);
     if (context.getImageData(width - 1, height - 1, 1, 1).data[3] === 0) throw new TooLarge();
     // Around the topics there is only background, so this hides the mark.
@@ -76,6 +77,31 @@ function usableCanvas(width: number, height: number): HTMLCanvasElement | null {
 function release(canvas: HTMLCanvasElement): void {
   canvas.width = 0;
   canvas.height = 0;
+}
+
+/** Pictures with nothing but one letter of a font. Each keeps its font in memory. */
+const samples = new Map<string, Promise<unknown>>();
+
+/**
+ * A picture counts as loaded once the first font in it is. Letters from any other would be missing, unless the
+ * browser knows that font already, from a picture in which it is the only one.
+ */
+async function loadFontsIn(svg: string): Promise<void> {
+  const rules = svg.match(/@font-face\{[^}]*\}/g) ?? [];
+  await Promise.all(
+    rules.map(rule => {
+      let sample = samples.get(rule);
+      if (!sample) {
+        const from = parseInt(/unicode-range:\s*U\+([0-9a-f]+)/i.exec(rule)?.[1] ?? '0', 16);
+        const [family, style] = [/font-family:([^;]*)/.exec(rule)?.[1] ?? '', /font-style:([^;]*)/.exec(rule)?.[1] ?? 'normal'];
+        const letter = Math.max(from, 0x41); // the Latin one starts with control characters
+        sample = load(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><style>${rule}text{font-family:${family};font-style:${style}}</style><text>&#${letter};</text></svg>`);
+        samples.set(rule, sample);
+        sample.catch(() => samples.delete(rule));
+      }
+      return sample;
+    }),
+  );
 }
 
 async function load(svg: string): Promise<HTMLImageElement> {
