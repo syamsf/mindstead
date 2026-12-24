@@ -27,6 +27,9 @@ export interface TopicStyle {
   lineShape: LineShape;
 }
 
+/** What a part of a title can have of its own. */
+export type RunStyle = Pick<TopicStyle, 'textColor' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'italic' | 'decoration'>;
+
 export interface StyleContext {
   sheet: Sheet;
   /** The parent topic's style. Floating topics use the central topic's. */
@@ -130,8 +133,8 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
   return {
     fill,
     textColor,
-    fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
-    fontSize: clamp(pick('fo:font-size', parseSize) ?? defaults.fontSize, 6, 200),
+    fontFamily: fonts ? withFallback(fonts) : FALLBACK_FONTS,
+    fontSize: clamp(pick('fo:font-size', parseSize) ?? defaults.fontSize, ...FONT_SIZES),
     fontWeight: pick('fo:font-weight', parseWeight) ?? defaults.fontWeight,
     italic: pick('fo:font-style', parseKeyword) === 'italic',
     decoration: pick('fo:text-decoration', parseDecoration) ?? 'none',
@@ -145,6 +148,23 @@ export function resolveStyle(topic: Topic, { sheet, parent, parentKind, kind, ma
     lineShape: pick('line-class', parseLineShape) ?? 'curve',
   };
 }
+
+/** The look of a part of a title that has these properties, in a topic that looks like this. */
+export function runStyle(own: Record<string, unknown>, topic: TopicStyle): RunStyle {
+  const fonts = parseFontNames(own['fo:font-family']);
+  const slant = parseKeyword(own['fo:font-style']);
+  return {
+    textColor: parseColor(own['fo:color']) ?? topic.textColor,
+    fontFamily: fonts ? withFallback(fonts) : topic.fontFamily,
+    fontSize: clamp(parseSize(own['fo:font-size']) ?? topic.fontSize, ...FONT_SIZES),
+    fontWeight: parseWeight(own['fo:font-weight']) ?? topic.fontWeight,
+    italic: slant === null ? topic.italic : slant === 'italic',
+    decoration: parseDecoration(own['fo:text-decoration']) ?? topic.decoration,
+  };
+}
+
+const FONT_SIZES = [6, 200] as const;
+const withFallback = (fonts: string) => `${fonts}, ${FALLBACK_FONTS}`;
 
 /** How a boundary or the bracket of a summary looks. The text is a boundary's title. */
 export interface GroupStyle {
@@ -188,7 +208,7 @@ export function resolveGroupStyle(sheet: Sheet, kind: 'boundary' | 'summary' | '
     fill: !isFilled ? null : fill === null ? mix(BOUNDARY_COLOR, background, DEFAULT_SHEER) : mix(fill, background, SHEER),
     chosenFill: isFilled ? (fill ?? BOUNDARY_COLOR) : null,
     textColor: pickColor('fo:color', parseColor, isBoundary ? color : background) ?? readableOn(isBoundary ? color : background),
-    fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
+    fontFamily: fonts ? withFallback(fonts) : FALLBACK_FONTS,
     fontSize: clamp(pick('fo:font-size', parseSize) ?? (isBoundary ? 11 : 12), 6, 60),
     fontWeight: pick('fo:font-weight', parseWeight) ?? 400,
     shape: pick('shape-class', lastSegment) === 'square' ? 'square' : 'brace',

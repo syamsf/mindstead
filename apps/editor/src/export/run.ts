@@ -141,7 +141,7 @@ function sceneFor({ workbook, chosen, sceneOf }: View, { sheetIndex, root, crop 
 async function pictureOf(scene: Scene, pictures: Pictures, options: { isTransparent?: boolean; highlight?: Highlight | null } = {}) {
   const { svg } = sceneSvg(scene, options);
   // The whole file is a little more than the text in it, but all the rest is plain Latin.
-  const css = await fontCss(svg, scene.nodes.some(({ style }) => style.italic));
+  const css = await fontCss(svg, scene.nodes.some(({ style, size }) => style.italic || size.pieces?.some(({ run }) => run.style.italic)));
   return sceneSvg(scene, { ...options, css, addressOf: await pictures.dataUrlsIn(scene) });
 }
 

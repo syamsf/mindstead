@@ -1,5 +1,6 @@
 import { canMove, indexIn, isWithin, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
 import { attached, titleOf } from '../topic/tree.ts';
+import { unified } from '../text/runs.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { newId } from './id.ts';
 import { rearrange, rightNumberAfterInsert, rightNumberOf } from './ranges.ts';
@@ -17,7 +18,8 @@ export interface Edit {
 
 export function setTitle(sheet: Sheet, key: string, title: string): Edit | null {
   const topic = topicAt(sheet, key);
-  if (!topic || titleOf(topic) === title) return null;
+  // Text fields know only one kind of line break.
+  if (!topic || unified(titleOf(topic)) === unified(title)) return null;
   const change = ({ titleUnedited, ...rest }: Topic): Topic => ({
     ...rest,
     title,

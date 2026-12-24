@@ -3,6 +3,7 @@ import type { Size } from '../image/size.ts';
 import { dayCount, equationOf, imageOf, labelsOf, markersOf, shownNote, taskOf, type Day, type Task, type TopicImage } from '../topic/content.ts';
 import { titleOf, type TopicKind } from '../topic/tree.ts';
 import type { Topic } from '../xmind/types.ts';
+import { runsOf, wrapRuns, type Run, type RunLine } from './runs.ts';
 
 export interface FontSpec {
   family: string;
@@ -28,8 +29,12 @@ export interface Rect {
 export interface TopicSize {
   w: number;
   h: number;
+  /** The title as plain text. */
   lines: string[];
+  /** Of a plain title. */
   lineHeight: number;
+  /** If parts of the title look different: each with its left end and its baseline. */
+  pieces: { x: number; y: number; run: Run }[] | null;
   padX: number;
   padY: number;
   /** Above the title. */
@@ -110,7 +115,9 @@ const MAX_TEXT_WIDTH = 320;
 const MAX_CALLOUT_WIDTH = 200;
 const MIN_WIDTH = 40;
 const MIN_HEIGHT = 24;
-const LINE_HEIGHT = 1.35;
+export const LINE_HEIGHT = 1.35;
+/** From the middle of a line down to where letters stand, in font sizes. */
+export const BASELINE = 0.36;
 
 /** Extra room on each side, per pixel of content, for an ellipse to clear the content's corners. */
 const ELLIPSE_INSET = (Math.SQRT2 - 1) / 2;
@@ -124,7 +131,7 @@ const PADDING: Record<TopicKind, { x: number; y: number }> = {
   callout: { x: 10, y: 6 },
 };
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+export const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export function wrapText(text: string, maxWidth: number, measure: (s: string) => number): string[] {
   return text.split(/\r\n|\r|\n/).flatMap(paragraph => wrapParagraph(paragraph, maxWidth, measure));
@@ -185,7 +192,9 @@ export function measureTopic(
   const text = titleOf(topic);
   const picture = imageOf(topic);
   const image = picture && { ...picture, ...sizeOnMap(picture, imageSizeOf) };
-  const lines = image && text === '' ? [] : wrapText(text, maxTextWidth(topic, kind), widthOf);
+  const runs = runsOf(topic, style);
+  const formatted = runs && wrapRuns(runs, maxTextWidth(topic, kind), measure);
+  const lines = formatted ? formatted.map(({ pieces }) => pieces.map(piece => piece.text).join('')) : image && text === '' ? [] : wrapText(text, maxTextWidth(topic, kind), widthOf);
   const lineHeight = style.fontSize * LINE_HEIGHT;
   const task = taskOf(topic);
   const card = task?.kind === 'plan' ? contentsOf(task, measure) : null;
@@ -199,12 +208,12 @@ export function measureTopic(
   const pad = card ? { x: Math.max(PADDING[kind].x, CARD_PADDING.x), y: Math.max(PADDING[kind].y, CARD_PADDING.y) } : PADDING[kind];
   const iconsW = ids.length * (ICON_SIZE + ICON_GAP);
   const flagsW = flagCount * FLAG_WIDTH;
-  const titleW = Math.max(MIN_WIDTH - 2 * pad.x, ...lines.map(widthOf));
+  const titleW = Math.max(MIN_WIDTH - 2 * pad.x, ...(formatted ? formatted.map(line => line.w) : lines.map(widthOf)));
   // Wide enough for the widest label, which then never reaches into the next column.
   const widest = Math.max(card?.width ?? 0, image?.w ?? 0, note.width, ...labels.map(({ rect }) => rect.w - 2 * pad.x));
   const contentW = Math.max(iconsW + titleW + flagsW, widest);
 
-  const titleH = lines.length * lineHeight;
+  const titleH = formatted ? formatted.reduce((sum, line) => sum + line.h, 0) : lines.length * lineHeight;
   const rowH = Math.max(titleH, ids.length > 0 || (image && flagCount > 0) ? ICON_SIZE : 0);
   const noteH = note.lines.length > 0 ? NOTE_GAP + note.lines.length * NOTE_LINE : 0;
   const imageH = image ? image.h + (rowH > 0 || card || noteH > 0 ? IMAGE_GAP : 0) : 0;
@@ -226,6 +235,7 @@ export function measureTopic(
     h,
     lines,
     lineHeight,
+    pieces: formatted && placePieces(formatted, title, style.align),
     padX,
     padY,
     image: image && { name: image.name, rect: { x: (w - image.w) / 2, y: imageY, w: image.w, h: image.h }, isEquation: image.isEquation },
@@ -242,6 +252,17 @@ export function measureTopic(
     },
     ...inRows(labels, w, h),
   };
+}
+
+/** The lines beneath each other within `title`. Each has one baseline, for its largest letters. */
+function placePieces(lines: RunLine[], title: Rect, align: TopicStyle['align']): TopicSize['pieces'] {
+  const share = { left: 0, center: 0.5, right: 1 }[align];
+  let top = title.y;
+  return lines.flatMap(({ pieces, w, h }) => {
+    const [left, y] = [title.x + (title.w - w) * share, top + h / 2 + (h / LINE_HEIGHT) * BASELINE];
+    top += h;
+    return pieces.map(({ x, ...run }) => ({ x: left + x, y, run }));
+  });
 }
 
 function noteLines(note: string, maxWidth: number, measure: MeasureText): { lines: string[]; width: number } {

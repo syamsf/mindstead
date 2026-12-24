@@ -29,6 +29,12 @@ test('changes a title and its rich twin, nothing else', () => {
   expect(setTitle(rich, 'r', 'new')!.sheet.rootTopic).toEqual({ title: 'new', attributedTitle: [{ text: 'new' }] });
 });
 
+test('a title that was only looked at keeps its formatting, whatever its line breaks are', () => {
+  const rich: Sheet = deepFreeze({ rootTopic: { title: 'x\r\ny', attributedTitle: [{ text: 'x\r\n', 'fo:color': '#f00' }, { text: 'y' }] } });
+  expect(setTitle(rich, 'r', 'x\ny')).toBeNull(); // as text fields give it back
+  expect(setTitle(rich, 'r', 'x\nyz')!.sheet.rootTopic).toEqual({ title: 'x\nyz', attributedTitle: [{ text: 'x\nyz' }] });
+});
+
 test('a placeholder title stops being one once it is edited', () => {
   const fresh: Sheet = deepFreeze({ rootTopic: { title: 'Topic', titleUnedited: true } });
   expect(setTitle(fresh, 'r', 'Mine')!.sheet.rootTopic).toEqual({ title: 'Mine' });

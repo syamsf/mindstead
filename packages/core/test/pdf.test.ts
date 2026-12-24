@@ -77,6 +77,26 @@ test('lines of a title each have their own place', async () => {
   expect(new Set(starts)).toEqual(new Set([20, 50]));
 });
 
+test('the parts of a title are there once, each in its own color, size and weight', async () => {
+  const part = (content: string, attributes: Drawn['attributes']): Drawn => ({ tag: 'tspan', attributes, text: content });
+  const asked: string[] = [];
+  const noting: GlyphsOf = (text, font) => (asked.push(`${text} ${font.size} ${font.weight} ${font.italic}`), glyphsOf(text, font));
+  const title = {
+    tag: 'text' as const,
+    attributes: { fontFamily: 'Inter', fontSize: 20, fontWeight: 400, fill: '#000000', xmlSpace: 'preserve' },
+    children: [part('one ', { x: 10, y: 50 }), part('two', { x: 58, y: 50, fill: '#ff0000', fontSize: 30, fontWeight: 700 }), part(' three', { x: 112, y: 50, fontStyle: 'italic', textDecoration: 'underline' }), part('名', { x: 200, y: 50, fill: '#00ff00' })],
+  };
+  const needed = textPictures([title], glyphsOf);
+  expect(needed.map(({ text, fill }) => [text, fill])).toEqual([['名', '#00ff00']]);
+  const bytes = pdfFile([page([title])], 'T', noting, () => ({ w: 2, h: 2, rgba: new Uint8Array(16) }));
+  expect(asked).toEqual(['one  20 400 false', 'two 30 700 false', ' three 20 400 true', '名 20 400 false']);
+  const { pages } = await read(bytes);
+  expect(stringIn(pages[0]!.items)).toBe('one two three');
+  const { fnArray, argsArray } = pages[0]!;
+  const colors = fnArray.flatMap((fn, i) => (fn === OPS.setFillRGBColor ? [String(argsArray[i])] : []));
+  expect(new Set(colors).size).toBe(2);
+});
+
 test('letters with their own distances keep them, and marks stay on their letters', async () => {
   const special: GlyphsOf = () => [
     { id: 'A', d: 'M0 0H600V700Z', advance: 550, text: 'A' },

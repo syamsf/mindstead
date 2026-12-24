@@ -75,3 +75,34 @@ test('typing in a topic that is out of view brings it back', async ({ page }) =>
   await expect(shape(page, 'here')).toBeInViewport({ ratio: 1 });
   expect(await page.locator('main').evaluate(main => [main.scrollLeft, main.scrollTop])).toEqual([0, 0]);
 });
+
+const formatted = { ...t('a title of several looks'), attributedTitle: [{ text: 'a title ' }, { text: 'of several', 'fo:font-size': '26pt', 'fo:color': '#d9433b' }, { text: ' looks', 'fo:font-style': 'italic' }] };
+
+test('a formatted title is only made plain by a change', async ({ page }) => {
+  await openMap(page, { ...t('root', formatted), attributedTitle: undefined });
+  const title = page.locator('[data-key="r.0"]');
+  const parts = () => title.locator('tspan').allTextContents();
+  expect(await parts()).toEqual(['a title ', 'of several', ' looks']);
+  // Each part begins where the one before ends.
+  const boxes = await title.locator('tspan').evaluateAll(all => all.map(each => each.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+  const first = boxes[0]!;
+  expect(boxes[1]!.left - first.right).toBeLessThan(1);
+  expect(boxes[2]!.left - boxes[1]!.right).toBeLessThan(1);
+  const before = (await title.locator('.hit').boundingBox())!;
+  await title.click();
+  await page.keyboard.press('F2');
+  const field = (await page.getByLabel('Topic text').boundingBox())!;
+  expect(field.x).toBeLessThanOrEqual(before.x + 2);
+  expect(field.x + field.width).toBeGreaterThanOrEqual(before.x + before.width - 2);
+  expect(field.y).toBeLessThanOrEqual(before.y + 2);
+  await page.keyboard.press('Enter');
+  expect(await parts()).toHaveLength(3);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await page.keyboard.press('F2');
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await page.keyboard.press('Enter');
+  expect(await parts()).toEqual([`${formatted.title}!`]);
+  await page.keyboard.press('Control+z');
+  expect(await parts()).toHaveLength(3);
+});

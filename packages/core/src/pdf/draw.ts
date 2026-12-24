@@ -296,25 +296,22 @@ interface Line {
   decoration: string;
 }
 
+/** What a part of a text can have of its own. */
+const OF_PARTS = ['x', 'y', 'fill', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration'];
+
 function linesOf({ attributes, text, children }: Drawn): Line[] {
-  const font = {
-    family: String(attributes.fontFamily),
-    size: numberIn(attributes, 'fontSize'),
-    weight: numberIn(attributes, 'fontWeight', 400),
-    italic: attributes.fontStyle === 'italic',
-  };
-  const { fill = '#000000', textAnchor = 'start', textDecoration = 'none' } = attributes;
-  if (!['start', 'middle', 'end'].includes(String(textAnchor)) || !['none', 'underline', 'line-through'].includes(String(textDecoration))) {
-    throw new Error(`A PDF cannot have text with ${textAnchor} and ${textDecoration}`);
-  }
   const parts = children ?? [{ tag: 'tspan' as const, attributes: {}, text }];
   return parts.flatMap(({ tag, attributes: own, text: given = '', children: inner }) => {
-    const isOdd = tag !== 'tspan' || inner !== undefined || Object.keys(own).some(name => name !== 'x' && name !== 'y');
-    if (isOdd) throw new Error('A PDF cannot have such a text');
-    const place = { ...attributes, ...own };
+    if (tag !== 'tspan' || inner !== undefined || Object.keys(own).some(name => !OF_PARTS.includes(name))) throw new Error('A PDF cannot have such a text');
+    const all: Attributes = { ...attributes, ...own };
+    const { fill = '#000000', textAnchor = 'start', textDecoration = 'none' } = all;
+    if (!['start', 'middle', 'end'].includes(String(textAnchor)) || !['none', 'underline', 'line-through'].includes(String(textDecoration))) {
+      throw new Error(`A PDF cannot have text with ${textAnchor} and ${textDecoration}`);
+    }
+    const font = { family: String(all.fontFamily), size: numberIn(all, 'fontSize'), weight: numberIn(all, 'fontWeight', 400), italic: all.fontStyle === 'italic' };
     const shown = visible(given, attributes.xmlSpace === 'preserve');
     if (shown.trim() === '') return [];
-    return [{ text: shown, x: numberIn(place, 'x', 0), y: numberIn(place, 'y', 0), font, fill: String(fill), anchor: String(textAnchor), decoration: String(textDecoration) }];
+    return [{ text: shown, x: numberIn(all, 'x', 0), y: numberIn(all, 'y', 0), font, fill: String(fill), anchor: String(textAnchor), decoration: String(textDecoration) }];
   });
 }
 

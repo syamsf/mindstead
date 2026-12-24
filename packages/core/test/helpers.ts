@@ -82,6 +82,7 @@ export function everything(background: string): Sheet {
     t('photo', { image: { src: 'xap:resources/b.jpg' } }),
     t('lost', { image: { src: 'xap:resources/gone.png' } }),
     t('equation', { image: { src: 'xap:resources/a.svg', isMathJaxImage: true } as never, extensions: [{ provider: 'org.xmind.ui.mathJax', content: { content: 'E = mc^2' } }] }),
+    t('two looks', { attributedTitle: [{ text: 'two ' }, { text: 'looks', 'fo:font-size': '20pt', 'fo:font-weight': '700', 'fo:font-style': 'italic' }] }),
     t('folded', { branch: 'folded' }, t('hidden')),
   );
   const dashed = (word: string) => style({ 'line-pattern': word });

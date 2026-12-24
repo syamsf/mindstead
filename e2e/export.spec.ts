@@ -104,3 +104,12 @@ test('a branch as .xmind is a map of its own', async ({ page }) => {
   await expect(page.getByRole('tree')).toBeVisible();
   expect(await titles(page)).toEqual(shown);
 });
+
+test('a slanted part of a title brings its letters along', async ({ page }) => {
+  await open(page, built([{ title: 'S', rootTopic: { title: 'one two', attributedTitle: [{ text: 'one ' }, { text: 'two', 'fo:font-style': 'italic', 'fo:font-weight': '800' }] } }]));
+  await openExport(page);
+  await choose(page, 'SVG');
+  const svg = strFromU8((await exported(page)).bytes);
+  expect(svg).toContain('font-style:italic');
+  expect(svg).toMatch(/<tspan [^>]*font-style="italic"[^>]*>two</);
+});

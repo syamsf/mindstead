@@ -106,7 +106,8 @@ export function fieldBox(node: SceneNode, measure: MeasureText, title: string): 
   const image = node.size.image?.rect;
   // Beneath an image, an empty title takes no room, but the field needs some.
   const shown = image && title === '' ? ' ' : title;
-  const size = measureTopic({ ...node.topic, title: shown }, node.kind, node.style, node.flags.length, measure, () => image ?? null);
+  // Everything typed looks the same, also where parts of the title do not.
+  const size = measureTopic({ ...node.topic, title: shown, attributedTitle: undefined }, node.kind, node.style, node.flags.length, measure, () => image ?? null);
   const { box } = node;
   const w = Math.max(box.w, size.w);
   const h = Math.max(box.h, size.h);

@@ -1,7 +1,7 @@
 import { LIGHT_TEXT, mix, readableOn } from '../style/color.ts';
 import { FALLBACK_FONTS } from '../style/resolve.ts';
 import { BADGE } from '../layout/tree.ts';
-import { CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT, NOTE_FONT } from '../text/measure.ts';
+import { BASELINE, CARD_FONT, FLAG_WIDTH, ICON_SIZE, LABEL_FONT, NOTE_FONT, type TopicSize } from '../text/measure.ts';
 import type { ContentFlag } from '../topic/tree.ts';
 import type { Rect, Scene, SceneEdge, SceneNode } from './build.ts';
 import { isOnCard, joinY } from './edge.ts';
@@ -101,10 +101,12 @@ function drawPointer({ box, style, pointer }: SceneNode): Drawn[] {
 const cardFill = (scene: Surroundings) => (isDark(scene) ? mix('#ffffff', scene.background, 0.1) : '#ffffff');
 const cardBorder = (scene: Surroundings) => (isDark(scene) ? mix('#ffffff', scene.background, 0.25) : '#dfe3e6');
 
-export function drawTitle({ box, size, style }: SceneNode): Drawn[] {
+export function drawTitle(node: SceneNode): Drawn[] {
+  const { box, size, style } = node;
+  if (size.pieces) return drawPieces(node, size.pieces);
   const left = box.x + size.title.x;
   const x = { left, center: left + size.title.w / 2, right: left + size.title.w }[style.align];
-  const first = box.y + size.title.y + size.lineHeight / 2 + style.fontSize * 0.36;
+  const first = box.y + size.title.y + size.lineHeight / 2 + style.fontSize * BASELINE;
   return [
     {
       tag: 'text',
@@ -121,6 +123,27 @@ export function drawTitle({ box, size, style }: SceneNode): Drawn[] {
       children: size.lines.map((text, i) => ({ tag: 'tspan', attributes: { x, y: first + i * size.lineHeight }, text })),
     },
   ];
+}
+
+/** A title whose parts look different. Every part says where it is, so that all programs agree. */
+function drawPieces({ box, style }: SceneNode, pieces: NonNullable<TopicSize['pieces']>): Drawn[] {
+  const { fontFamily, fontSize, fontWeight, italic, textColor } = style;
+  const parts = pieces.map(({ x, y, run: { text, style: own } }): Drawn => ({
+    tag: 'tspan',
+    attributes: {
+      x: box.x + x,
+      y: box.y + y,
+      ...(own.textColor !== textColor && { fill: own.textColor }),
+      ...(own.fontFamily !== fontFamily && { fontFamily: own.fontFamily }),
+      ...(own.fontSize !== fontSize && { fontSize: own.fontSize }),
+      ...(own.fontWeight !== fontWeight && { fontWeight: own.fontWeight }),
+      ...(own.italic !== italic && { fontStyle: own.italic ? 'italic' : 'normal' }),
+      // Always here, because a part cannot take away a line under the whole text.
+      ...(own.decoration !== 'none' && { textDecoration: own.decoration }),
+    },
+    text,
+  }));
+  return [{ tag: 'text', attributes: { fontFamily, fontSize, fontWeight, ...(italic && { fontStyle: 'italic' }), fill: textColor, textAnchor: 'start', xmlSpace: 'preserve' }, children: parts }];
 }
 
 const PLATE = 4;
