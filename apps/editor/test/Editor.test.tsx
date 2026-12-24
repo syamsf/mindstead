@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { openXmind } from '@mindmap/core';
@@ -118,3 +118,41 @@ test('a download contains the edits', async () => {
   expect(name).toBe('map.xmind');
   expect(openXmind(bytes).sheets[0]!.rootTopic.children!.attached![0]!.title).toBe('new');
 });
+
+test('a key between pressing a topic and dragging it never makes the drag move another one', async () => {
+  const user = userEvent.setup();
+  const press = (title: string) => fireEvent.pointerDown(topic(title), { isPrimary: true, button: 0, buttons: 1, pointerId: 1, clientX: 50, clientY: 50 });
+  const drag = (x: number) => fireEvent.pointerMove(svg, { isPrimary: true, buttons: 1, pointerId: 1, clientX: x, clientY: 50 });
+  await openMap(t('root', t('a'), t('b'), t('c')));
+  const svg = screen.getByRole('tree').closest('svg')!;
+  svg.setPointerCapture = () => {};
+  press('a');
+  await user.keyboard('{Delete}');
+  drag(80);
+  expect(document.querySelector('.dragged')).toBeNull(); // it is gone
+  fireEvent.pointerUp(svg, { isPrimary: true, pointerId: 1, clientX: 80, clientY: 50 });
+  expect([titles(), selected()]).toEqual([['root', 'b', 'c'], ['b']]);
+
+  press('c');
+  await user.keyboard('{Alt>}{ArrowUp}{/Alt}'); // now it has the key that b had
+  drag(90);
+  const held = document.querySelectorAll('.faded text');
+  expect([...held].map(text => text.textContent)).toEqual(['c']);
+  await user.keyboard('{Escape}');
+  expect(titles()).toEqual(['root', 'c', 'b']);
+
+  press('b');
+  await user.keyboard('{Delete}');
+  fireEvent.pointerUp(svg, { isPrimary: true, pointerId: 1, clientX: 50, clientY: 50 });
+  expect(selected()).toEqual(['c']);
+});
+
+test('says when only a part of a text was pasted', async () => {
+  await openMap(t('root'));
+  const text = Array.from({ length: 5_001 }, (_, i) => `${i === 0 ? '' : '\t'}t${i}`).join('\n');
+  const clipboardData = (pasted: string) => ({ files: [], getData: (type: string) => (type === 'text/plain' ? pasted : '') });
+  fireEvent.paste(screen.getByLabelText('Topic text'), { clipboardData: clipboardData(text) });
+  expect(await screen.findByText('Only the first 5,000 topics were pasted.')).toBeVisible();
+  fireEvent.paste(screen.getByLabelText('Topic text'), { clipboardData: clipboardData('one') });
+  expect(screen.queryByText(/Only the first/)).toBeNull();
+}, 30_000);

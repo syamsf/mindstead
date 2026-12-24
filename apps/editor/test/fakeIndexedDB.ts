@@ -10,7 +10,12 @@ function clone<T>(value: T): T {
 export function fakeIndexedDB() {
   const stores = new Map<string, { keyPath: string | null; records: Map<string, unknown> }>();
   const log: string[] = [];
-  const state = { isBroken: false, log };
+  /** `written` counts the bytes of files. */
+  const state = { isBroken: false, log, written: 0 };
+  /** Keys can be lists, and equal ones are the same key. */
+  const nameOf = (key: unknown) => JSON.stringify(key);
+  const bytesIn = (value: unknown): number =>
+    value instanceof Uint8Array ? value.length : typeof value === 'object' && value !== null ? Object.values(value).reduce((sum: number, item) => sum + bytesIn(item), 0) : 0;
 
   function request<T>(result: T) {
     const made = { result, onsuccess: null as (() => void) | null };
@@ -20,16 +25,17 @@ export function fakeIndexedDB() {
   function objectStore(name: string) {
     const { keyPath, records } = stores.get(name)!;
     return {
-      put(value: Record<string, unknown>, key?: string) {
+      put(value: Record<string, unknown>, key?: unknown) {
         log.push(`put ${name}`);
+        state.written += bytesIn(value);
         const copy = clone(value);
-        records.set(keyPath ? (value[keyPath] as string) : key!, copy);
+        records.set(nameOf(keyPath ? value[keyPath] : key), copy);
         return request(undefined);
       },
-      count: (key: string) => request(records.has(key) ? 1 : 0),
-      get: (key: string) => request(clone(records.get(key))),
+      count: (key: unknown) => request(records.has(nameOf(key)) ? 1 : 0),
+      get: (key: unknown) => request(clone(records.get(nameOf(key)))),
       getAll: () => request(clone([...records.values()])),
-      delete: (key: string) => request(void records.delete(key)),
+      delete: (key: unknown) => request(void records.delete(nameOf(key))),
     };
   }
   const database = {
@@ -42,6 +48,9 @@ export function fakeIndexedDB() {
     },
   };
   return Object.assign(state, {
+    /** How many records there are. */
+    count: () => [...stores.values()].reduce((sum, { records }) => sum + records.size, 0),
+    set: (store: string, key: unknown, value: unknown) => void stores.get(store)!.records.set(nameOf(key), value),
     open() {
       const made = { result: database, onupgradeneeded: null as (() => void) | null, onsuccess: null as (() => void) | null };
       queueMicrotask(() => {

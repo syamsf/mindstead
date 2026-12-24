@@ -291,3 +291,21 @@ test('says so when a map cannot be fetched, and tries again', async () => {
   click('Try again');
   expect(await screen.findByRole('tree')).toBeVisible();
 });
+
+test('signs in again while a question is open, and then answers it', async () => {
+  const { user, server, onServer } = await setUp();
+  server.put(path, bytesOf('theirs'));
+  await user.keyboard('{Tab}');
+  await pause();
+  server.trouble = 'signed-out';
+  click('Save mine as a copy');
+  const dialog = await screen.findByRole('dialog', { name: 'Sign in again' });
+  fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'right' } });
+  fireEvent.submit(within(dialog).getByLabelText('Password').closest('form')!);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sign in again' })).toBeNull());
+  expect(screen.getByRole('dialog', { name: 'This map was changed somewhere else' })).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  click('Save mine as a copy');
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Plan (my changes)' })).toBeVisible());
+  expect(onServer('Work/Plan (my changes).xmind')).toEqual(['a', 'Main topic 2']);
+});

@@ -1,4 +1,4 @@
-import { isSafeResourceName, newId, parseKeeping, textToTopics, topicsToText, type Clip, type Topic } from '@mindmap/core';
+import { isSafeResourceName, newId, parseKeeping, readTopics, topicsToText, type Clip, type Topic } from '@mindmap/core';
 
 /** Read by this app only, in any tab. Other programs get the plain text. */
 export const CLIP_TYPE = 'application/x-mindmap-topics';
@@ -22,12 +22,15 @@ export function writeClip(data: DataTransfer, clip: Clip): void {
   data.setData(CLIP_TYPE, JSON.stringify({ id: last.id, topics, relationships, resources: encoded }));
 }
 
-/** The topics on the clipboard, from this app or made from text. Any page can write there, so nothing is taken on trust. */
-export function readClip(data: DataTransfer): Clip | null {
+/**
+ * The topics on the clipboard, from this app or made from text. Any page can write there, so nothing is taken on trust.
+ * `isCut` says that there is more text than is taken.
+ */
+export function readClip(data: DataTransfer): (Clip & { isCut?: boolean }) | null {
   const own = parseClip(data.getData(CLIP_TYPE));
   if (own) return own;
-  const topics = textToTopics(data.getData('text/plain'));
-  return topics.length > 0 ? { topics, relationships: [], resources: {} } : null;
+  const { topics, isCut } = readTopics(data.getData('text/plain'));
+  return topics.length > 0 ? { topics, relationships: [], resources: {}, isCut } : null;
 }
 
 /** Pictures and other files on the clipboard. Office programs offer a picture of the text as well, which nobody wants. */

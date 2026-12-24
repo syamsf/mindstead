@@ -126,6 +126,7 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
     },
     async createFolder(path) {
       await request(`folder ${path}`);
+      if (new TextEncoder().encode(nameOf(path)).length > 255) throw new ServerError('refused', { reason: 'too-long' });
       if (folders.has(path)) throw new ServerError('exists');
       folders.add(path);
     },

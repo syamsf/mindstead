@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { openXmind, type Topic } from '../src/index.ts';
 import { attached, contentFlags, countHidden, isFolded } from '../src/topic/tree.ts';
+import { styledTopics } from '../src/style/tree.ts';
+import { listTopics } from '../src/topic/links.ts';
 import { fixture } from './helpers.ts';
 
 function find(topic: Topic, matches: (t: Topic) => boolean): Topic | undefined {
@@ -57,4 +59,12 @@ test('flags contents missing from the sample', () => {
 test('ignores empty and malformed contents', () => {
   const topic = { labels: [], markers: null, notes: {}, href: 5, extensions: [null], boundaries: 'x' } as unknown as Topic;
   expect(contentFlags(topic)).toEqual([]);
+});
+
+test('a chain of 5,000 topics is counted, listed and styled', () => {
+  let topic: Topic = { id: 'last', title: 'last' };
+  for (let i = 0; i < 5_000; i++) topic = { title: String(i), children: { attached: [topic] } };
+  expect(countHidden(topic)).toBe(5_000);
+  expect(styledTopics({ rootTopic: topic })).toHaveLength(5_001);
+  expect(listTopics({ sheets: [{ rootTopic: topic }], entries: {} }).at(-1)).toMatchObject({ id: 'last', parent: '0' });
 });

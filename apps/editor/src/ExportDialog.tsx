@@ -86,7 +86,7 @@ export function ExportDialog({ view, name, onClose }: Props) {
       <form onSubmit={onSubmit}>
         <fieldset disabled={isBusy}>
           <Group label="What" isColumn>
-            {option('map', isWhole ? 'Whole map' : 'This branch')}
+            {option('map', isWhole ? 'This sheet' : 'This branch')}
             {option('selected', 'Selected topics', counts.selected)}
             {isWhole && option('branches', isPdf ? 'One page per main branch' : 'One file per main branch', counts.branches)}
             {isWhole && option('sheets', 'All sheets', counts.sheets)}

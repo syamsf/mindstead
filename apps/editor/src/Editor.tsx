@@ -367,7 +367,9 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
       pictures.use(pasted.workbook.entries);
       sceneOf(pasted.workbook.sheets[sheetIndex]!); // so that what cannot be drawn is never pasted
       update(step({ ...moment, workbook: pasted.workbook, selection: pasted.selection }), true);
-      setProblem(describeMissing(pasted.missing, pasted.selection.map(key => topicAt(pasted.workbook.sheets[sheetIndex]!, key)!)));
+      const missing = describeMissing(pasted.missing, pasted.selection.map(key => topicAt(pasted.workbook.sheets[sheetIndex]!, key)!));
+      const count = clip.topics.reduce((sum, topic) => sum + allTopics({ rootTopic: topic }).length, 0);
+      setProblem(clip.isCut ? `Only the first ${count.toLocaleString('en')} topics were pasted.` : missing);
     } catch (error) {
       console.warn('The clipboard holds topics that cannot be pasted', error);
     }

@@ -1,4 +1,4 @@
-import { canMove, dropAt, outermost, partOf, type Drop, type Place, type Rect, type Scene } from '@mindmap/core';
+import { canMove, dropAt, outermost, partOf, type Drop, type Place, type Rect, type Scene, type Topic } from '@mindmap/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { createGestures, type Meaning, type Point } from './gestures.ts';
 import { pan, toMap, zoomAt, type Viewport } from './viewport.ts';
@@ -34,6 +34,8 @@ interface Gesture {
   isDragging: boolean;
   /** What a release without a drag selects. */
   clickSelection: string[] | null;
+  /** The map as it was at the press. A key can still change it until the drag begins, and with it the keys of topics. */
+  scene: Scene;
 }
 
 interface Options {
@@ -131,6 +133,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
       from: toMap(viewport, at),
       isDragging: false,
       clickSelection: [key],
+      scene,
     };
     navigator.vibrate?.(15);
     setPicture({ kind: 'topics', keys, moved: { x: 0, y: 0 }, drop: null });
@@ -172,6 +175,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
       from: toMap(viewport, at),
       isDragging: false,
       clickSelection: null,
+      scene,
     };
     gesture.current = next;
     if (isSpaceHeld || event.button === 1) {
@@ -205,6 +209,10 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
     const at = position(event);
     if (!current.isDragging) {
       if (Math.hypot(at.x - current.start.x, at.y - current.start.y) <= DRAG_THRESHOLD) return;
+      if (current.kind === 'topics') {
+        current.keys = keysNow(current.keys, current.scene, scene);
+        if (current.keys.length === 0) return cancel();
+      }
       current.isDragging = true;
       // Not earlier, because capturing takes click events away from what was pressed.
       view.current!.setPointerCapture(event.pointerId);
@@ -263,7 +271,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
     setPicture(null);
     if (!current.isDragging) {
       on.onTap?.();
-      if (current.clickSelection) on.onSelect(current.clickSelection);
+      if (current.clickSelection) on.onSelect(keysNow(current.clickSelection, current.scene, scene));
     } else if (current.kind === 'topics') {
       // Not from the picture, which may be a moment behind the pointer.
       const drop = dropFor(current, toMap(viewport, position(event)));
@@ -347,6 +355,16 @@ function buttonNear(view: Element, { target, clientX: x, clientY: y }: PointerEv
     if (distance < reach) [nearest, reach] = [button, distance];
   }
   return nearest;
+}
+
+/** The keys that these topics of an earlier scene have by now. Those that are gone are left out. */
+function keysNow(keys: string[], before: Scene, now: Scene): string[] {
+  if (before === now) return keys;
+  const topics = new Map(before.nodes.map(({ key, topic }) => [key, topic]));
+  const byTopic = new Map(now.nodes.map(({ key, topic }) => [topic, key]));
+  const byId = new Map(now.nodes.flatMap(({ key, topic }) => (typeof topic.id === 'string' ? [[topic.id, key] as const] : [])));
+  const find = (topic: Topic | undefined) => topic && (byTopic.get(topic) ?? (typeof topic.id === 'string' ? byId.get(topic.id) : undefined));
+  return keys.flatMap(key => find(topics.get(key)) ?? []);
 }
 
 function between(a: Point, b: Point): Rect {

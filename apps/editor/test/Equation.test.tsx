@@ -234,3 +234,18 @@ test('while it is being drawn, the map is not called saved, and closing the tab 
   await fail('z', 'No');
   await waitFor(() => expect(status()).toBe('Saved'));
 });
+
+test('a mistake does not move on to the topic that takes the place of a deleted one', async () => {
+  await openMap(t('root', { ...t('a'), id: 'a' }, { ...t('b'), id: 'b' }));
+  await userEvent.click(topic('a'));
+  act(() => field().focus());
+  type('\\frac{a');
+  await isDrawing('\\frac{a');
+  await fail('\\frac{a', 'Missing close brace');
+  await userEvent.click(topic('a'));
+  expect(field().value).toBe('\\frac{a');
+  await userEvent.keyboard('{Delete}');
+  await waitFor(() => expect(topic('b')).toHaveAttribute('aria-selected', 'true'));
+  expect(field().value).toBe('');
+  expect(panel().queryByText('Missing close brace')).toBeNull();
+});

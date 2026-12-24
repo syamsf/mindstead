@@ -56,7 +56,7 @@ const inZip = () => unzipSync(downloads[0]!.bytes);
 
 test('offers what there is to export', async () => {
   const user = await openExport();
-  expect(radio('Whole map')).toBeChecked();
+  expect(radio('This sheet')).toBeChecked();
   expect(radio('Selected topics')).toBeDisabled();
   expect(radio('One file per main branch (3)')).toBeEnabled();
   expect(radio('All sheets (2)')).toBeEnabled();

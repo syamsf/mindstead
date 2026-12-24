@@ -15,7 +15,7 @@ const PAGE_POLICY =
   "object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 const PICTURE_POLICY = "default-src 'none'; style-src 'unsafe-inline'";
 
-const STATUS: Record<StoreErrorCode, number> = { 'bad-path': 400, 'not-a-map': 400, missing: 404, exists: 409, conflict: 412 };
+const STATUS: Record<StoreErrorCode, number> = { 'bad-path': 400, 'too-long': 400, 'not-a-map': 400, missing: 404, exists: 409, conflict: 412 };
 
 /** An answer other than success, with a word for it that the page understands. */
 class Refusal extends Error {

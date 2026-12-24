@@ -45,6 +45,7 @@ export function explain(error: unknown, name: string): string {
       return `${name} is no longer there.`;
     default:
       if (error.reason === 'bad-path') return `“${name}” cannot be used as a name. ${NAME_RULES}`;
+      if (error.reason === 'too-long') return 'This name is too long.';
       if (error.reason === 'too-large') return `${name} is too large for the server.`;
       return `That did not work. The server reported: ${error.reason}.`;
   }

@@ -353,3 +353,14 @@ test('a new map does not inherit the safety copies of a deleted one', async () =
   await store.trash('Work');
   expect(filesIn('.mindmap/versions')).toEqual([]);
 });
+
+test('a map with the longest name can be duplicated, and a longer name is refused as such', async () => {
+  const longest = `${'a'.repeat(249)}.xmind`;
+  const { store } = await setUp({ [longest]: mapOf('a') });
+  const copies = [await store.duplicate(longest), await store.duplicate(longest)];
+  expect(copies).toEqual([`${'a'.repeat(244)} copy.xmind`, `${'a'.repeat(242)} copy 2.xmind`]);
+  expect((await store.create(longest, mapOf('b'))).path).toBe(`${'a'.repeat(247)} 2.xmind`);
+  await expect(store.create(`a${longest}`, mapOf('b'))).rejects.toEqual(code('too-long'));
+  await expect(store.move(longest, `a${longest}`)).rejects.toEqual(code('too-long'));
+  await expect(store.createFolder('a'.repeat(256))).rejects.toEqual(code('too-long'));
+});

@@ -16,6 +16,8 @@ const TOPIC = 'xmind:#';
 const IGNORED = /[\u0000-\u001f\u007f]/g;
 const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 const HOST = /^(?:[\p{L}\p{N}._~-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?(?=[/?#]|$)/iu;
+/** Only a name. A password in an address could be read by anyone who sees the map. */
+const PERSON = /^[^\s/\\?#@:]+@/;
 const MAIL = /^[^\s@/:?#]+@[^\s@/:?#]+$/;
 
 /** The link on a topic, or null if it has none. An attached file is no link. */
@@ -35,7 +37,9 @@ export function cleanAddress(typed: string): string | null {
   const isHost = HOST.test(text); // also "localhost:8080", which looks like a scheme
   const scheme = SCHEME.exec(text)?.[1]?.toLowerCase();
   const encoded = (address: string) => address.replace(/[\s<>"]/g, encodeURIComponent);
-  if (scheme === 'http' || scheme === 'https') return HOST.test(text.slice(scheme.length + 3)) && text.startsWith('://', scheme.length) ? encoded(text) : null;
+  if (scheme === 'http' || scheme === 'https') {
+    return text.startsWith('://', scheme.length) && HOST.test(text.slice(scheme.length + 3).replace(PERSON, '')) ? encoded(text) : null;
+  }
   if (scheme === 'mailto' || scheme === 'tel') return text.length > scheme.length + 1 ? encoded(text) : null;
   if (MAIL.test(text)) return `mailto:${text}`;
   if (text.startsWith('//')) return cleanAddress(`https:${text}`);
@@ -67,14 +71,16 @@ export interface ListedTopic extends Place {
 export function listTopics({ sheets }: Workbook): ListedTopic[] {
   return sheets.flatMap(({ rootTopic }, sheetIndex) => {
     const listed: ListedTopic[] = [];
-    function list(topic: unknown, key: string, parent: string | null) {
-      if (!isObject(topic)) return;
+    /** Those still to be listed, the next one last. */
+    const open: { topic: unknown; key: string; parent: string | null }[] = rawChildren(rootTopic, 'detached').map((topic, i) => ({ topic, key: `f${i}`, parent: null })).reverse();
+    open.push({ topic: rootTopic, key: 'r', parent: null });
+    while (open.length > 0) {
+      const { topic, key, parent } = open.pop()!;
+      if (!isObject(topic)) continue;
       const title = titleOf(topic);
       listed.push({ sheetIndex, key, id: typeof topic.id === 'string' ? topic.id : undefined, title, parent });
-      for (const { step, topic: child } of childrenOf(topic)) list(child, `${key}.${step}`, title);
+      for (const { step, topic: child } of childrenOf(topic).toReversed()) open.push({ topic: child, key: `${key}.${step}`, parent: title });
     }
-    list(rootTopic, 'r', null);
-    for (const [i, topic] of rawChildren(rootTopic, 'detached').entries()) list(topic, `f${i}`, null);
     return listed;
   });
 }

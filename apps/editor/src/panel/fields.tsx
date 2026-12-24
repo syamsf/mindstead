@@ -115,7 +115,7 @@ export function SelectField<T extends string | number>({ label, value, options, 
 /**
  * Text that is being entered. It is handed over when the field is left in any way, also when
  * the field disappears because another topic was selected. Escape gives it up.
- * `keep` gets it when the page is hidden, and typing can go on after that.
+ * That also happens when the page is hidden, unless `keep` takes the text then, after which typing goes on.
  */
 export function useDraft(commit: (text: string) => unknown, keep?: (text: string) => unknown) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -140,7 +140,11 @@ export function useDraft(commit: (text: string) => unknown, keep?: (text: string
     },
     [],
   );
-  useLastChance(() => pending.current !== null && keep?.(pending.current));
+  useLastChance(() => {
+    if (pending.current === null) return;
+    if (keep) keep(pending.current);
+    else finish();
+  });
   function onKeyDown({ key }: KeyboardEvent) {
     if (key === 'Enter') finish();
     if (key === 'Escape') change(null);

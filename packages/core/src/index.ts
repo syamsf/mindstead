@@ -33,7 +33,7 @@ export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGro
 export { FADED, highlight, traitsOn, type Highlight, type Trait } from './scene/highlight.ts';
 export { drawMarker } from './scene/icons.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';
-export { copyTopics, pasteTopics, textToTopics, topicsToText, type Clip } from './edit/clip.ts';
+export { copyTopics, pasteTopics, readTopics, topicsToText, type Clip } from './edit/clip.ts';
 export { addSheet, deleteSheet, duplicateSheet, moveSheet, renameSheet, sheetTitle } from './edit/sheets.ts';
 export { cropScene, fileNames, piecesOf, zipFiles, type Piece, type What } from './export/pieces.ts';
 export { toMarkdown } from './export/markdown.ts';
@@ -44,3 +44,4 @@ export { isAcross, neighbor, type Direction } from './layout/navigate.ts';
 export { dropAt, type Drop } from './layout/drop.ts';
 export { pathToPdf } from './pdf/path.ts';
 export { pdfFile, TEXT_PICTURE, textPictures, type Glyph, type GlyphsOf, type PdfPage, type PdfPicture } from './pdf/draw.ts';
+export { bytesIn, MAX_NAME_BYTES, nameWith } from './xmind/names.ts';

@@ -14,9 +14,14 @@ export function rearrange(parent: Topic, after: unknown[], moved: Set<unknown>, 
   const before = rawChildren(parent);
   const positions = new Map(after.map((topic, i) => [topic, i]));
 
-  function newRange(value: unknown): string | null {
+  /** Null if its topics are all gone, and undefined if there never were any. */
+  function newRange(value: unknown): string | null | undefined {
     const range = rangeIn(value, before.length);
-    if (!range) return value as string; // "master" or something unknown
+    if (!range) {
+      // Beyond the list it was not in view, and must not come alive around topics that are added.
+      const isBeyond = after.length > before.length && rangeIn(value, Infinity) !== null;
+      return isBeyond ? undefined : (value as string); // "master" or something unknown
+    }
     const present = before.slice(range.from, range.to + 1).filter(topic => positions.has(topic));
     const stayed = present.filter(topic => !moved.has(topic));
     const places = (stayed.length > 0 ? stayed : present).map(topic => positions.get(topic)!);
@@ -35,7 +40,7 @@ export function rearrange(parent: Topic, after: unknown[], moved: Set<unknown>, 
       if (!isObject(entry)) return [entry];
       const range = newRange(entry.range);
       if (range === null) dropped.push(entry);
-      return range === null ? [] : [range === entry.range ? entry : { ...entry, range }];
+      return range == null ? [] : [range === entry.range ? entry : { ...entry, range }];
     });
     return { kept, dropped };
   }
@@ -46,7 +51,7 @@ export function rearrange(parent: Topic, after: unknown[], moved: Set<unknown>, 
   for (const field of ['summaries', 'boundaries'] as const) {
     if (!Array.isArray(parent[field])) continue;
     const { kept, dropped } = correct(parent[field]);
-    if (kept.length > 0 || dropped.length === 0) next[field] = kept;
+    if (kept.length > 0 || (parent[field] as unknown[]).length === 0) next[field] = kept;
     else delete next[field];
     if (field === 'summaries' && dropped.length > 0) {
       const gone = new Set(dropped.map(summary => summary.topicId));

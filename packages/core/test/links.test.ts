@@ -86,3 +86,9 @@ test('unfolds everything above a topic, but not the topic itself', () => {
   expect(selection).toEqual(['r.0.0.0']);
   expect(unfoldTo(sheet, 'r.0')).toBeNull();
 });
+
+test('an address can name a person, but hold no password', () => {
+  expect(cleanAddress('https://user@host/')).toBe('https://user@host/');
+  expect(cleanAddress('http://first.last%40x@host:8080/a?b')).toBe('http://first.last%40x@host:8080/a?b');
+  for (const address of ['https://user:secret@host/', 'https://:secret@host/', 'https://@host/', 'https://a@b@host/', 'https://a\\@host/', 'https://user@', 'https://user@/x']) expect(cleanAddress(address), address).toBeNull();
+});

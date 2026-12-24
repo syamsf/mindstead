@@ -21,7 +21,17 @@ interface Styled extends StyledTopic {
 /** The topic at `root` and everything beneath it, parents first. For the central topic, floating topics follow. */
 export function styledTopics(sheet: Sheet, root = 'r', includesHidden = false): StyledTopic[] {
   const found: Styled[] = [];
-  function walk(parent: Styled) {
+  const start = stylesTo(sheet, root)?.at(-1);
+  if (!start) return found;
+  /** Those still to be looked at, the next one last. A list, because topics can be nested deeper than functions can. */
+  const open: Styled[] = [];
+  if (root === 'r') {
+    const positions = new Map(rawChildren(sheet.rootTopic, 'detached').map((child, i) => [child, i]));
+    open.push(...detached(sheet.rootTopic).map(topic => floating(sheet, start, topic, positions.get(topic)!)).reverse());
+  }
+  open.push(start);
+  while (open.length > 0) {
+    const parent = open.pop()!;
     found.push(parent);
     const { topic } = parent;
     // The topic everything starts from shows its subtopics even when it is collapsed.
@@ -32,14 +42,7 @@ export function styledTopics(sheet: Sheet, root = 'r', includesHidden = false): 
       if (hidesChildren && list !== 'callout') continue; // callouts belong to the topic itself
       (inTree.has(child) ? branches : others).push(childOf(sheet, parent, child, step, inTree.get(child) ?? null));
     }
-    for (const child of [...branches, ...others]) walk(child);
-  }
-  const start = stylesTo(sheet, root)?.at(-1);
-  if (!start) return [];
-  walk(start);
-  if (root === 'r') {
-    const positions = new Map(rawChildren(sheet.rootTopic, 'detached').map((child, i) => [child, i]));
-    for (const topic of detached(sheet.rootTopic)) walk(floating(sheet, start, topic, positions.get(topic)!));
+    for (const child of [...branches, ...others].reverse()) open.push(child);
   }
   return found;
 }

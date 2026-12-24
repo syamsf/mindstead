@@ -56,6 +56,9 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
   const [problem, setProblem] = useState<{ text: string; isFile: boolean } | null>(null);
   const [state, setState] = useState<SaveState>('saved');
   const [notes, setNotes] = useState<string[]>([]);
+  /** Whether the answer to a question needs a new session first. */
+  const [isAsking, setIsAsking] = useState(false);
+  const signInFirst = () => setIsAsking(true);
   /** The saver in use, for code that has been waiting for something. */
   const saver = useRef<Saver | null>(null);
   const isGone = useRef(false);
@@ -250,6 +253,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       />
       {state === 'conflict' && (
         <Choice
+          onSignedOut={signInFirst}
           title="This map was changed somewhere else"
           text="Your last changes are not on the server, because they would replace the newer version there."
           name={name}
@@ -270,6 +274,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       )}
       {state === 'missing' && (
         <Choice
+          onSignedOut={signInFirst}
           title="This map was moved or deleted"
           text="What you see here is no longer on the server under this name."
           name={name}
@@ -289,6 +294,12 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
               mine.retry();
             }}
           />
+        </Dialog>
+      )}
+      {isAsking && (
+        <Dialog title="Sign in again" onCancel={() => setIsAsking(false)}>
+          <p>Then answer the question again.</p>
+          <SignInForm server={server} onSignIn={() => setIsAsking(false)} />
         </Dialog>
       )}
     </div>
@@ -316,12 +327,21 @@ interface ChoiceProps {
   name: string;
   /** The first one loses nothing. */
   choices: Answer[];
+  /** Called instead of showing a message. The question stays. */
+  onSignedOut: () => void;
 }
 
 /** A question that has to be answered. It can appear while someone is typing, so no key may answer it by accident. */
-function Choice({ title, text, name, choices }: ChoiceProps) {
+function Choice({ title, text, name, choices, onSignedOut }: ChoiceProps) {
   const { isBusy, problem, run } = useAction(error => explain(error, name));
   const [asked, setAsked] = useState<Answer | null>(null);
+  const give = (answer: Answer) =>
+    run(() =>
+      answer.act().catch((error: unknown) => {
+        if (!(error instanceof ServerError && error.problem === 'signed-out')) throw error;
+        onSignedOut();
+      }),
+    );
   return (
     <Dialog title={title} isSudden>
       <p>{asked ? 'Your changes since then will be gone for good.' : text}</p>
@@ -336,7 +356,7 @@ function Choice({ title, text, name, choices }: ChoiceProps) {
             <button type="button" className="primary" disabled={isBusy} onClick={() => setAsked(null)}>
               Back
             </button>
-            <button type="button" disabled={isBusy} onClick={() => void run(asked.act)}>
+            <button type="button" disabled={isBusy} onClick={() => void give(asked)}>
               {asked.confirm}
             </button>
           </Fragment>
@@ -347,7 +367,7 @@ function Choice({ title, text, name, choices }: ChoiceProps) {
               type="button"
               className={i === 0 ? 'primary' : undefined}
               disabled={isBusy}
-              onClick={() => (answer.confirm ? setAsked(answer) : void run(answer.act))}
+              onClick={() => (answer.confirm ? setAsked(answer) : void give(answer))}
             >
               {answer.label}
               {answer.hint && <small>{answer.hint}</small>}

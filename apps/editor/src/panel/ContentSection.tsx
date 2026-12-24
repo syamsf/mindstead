@@ -75,11 +75,10 @@ interface LabelFieldProps extends Pick<SectionProps, 'sheet'> {
 
 function LabelField({ sheet, present, onAdd }: LabelFieldProps) {
   const list = useId();
-  const { draft, change, finish, onKeyDown } = useDraft(text => onAdd(text.split(',')));
-  const suggestions = useMemo(() => {
-    const used = new Set(allTopics(sheet).flatMap(labelsOf));
-    return [...used].filter(label => !present.includes(label)).sort((a, b) => a.localeCompare(b));
-  }, [sheet, present.join('\n')]);
+  const used = useMemo(() => new Set(allTopics(sheet).flatMap(labelsOf)), [sheet]);
+  // One that is chosen from the list can have a comma in it.
+  const { draft, change, finish, onKeyDown } = useDraft(text => onAdd(used.has(text) ? [text] : text.split(',')));
+  const suggestions = [...used].filter(label => !present.includes(label)).sort((a, b) => a.localeCompare(b));
   return (
     <>
       <input

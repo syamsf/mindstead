@@ -159,3 +159,33 @@ test('files are written again when they are gone', async () => {
   tab.release(id);
   expect((await found())[0]!.workbook.entries).toEqual(entries);
 });
+
+test('only the files that changed are written, however large the others are', async () => {
+  const tab = openDrafts();
+  const large = { ...entries, 'resources/film.mp4': new Uint8Array(20_000_000) };
+  await tab.put({ ...draft('one', 1), workbook: mapOf('one', large) });
+  expect(database.written).toBeGreaterThan(20_000_000);
+  database.written = 0;
+  await tab.put({ ...draft('two', 2), workbook: mapOf('two', { ...large }) });
+  await tab.put({ ...draft('three', 3), workbook: mapOf('three', { ...large, 'resources/b.svg': new Uint8Array(500) }) });
+  expect(database.written).toBe(500);
+  const { 'resources/a.png': _, ...without } = large;
+  await tab.put({ ...draft('four', 4), workbook: mapOf('four', without) });
+  expect(database.written).toBe(500);
+  tab.release(id);
+  const page = openDrafts();
+  const [claimed] = await page.claim(always);
+  expect(Object.entries(claimed!.workbook.entries).map(([name, { length }]) => [name, length])).toEqual([['resources/film.mp4', 20_000_000]]);
+  await page.remove(claimed!);
+  expect(database.count()).toBe(0);
+});
+
+test('drafts that an earlier version of the app left are found', async () => {
+  await openDrafts().put(draft('new', 1, 'new'));
+  const { workbook, ...rest } = draft('old', 2, 'old');
+  database.set('drafts', 'old', { ...rest, content: JSON.stringify(workbook.sheets) });
+  database.set('files', 'old', entries);
+  const page = openDrafts();
+  const claimed = await page.claim(always);
+  expect(claimed.find(({ id: own }) => own !== 'new')!.workbook).toEqual(mapOf('old'));
+});

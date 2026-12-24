@@ -319,3 +319,31 @@ test('a browser that refuses to remember still has the panel', async () => {
   await user.click(screen.getByRole('button', { name: 'Panel' }));
   expect(screen.queryByRole('complementary')).toBeNull();
 });
+
+test('a label with a comma can be chosen whole, but not typed', async () => {
+  const user = await openAndSelect(t('root', t('a'), { ...t('b'), labels: ['Doe, Jane'] }), 'a');
+  fireEvent.change(field('Add a label'), { target: { value: 'Doe, Jane' } }); // what choosing it from the list does
+  await user.type(field('Add a label'), '{Enter}');
+  expect(texts('a')).toEqual(['Doe, Jane']);
+  await user.type(field('Add a label'), 'Roe, Rick{Enter}');
+  expect(texts('a')).toEqual(['Doe, Jane', 'Roe', 'Rick']);
+});
+
+test('what is half entered is kept when the tab closes', async () => {
+  const plan = { extensions: [{ provider: 'org.xmind.ui.task', content: { progress: 0.1 } }] };
+  const user = await openAndSelect(t('root', { ...t('a'), ...plan }), 'a');
+  const close = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  await user.type(field('Add a label'), 'ri');
+  close();
+  expect((await child(0)).labels).toEqual(['ri']);
+  await user.clear(field('Progress'));
+  await user.type(field('Progress'), '5');
+  close();
+  expect((await child(0)).extensions![0]!.content).toMatchObject({ progress: 0.05 });
+  fireEvent.keyDown(field('Due'), { key: '2' });
+  fireEvent.change(field('Due'), { target: { value: '2027-03-02' } });
+  expect((await child(0)).extensions![0]!.content).not.toHaveProperty('due');
+  close();
+  expect((await child(0)).extensions![0]!.content).toHaveProperty('due');
+  expect(field('Due')).toHaveValue('2027-03-02');
+});

@@ -1,4 +1,4 @@
-import { openXmind, saveXmind, updateOf, type Workbook } from '@mindmap/core';
+import { nameWith, openXmind, saveXmind, updateOf, type Workbook } from '@mindmap/core';
 import { contentOf, fingerprintOf, newDraftId, type Draft, type Drafts } from './drafts.ts';
 import { folderOf, inFolder, nameOf } from './route.ts';
 import { ServerError, type Server } from './server.ts';
@@ -300,7 +300,7 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
 
 /** Adds a map that cannot be saved at `path` next to it, and gives the new path. */
 export async function addCopy(server: Pick<Server, 'create'>, path: string, workbook: Workbook): Promise<string> {
-  const name = `${nameOf(path)} (my changes).xmind`;
+  const name = nameWith(nameOf(path), ' (my changes)', '.xmind');
   const bytes = saveXmind(workbook);
   const copy = await server.create(inFolder(folderOf(path), name), bytes).catch((error: unknown) => {
     // The folder may be gone together with the map.

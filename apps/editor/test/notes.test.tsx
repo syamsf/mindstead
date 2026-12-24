@@ -240,3 +240,18 @@ test('says when a note holds more than can be shown, and shows notes on the map'
   expect(topic('a')).toHaveTextContent('text');
   expect((await child(0)).notesDisplay).toBe('block');
 });
+
+test('pasting something without text leaves the selected text alone', async () => {
+  const user = userEvent.setup();
+  await openMap(t('root', noted('a', 'old')));
+  await user.click(topic('a'));
+  field().focus();
+  getSelection()!.selectAllChildren(field());
+  const paste = (contents: Record<string, string>) =>
+    fireEvent.paste(field(), { clipboardData: { files: [], getData: (type: string) => contents[type] ?? '' } });
+  paste({});
+  paste({ 'text/html': '<img src="x.png">' });
+  expect(field()).toHaveTextContent(/^old$/);
+  paste({ 'text/plain': 'new' });
+  expect(field()).toHaveTextContent(/^new$/);
+});

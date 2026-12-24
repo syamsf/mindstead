@@ -48,7 +48,8 @@ export function Panel({ children, files, links, equations, noteField, groups, pa
   const isMouse = useRef(false);
   const chooses = (target: EventTarget) =>
     target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === 'checkbox');
-  const chosen = nodes.map(node => node.key).join(' ');
+  // With the ids, because the topic that takes the place of a deleted one has its key.
+  const chosen = nodes.map(({ key, topic }) => `${key} ${topic.id}`).join(' ');
   const brackets = groups.filter(({ leadsTo }) => leadsTo !== null && nodes.some(node => node.key === leadsTo));
   return (
     <aside

@@ -3,10 +3,10 @@ import { chmod, copyFile, link, lstat, mkdir, open, readdir, readFile, rename, r
 import type { Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { applyUpdate, isXmind, XmindError } from '@mindmap/core';
-import { copyName, isMapName, isNewName, isPath, numbered } from './names.ts';
+import { copyName, isMapName, isNewName, isPath, isTooLong, numbered } from './names.ts';
 import { createPainter } from './pictures.ts';
 
-export type StoreErrorCode = 'bad-path' | 'missing' | 'exists' | 'conflict' | 'not-a-map';
+export type StoreErrorCode = 'bad-path' | 'too-long' | 'missing' | 'exists' | 'conflict' | 'not-a-map';
 
 export class StoreError extends Error {
   readonly code: StoreErrorCode;
@@ -84,6 +84,7 @@ export async function openStore(root: string, now: () => Date = () => new Date()
 
   /** Where something new would go. Its folder must exist. */
   async function newPlace(path: string): Promise<string> {
+    if (isPath(path) && isTooLong(basename(path))) throw new StoreError('too-long');
     if (!isPath(path) || !isNewName(basename(path))) throw new StoreError('bad-path');
     const folder = dirname(path);
     if (folder === '.') return join(root, path);
@@ -98,12 +99,13 @@ export async function openStore(root: string, now: () => Date = () => new Date()
     return { bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length), version: versionOf(bytes) };
   }
 
-  async function add(path: string, bytes: Uint8Array): Promise<{ path: string; version: string }> {
+  /** `nameOf` gives the names to try, until one is free. */
+  async function add(path: string, bytes: Uint8Array, nameOf = numbered): Promise<{ path: string; version: string }> {
     if (!isMapName(path)) throw new StoreError('bad-path');
-    const temporary = await writeTemporary(dirname(await newPlace(path)), bytes);
+    const temporary = await writeTemporary(dirname(await newPlace(nameOf(path, 1))), bytes);
     try {
       for (let number = 1; ; number++) {
-        const candidate = numbered(path, number);
+        const candidate = nameOf(path, number);
         if (!(await putNew(temporary, await newPlace(candidate)))) continue;
         await syncFolder(dirname(temporary));
         return { path: candidate, version: versionOf(bytes) };
@@ -197,7 +199,7 @@ export async function openStore(root: string, now: () => Date = () => new Date()
     duplicate: path =>
       oneAtATime(async () => {
         const { place } = await findMap(path);
-        return (await add(copyName(path), await readFile(place))).path;
+        return (await add(path, await readFile(place), copyName)).path;
       }),
 
     createFolder: path =>

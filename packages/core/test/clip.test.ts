@@ -1,7 +1,7 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { expect, test } from 'vitest';
 import { openXmind, type Sheet, type Topic, type Workbook } from '../src/index.ts';
-import { copyTopics, pasteTopics, textToTopics, topicsToText, withNewIds } from '../src/edit/clip.ts';
+import { copyTopics, pasteTopics, readTopics, topicsToText, withNewIds } from '../src/edit/clip.ts';
 import { rawChildren, topicAt } from '../src/topic/path.ts';
 import { deepFreeze, fixture } from './helpers.ts';
 
@@ -148,7 +148,7 @@ test('an unreadable manifest is left alone', () => {
 });
 
 test('reads indented text', () => {
-  const read = (text: string) => textToTopics(text).map(outline).join(' + ');
+  const read = (text: string) => readTopics(text).topics.map(outline).join(' + ');
   expect(read('a\n\tb\n\t\tc\n\td\ne')).toBe('a(b(c) d) + e');
   expect(read('a\n  b\n    c\n  d\r\ne')).toBe('a(b(c) d) + e');
   expect(read('- a\n    * b\n\n    • c d  \n')).toBe('a(b c d)');
@@ -156,14 +156,14 @@ test('reads indented text', () => {
   expect(read('\t\ta\n\t\t\tb\n\tc')).toBe('a(b) + c');
   expect(read('  \n\n')).toBe('');
   expect(read('-5 degrees')).toBe('-5 degrees');
-  expect(textToTopics('a')[0]).toEqual({ id: expect.any(String), title: 'a' });
-  expect(textToTopics('x\n'.repeat(6000))).toHaveLength(5000);
+  expect(readTopics('a').topics[0]).toEqual({ id: expect.any(String), title: 'a' });
+  expect(readTopics('x\n'.repeat(6000)).topics).toHaveLength(5000);
 });
 
 test('writes topics as indented text and reads them back', () => {
   const topics: Topic[] = [{ title: 'a', children: { attached: [{ title: 'two\nlines', children: { attached: [{ title: 'c' }] } }, { title: 'd' }] } }, { title: 'e' }];
   expect(topicsToText(topics)).toBe('a\n\ttwo lines\n\t\tc\n\td\ne');
-  expect(textToTopics(topicsToText(topics)).map(outline)).toEqual(['a(two lines(c) d)', 'e']);
+  expect(readTopics(topicsToText(topics)).topics.map(outline)).toEqual(['a(two lines(c) d)', 'e']);
 });
 
 test('copies a real branch between real files', () => {
@@ -178,12 +178,20 @@ test('copies a real branch between real files', () => {
 test('long runs of spaces do not take long', () => {
   const spaces = ' '.repeat(40_000);
   const start = performance.now();
-  expect(textToTopics(`a${spaces}b${spaces}`)[0]!.title).toBe(`a${spaces}b`);
+  expect(readTopics(`a${spaces}b${spaces}`).topics[0]!.title).toBe(`a${spaces}b`);
   expect(topicsToText([{ title: `a${spaces}b` }])).toBe(`a${spaces}b`);
   expect(performance.now() - start).toBeLessThan(200);
 });
 
 test('every kind of line end separates topics', () => {
-  expect(textToTopics('one\nfirst\u2028second\u2029third\r\nfour').map(topic => topic.title)).toEqual(['one', 'first', 'second', 'third', 'four']);
+  expect(readTopics('one\nfirst\u2028second\u2029third\r\nfour').topics.map(topic => topic.title)).toEqual(['one', 'first', 'second', 'third', 'four']);
   expect(topicsToText([{ title: 'one \r\n two\u2028three' }])).toBe('one two three');
+});
+
+test('text for more than 5,000 topics says that it was cut', () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => `t${i}`).join('\n');
+  expect(readTopics(`${lines(5_000)}\n \n`)).toMatchObject({ topics: { length: 5_000 }, isCut: false });
+  const { topics, isCut } = readTopics(lines(5_001));
+  expect([topics.length, isCut]).toEqual([5_000, true]);
+  expect(readTopics('x'.repeat(1_000_001)).isCut).toBe(true);
 });

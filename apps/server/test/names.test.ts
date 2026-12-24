@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isMapName, isNewName, isPath, numbered } from '../src/names.ts';
+import { isMapName, isNewName, isPath, numbered, copyName } from '../src/names.ts';
 
 const cafe = 'Caf\u00e9';
 
@@ -27,4 +27,13 @@ test('knows maps by their ending', () => {
 test('numbers go before the ending', () => {
   expect(numbered('Work/v1.2.xmind', 1)).toBe('Work/v1.2.xmind');
   expect(numbered('Work/v1.2.xmind', 3)).toBe('Work/v1.2 3.xmind');
+});
+
+test('added words and numbers fit into the longest name', () => {
+  const longest = `${'é'.repeat(124)}x.xmind`;
+  expect(Buffer.byteLength(longest)).toBe(255);
+  for (const name of [numbered(`Work/${longest}`, 12), copyName(`Work/${longest}`)]) {
+    expect(Buffer.byteLength(name.slice('Work/'.length))).toBeLessThanOrEqual(255);
+    expect(name).toMatch(/^Work\/é+ (12|copy)\.xmind$/);
+  }
 });

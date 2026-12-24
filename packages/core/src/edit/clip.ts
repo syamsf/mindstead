@@ -122,18 +122,22 @@ export function onOneLine(title: string): string {
   return lines.length === 1 ? title : lines.map(line => line.trim()).filter(Boolean).join(' ');
 }
 
-/** Topics from text in which deeper lines are indented further, by tabs or spaces. */
-export function textToTopics(text: string): Topic[] {
+/** Topics from text in which deeper lines are indented further, by tabs or spaces. `isCut` says whether it holds more than is taken. */
+export function readTopics(text: string): { topics: Topic[]; isCut: boolean } {
   const top: Topic[] = [];
   /** The topics the next line can go beneath, outermost first. */
   const open: { indent: number; children: Topic[]; topic: Topic }[] = [];
   let count = 0;
+  let isCut = text.length > MAX_TEXT;
   for (const line of text.slice(0, MAX_TEXT).split(LINE_END)) {
     // The title is not part of the pattern: matching up to its trailing spaces would be very slow for long lines.
     const [start, space] = /^(\s*)(?:[-*•]\s+)?/.exec(line) as unknown as [string, string];
     const title = line.slice(start.length).trimEnd();
     if (title === '') continue;
-    if (++count > MAX_TOPICS) break;
+    if (++count > MAX_TOPICS) {
+      isCut = true;
+      break;
+    }
     const indent = [...space].reduce((width, character) => width + (character === '\t' ? 4 : 1), 0);
     while (open.length > 0 && open.at(-1)!.indent >= indent) open.pop();
 
@@ -147,5 +151,5 @@ export function textToTopics(text: string): Topic[] {
     }
     open.push({ indent, children: [], topic });
   }
-  return top;
+  return { topics: top, isCut };
 }

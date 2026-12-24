@@ -1,7 +1,8 @@
+import { bytesIn, MAX_NAME_BYTES, nameWith } from '@mindmap/core';
+
 /* Paths are relative to the maps folder and separated by '/'. Maps include their '.xmind' ending. */
 
 const MAP_ENDING = /\.xmind$/i;
-const MAX_BYTES = 255; // what common file systems allow for one name
 
 export const isMapName = (path: string) => MAP_ENDING.test(path);
 
@@ -17,15 +18,24 @@ export function isPath(path: string): boolean {
 
 /** New names must also work on other systems, since maps are often copied there. */
 export function isNewName(name: string): boolean {
-  return isUsable(name) && !/[ .]$/.test(name) && Buffer.byteLength(name) <= MAX_BYTES;
+  return isUsable(name) && !/[ .]$/.test(name) && !isTooLong(name);
 }
+
+export const isTooLong = (name: string) => bytesIn(name) > MAX_NAME_BYTES;
 
 /** 'Plan.xmind' -> 'Plan 2.xmind'. The first one has no number. */
 export function numbered(path: string, number: number): string {
-  return number === 1 ? path : path.replace(MAP_ENDING, ending => ` ${number}${ending}`);
+  return number === 1 ? path : withSuffix(path, ` ${number}`);
 }
 
-/** 'Plan.xmind' -> 'Plan copy.xmind' */
-export function copyName(path: string): string {
-  return path.replace(MAP_ENDING, ending => ` copy${ending}`);
+/** 'Plan.xmind' -> 'Plan copy.xmind', then 'Plan copy 2.xmind' */
+export function copyName(path: string, number = 1): string {
+  return withSuffix(path, number === 1 ? ' copy' : ` copy ${number}`);
+}
+
+/** Shortens names that would become too long. */
+function withSuffix(path: string, suffix: string): string {
+  const start = path.lastIndexOf('/') + 1;
+  const ending = MAP_ENDING.exec(path)?.[0] ?? '';
+  return path.slice(0, start) + nameWith(path.slice(start, path.length - ending.length), suffix, ending);
 }

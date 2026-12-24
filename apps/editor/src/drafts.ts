@@ -49,11 +49,42 @@ export function newDraftId(): string {
   return [...crypto.getRandomValues(new Uint32Array(4))].map(part => part.toString(36)).join('');
 }
 
+/** Calls `onDone` with the files of a draft, or with null if one is not there. */
+function readAll(files: IDBObjectStore, { id, names }: Stored, onDone: (entries: Workbook['entries'] | null) => void): void {
+  if (!names) {
+    const request = files.get(id);
+    request.onsuccess = () => onDone((request.result as Workbook['entries'] | undefined) ?? null);
+    return;
+  }
+  const found = new Map<string, Uint8Array | undefined>();
+  const finish = () => onDone([...found.values()].includes(undefined) ? null : (Object.fromEntries(found) as Workbook['entries']));
+  if (names.length === 0) return finish();
+  let left = names.length;
+  for (const name of names) {
+    found.set(name, undefined); // in the order of the map
+    const request = files.get([id, name]);
+    request.onsuccess = () => {
+      found.set(name, request.result as Uint8Array | undefined);
+      if (--left === 0) finish();
+    };
+  }
+}
+
+function deleteAll(drafts: IDBObjectStore, files: IDBObjectStore, { id, names }: Stored): void {
+  drafts.delete(id);
+  files.delete(id);
+  for (const name of names ?? []) files.delete([id, name]);
+}
+
 const NAME = 'mindmap';
 /** How long other tabs have to say which drafts are theirs. */
 const PATIENCE = 200;
 
-type Stored = Omit<Draft, 'workbook'> & { content: string };
+/**
+ * `names` are those of the files, each of which is kept by itself under the key [id, name].
+ * Without `names`, an earlier version of the app wrote it, which kept all files together under the id.
+ */
+type Stored = Omit<Draft, 'workbook'> & { content: string; names?: string[] };
 
 export function openDrafts(): Drafts {
   const own = new Set<string>();
@@ -135,17 +166,14 @@ export function openDrafts(): Drafts {
           request.onsuccess = () => {
             const stored = request.result as Stored | undefined;
             if (!stored) return; // another tab was faster
-            const contents = files.get(id);
-            contents.onsuccess = () => {
-              const entries = contents.result as Workbook['entries'] | undefined;
+            readAll(files, stored, entries => {
               if (!entries) return console.warn('A draft without its files is left alone', id);
-              const { content, ...draft } = stored;
-              drafts.put({ ...stored, id: newId });
-              files.put(entries, newId);
-              drafts.delete(id);
-              files.delete(id);
+              const { content, names: _, ...draft } = stored;
+              deleteAll(drafts, files, stored);
+              drafts.put({ ...stored, id: newId, names: Object.keys(entries) });
+              for (const [name, bytes] of Object.entries(entries)) files.put(bytes, [newId, name]);
               claimed.push({ ...draft, id: newId, workbook: { sheets: parseKeeping(content) as Sheet[], entries } });
-            };
+            });
           };
         }
       });
@@ -165,16 +193,21 @@ export function openDrafts(): Drafts {
   return {
     async put({ workbook, ...draft }) {
       own.add(draft.id);
-      const stored: Stored = { ...draft, content: contentOf(workbook) };
-      const isNew = written.get(draft.id) !== workbook.entries;
+      const { entries } = workbook;
+      const before = written.get(draft.id) ?? {};
+      const stored: Stored = { ...draft, content: contentOf(workbook), names: Object.keys(entries) };
+      if (before !== entries) written.set(draft.id, {}); // until this has worked, nothing is certain
       await inOneStep((drafts, files) => {
+        // All may be gone, for instance when the person has cleared the browser's storage.
+        const count = drafts.count(draft.id);
+        count.onsuccess = () => {
+          const there = count.result === 0 ? {} : before;
+          for (const [name, bytes] of Object.entries(entries)) if (there[name] !== bytes) files.put(bytes, [draft.id, name]);
+          for (const name of Object.keys(there)) if (!Object.hasOwn(entries, name)) files.delete([draft.id, name]);
+        };
         drafts.put(stored);
-        if (isNew) return void files.put(workbook.entries, draft.id);
-        // They may be gone, for instance when the person has cleared the browser's storage.
-        const count = files.count(draft.id);
-        count.onsuccess = () => count.result === 0 && files.put(workbook.entries, draft.id);
       });
-      written.set(draft.id, workbook.entries);
+      written.set(draft.id, entries);
     },
 
     async remove({ id, changed }) {
@@ -183,8 +216,7 @@ export function openDrafts(): Drafts {
         request.onsuccess = () => {
           const stored = request.result as Stored | undefined;
           if (!stored || stored.changed > changed) return;
-          drafts.delete(id);
-          files.delete(id);
+          deleteAll(drafts, files, stored);
           written.delete(id);
         };
       });

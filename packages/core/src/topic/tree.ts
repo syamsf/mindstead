@@ -41,8 +41,9 @@ export function allTopics(sheet: Sheet, root = 'r'): Topic[] {
 
 /** How many topics a collapsed topic hides. Its own callouts stay in view. */
 export function countHidden(topic: Topic): number {
-  const countAll = ({ topic }: { topic: Topic }): number => childrenOf(topic).reduce((sum, child) => sum + countAll(child), 1);
-  return childrenOf(topic).reduce((sum, child) => sum + (child.list === 'callout' ? 0 : countAll(child)), 0);
+  const hidden = childrenOf(topic).filter(({ list }) => list !== 'callout');
+  for (const child of hidden) for (const beneath of childrenOf(child.topic)) hidden.push(beneath); // the list grows while it is walked
+  return hidden.length;
 }
 
 /** `isCutOff` says whether a relationship leads from this topic to something that is not shown. */

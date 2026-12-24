@@ -180,3 +180,11 @@ test('a slash in a name is refused, since it would mean a folder', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('/');
   expect(server.maps.size).toBe(2);
 });
+
+test('says when a name is too long', async () => {
+  await startWithMaps('Plan.xmind');
+  await user.click(button('New folder'));
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'é'.repeat(128) } });
+  await user.type(screen.getByLabelText('Name'), '{Enter}');
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^This name is too long\.$/);
+});

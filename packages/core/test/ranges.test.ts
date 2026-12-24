@@ -86,3 +86,12 @@ test('surviving ranges are in bounds and cover every member that stayed', async 
     { numRuns: 500 },
   );
 });
+
+test('ranges beyond the list cannot come alive around topics that are added', () => {
+  const next = rearrange(parent('(4,5)'), [a, b, c, d, x], new Set());
+  expect(ranges(next)).toEqual([undefined, undefined]);
+  expect(next.children!.summary).toEqual([{ id: 't', title: 'sum' }]); // it was in view, and stays
+  const fewer = rearrange(parent('(4,5)'), [a, b, c], new Set());
+  expect(ranges(fewer)).toEqual(['(4,5)', '(4,5)']);
+  for (const other of ['master', 'odd']) expect(ranges(rearrange(parent(other), [a, b, c, d, x], new Set()))).toEqual([other, other]);
+});

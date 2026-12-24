@@ -201,7 +201,9 @@ export function NoteField({ ref, blocks, onChange }: Props) {
     readSelection();
     if (event.type === 'paste') {
       const { blocks: pasted } = readHtml(data.getData('text/html'));
-      return apply(insertBlocks(note.current, pasted.length > 0 ? pasted : readText(data.getData('text/plain'))));
+      const text = data.getData('text/plain');
+      if (pasted.length === 0 && text === '') return; // such as a picture, which takes the place of nothing
+      return apply(insertBlocks(note.current, pasted.length > 0 ? pasted : readText(text)));
     }
     const { from, to } = note.current;
     if (isSamePoint(from, to)) return;
