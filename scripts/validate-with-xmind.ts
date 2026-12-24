@@ -32,8 +32,10 @@ import {
   setLayout,
   setPartStyle,
   setPartTitle,
+  setTheme,
   setTitle,
   startHistory,
+  THEMES,
   topicAt,
   withEdit,
   type Edit,
@@ -136,6 +138,12 @@ function arranged(workbook: Workbook): Workbook {
   return { ...workbook, sheets };
 }
 
+/** The first sheet in every theme. */
+function themed(workbook: Workbook): Workbook {
+  const sheets = THEMES.map(({ id, name }) => ({ ...setTheme(duplicateSheet(startHistory(workbook).present, 0)!.workbook.sheets[1]!, id)!.sheet, title: name }));
+  return { ...workbook, sheets };
+}
+
 /** The first topic that a summary covers. */
 function summarizedKey(topic: Topic, key: string): string | null {
   const range = /^\((\d+),\d+\)$/.exec(String((topic.summaries as { range?: string }[] | undefined)?.[0]?.range));
@@ -175,9 +183,11 @@ for (const name of SAMPLES) {
   report(fresh.length === 0, `${name}, edited: ${fresh.length} new kinds of error`);
   for (const error of fresh) console.log(error);
 
-  const laidOut = save('layouts', arranged(workbook)).filter(error => !known.has(kindOf(error)));
-  report(laidOut.length === 0, `${name}, in every layout: ${laidOut.length} new kinds of error`);
-  for (const error of laidOut) console.log(error);
+  for (const [what, sheets] of Object.entries({ layout: arranged(workbook), theme: themed(workbook) })) {
+    const errors = save(`${what}s`, sheets).filter(error => !known.has(kindOf(error)));
+    report(errors.length === 0, `${name}, in every ${what}: ${errors.length} new kinds of error`);
+    for (const error of errors) console.log(error);
+  }
 
   const groups = Object.entries({ branch: workbook, 'branch with groups': grouped(workbook) });
   for (const [what, from] of groups) {

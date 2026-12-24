@@ -1,7 +1,7 @@
-import { buildScene, layoutAt, setLayout, type LayoutName, type Scene, type Topic } from '@mindmap/core';
-import { useRef, type KeyboardEvent } from 'react';
+import { buildScene, layoutAt, setLayout, type LayoutName, type MeasureText, type Scene, type Topic } from '@mindmap/core';
 import type { SectionProps } from '../Panel.tsx';
 import { common } from './fields.tsx';
+import { Pictures } from './Pictures.tsx';
 import { Section } from './Section.tsx';
 
 interface Choice {
@@ -18,7 +18,6 @@ const ALIKE: Choice[] = [
 const OF_MAP: Choice[] = [{ value: 'balanced', name: 'Balanced' }, { value: 'logicRight', name: 'Logic right' }, { value: 'logicLeft', name: 'Logic left' }, ...ALIKE];
 /** The side of a branch depends on where it is, so there is only one logic chart. */
 const OF_BRANCH: Choice[] = [{ value: null, name: 'Automatic' }, { value: 'logicRight', name: 'Logic chart' }, ...ALIKE];
-const COLUMNS = 3;
 
 interface PickerProps {
   /** Undefined if the topics differ. */
@@ -27,33 +26,9 @@ interface PickerProps {
   isBranch: boolean;
 }
 
-/** Arrow keys only move the focus, because every choice is a step to undo. */
-export function LayoutPicker({ value, onChoose, isBranch }: PickerProps) {
-  const grid = useRef<HTMLDivElement>(null);
-  const choices = isBranch ? OF_BRANCH : OF_MAP;
-  const stop = Math.max(0, choices.findIndex(choice => choice.value === value));
-
-  function onKeyDown(event: KeyboardEvent) {
-    const buttons = [...grid.current!.querySelectorAll('button')];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const [step, down] = [{ ArrowRight: 1, ArrowLeft: -1 }[event.key], { ArrowDown: COLUMNS, ArrowUp: -COLUMNS }[event.key]];
-    const next = step ? buttons.at((at + step) % buttons.length) : down ? buttons[at + down] : { Home: buttons[0], End: buttons.at(-1) }[event.key];
-    if (!step && !down && !next) return;
-    event.preventDefault();
-    next?.focus();
-  }
-
-  return (
-    <div ref={grid} role="radiogroup" aria-label="Layout" className="pictures" onKeyDown={onKeyDown}>
-      {choices.map((choice, i) => (
-        <button key={choice.name} type="button" role="radio" aria-checked={choice.value === value} tabIndex={i === stop ? 0 : -1} onClick={() => onChoose(choice.value)}>
-          <Picture layout={choice.value} />
-          <span>{choice.name}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
+export const LayoutPicker = ({ value, onChoose, isBranch }: PickerProps) => (
+  <Pictures label="Layout" choices={isBranch ? OF_BRANCH : OF_MAP} value={value} onChoose={onChoose} picture={layout => <Picture layout={layout} />} />
+);
 
 /** The layout of these topics. The whole map is one of them if 'r' is among the keys. */
 export function LayoutSection({ sheet, keys, onLayout }: Pick<SectionProps, 'sheet'> & { keys: string[]; onLayout: (change: Parameters<SectionProps['onEdit']>[0]) => void }) {
@@ -74,7 +49,9 @@ export function LayoutSection({ sheet, keys, onLayout }: Pick<SectionProps, 'she
   );
 }
 
-const sample = (...counts: number[]): Topic => ({ title: 'mm', children: { attached: counts.map(count => ({ title: 'mm', children: { attached: Array(count).fill({ title: 'mm' }) } })) } });
+/** A center with as many topics around it as there are numbers, each with that many subtopics. */
+export const sample = (...counts: number[]): Topic => ({ title: 'mm', children: { attached: counts.map(count => ({ title: 'mm', children: { attached: Array(count).fill({ title: 'mm' }) } })) } });
+export const estimate: MeasureText = (text, font) => text.length * font.size * 0.8;
 /** The two that would be too wide or too high to recognize have fewer levels or topics. */
 const SAMPLES: Partial<Record<LayoutName, Topic>> = { balanced: sample(0, 0, 0, 0, 0, 0), tree: sample(1, 1) };
 const drawn = new Map<LayoutName, Scene>();
@@ -85,7 +62,7 @@ function sampleIn(layout: LayoutName): Scene {
   if (!scene) {
     const plain = { rootTopic: SAMPLES[layout] ?? sample(1, 1, 1) };
     const { sheet } = setLayout(plain, ['r'], layout) ?? { sheet: plain };
-    drawn.set(layout, (scene = buildScene(sheet, (text, font) => text.length * font.size * 0.8)));
+    drawn.set(layout, (scene = buildScene(sheet, estimate)));
   }
   return scene;
 }

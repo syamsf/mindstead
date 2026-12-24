@@ -623,7 +623,14 @@ p.problem {
   height: 38px;
 }
 
-.pictures path {
+.pictures .theme-picture {
+  width: 64px;
+  height: 42px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.pictures svg:not(.theme-picture) path {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.2px;

@@ -10,6 +10,7 @@ import { LinkSection, type LinkActions } from './panel/LinkSection.tsx';
 import { NoteSection } from './panel/NoteSection.tsx';
 import { SheetSection } from './panel/SheetSection.tsx';
 import { StyleSection } from './panel/StyleSection.tsx';
+import { ThemeSection } from './panel/ThemePicker.tsx';
 
 export interface SectionProps {
   sheet: Sheet;
@@ -61,6 +62,7 @@ export function Panel({ children, files, links, equations, noteField, groups, pa
       {isAboutSheet && (
         <>
           <LayoutSection sheet={sheet} keys={[root]} onLayout={onLayout} />
+          <ThemeSection {...props} />
           <SheetSection {...props} />
         </>
       )}

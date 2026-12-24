@@ -40,11 +40,11 @@ const map = () => t('root', t('a', t('a1'), t('a2')), t('b', t('b1')), t('c'));
 test('with nothing selected, the panel is about the sheet', async () => {
   const user = userEvent.setup();
   await openMap(map());
-  expect(sections()).toEqual(['Layout', 'Background', 'Highlight']);
+  expect(sections()).toEqual(['Layout', 'Theme', 'Background', 'Highlight']);
   await user.click(topic('a'));
   expect(screen.queryByRole('complementary', { name: 'Sheet options' })).toBeNull();
   await user.click(empty());
-  expect(sections()).toEqual(['Layout', 'Background', 'Highlight']);
+  expect(sections()).toEqual(['Layout', 'Theme', 'Background', 'Highlight']);
   expect(names()).toEqual(['Balanced', 'Logic right', 'Logic left', 'Org chart', 'Tree', 'Timeline', 'Fishbone']);
   expect(current()).toEqual(['Balanced']);
 });
@@ -180,4 +180,50 @@ test('the background can be chosen and given back to the theme', async () => {
   await user.click(screen.getByRole('button', { name: 'Undo' })); // one visit to the color picker
   expect(field()).toHaveValue('#ffffff');
   expect(canUndo()).toBe(false);
+});
+
+const themes = () => within(panel().getByRole('radiogroup', { name: 'Theme' }));
+const theme = (name: string) => themes().getByRole('radio', { name });
+
+test('a theme changes how everything looks, as one step to undo, and moves nothing out of view', async () => {
+  const user = userEvent.setup();
+  await openMap(map());
+  expect(sections()).toEqual(['Layout', 'Theme', 'Background', 'Highlight']);
+  expect(themes().getAllByRole('radio').map(each => each.textContent)).toEqual(['Classic', 'Paper', 'Slate', 'Meadow', 'Harbor', 'Ember', 'Mono', 'Candy']);
+  expect(themes().queryByRole('radio', { checked: true })).toBeNull();
+  await user.click(theme('Slate'));
+  expect(theme('Slate')).toBeChecked();
+  expect(document.querySelector<SVGElement>('svg.map')!.style.background).toBe('rgb(31, 38, 48)');
+  expect(panel().getByLabelText('Background color')).toHaveValue('#1f2630');
+  await user.keyboard(undo);
+  expect(themes().queryByRole('radio', { checked: true })).toBeNull();
+  expect(canUndo()).toBe(false);
+});
+
+test('the themes are one stop for Tab, and arrow keys move through them', async () => {
+  const user = userEvent.setup();
+  await openMap(map());
+  theme('Classic').focus();
+  await user.keyboard('{ArrowRight}{ArrowDown}');
+  expect(theme('Harbor')).toHaveFocus();
+  await user.keyboard(' ');
+  expect(theme('Harbor')).toBeChecked();
+  expect(themes().getAllByRole('radio').filter(each => each.tabIndex === 0)).toEqual([theme('Harbor')]);
+});
+
+test('says when the text of some topics cannot be read on a theme, and can put it right', async () => {
+  const user = userEvent.setup();
+  const own = { ...t('a'), style: { properties: { 'fo:color': '#222222', 'fill-pattern': 'none', 'fo:font-size': '20pt' } } };
+  await openMap(t('root', own));
+  const hint = 'Some topics have colors of their own that are hard to read on this theme.';
+  expect(panel().queryByText(hint)).toBeNull();
+  await user.click(theme('Slate'));
+  expect(panel().getByText(hint)).toBeVisible();
+  await user.click(panel().getByRole('button', { name: 'Reset those' }));
+  expect(panel().queryByText(hint)).toBeNull();
+  expect((await saved()).rootTopic.children!.attached![0]!.style!.properties).toEqual({ 'fill-pattern': 'none', 'fo:font-size': '20pt' });
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(panel().getByText(hint)).toBeVisible();
+  await user.click(theme('Paper'));
+  expect(panel().queryByText(hint)).toBeNull();
 });

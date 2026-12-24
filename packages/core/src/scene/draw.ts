@@ -169,7 +169,7 @@ const group = (children: Drawn[], hint?: string): Drawn => ({ tag: 'g', attribut
 function drawNote({ box, size, style }: SceneNode, scene: Surroundings): Drawn[] {
   if (!size.note) return [];
   const { lines, x, y, lineHeight } = size.note;
-  const color = mix(style.textColor, style.fill ?? scene.background, 0.75);
+  const color = mix(style.textColor, style.fill ?? scene.background, 0.85);
   return [group(lines.map((text, i) => note(text.replace(/^ +/, spaces => '\u00a0'.repeat(spaces.length)), box.x + x, box.y + y + i * lineHeight, NOTE_FONT, color)))];
 }
 
