@@ -20,20 +20,29 @@ async function photos(page: Page): Promise<Record<string, Uint8Array>> {
   return Object.fromEntries(made.map((text, i) => [`resources/${i}.${i % 2 === 0 ? 'png' : 'jpg'}`, new Uint8Array(Buffer.from(text, 'base64'))]));
 }
 /** 1,000 topics with a bit of everything, and 33 summary topics. */
-async function everything(page: Page) {
+async function everything(page: Page, structureClass?: string) {
   await page.goto('/');
   const files = await photos(page);
-  return built([{ title: 'S', ...thousandWithEverything(Object.keys(files)) }], 'Everything.xmind', files);
+  const { rootTopic, relationships } = thousandWithEverything(Object.keys(files));
+  return built([{ title: 'S', rootTopic: { ...rootTopic, structureClass }, relationships }], 'Everything.xmind', files);
 }
 const COUNT = 1033;
+const LAYOUTS = {
+  balanced: undefined,
+  org: 'org.xmind.ui.org-chart.down',
+  tree: 'org.xmind.ui.tree.right',
+  timeline: 'org.xmind.ui.timeline.horizontal',
+  fishbone: 'org.xmind.ui.fishbone.leftHeaded',
+};
 
-test('1,000 topics open within 2 seconds', async ({ page }) => {
-  const address = await upload(page, await everything(page));
+for (const [layout, structure] of Object.entries(LAYOUTS)) test(`1,000 topics open within 2 seconds: ${layout}`, async ({ page }) => {
+  const address = await upload(page, await everything(page, structure));
   const start = Date.now();
   await page.goto(address);
   await expect(page.locator('[data-key]')).toHaveCount(COUNT);
   await expect(page.getByText('Topic.8.9.9', { exact: true })).toBeVisible();
   const time = Date.now() - start;
+  console.log(layout, { open: time });
   expect(time).toBeLessThan(2000);
 });
 
@@ -58,8 +67,8 @@ async function timeOf(page: Page, keys: string[]): Promise<number> {
   return times.toSorted((a, b) => a - b)[Math.floor(times.length / 2)]!;
 }
 
-test('with 1,000 topics, every key shows its result within 100 ms', async ({ page }) => {
-  await open(page, await everything(page));
+for (const [layout, structure] of Object.entries(LAYOUTS)) test(`with 1,000 topics, every key shows its result within 100 ms: ${layout}`, async ({ page }) => {
+  await open(page, await everything(page, structure));
   await expect(page.getByRole('tree')).toBeVisible();
   await topic(page, 'Topic.4').click();
   const times: Record<string, number> = {};
@@ -83,7 +92,7 @@ test('with 1,000 topics, every key shows its result within 100 ms', async ({ pag
     await expect(page.locator('.save-state')).toHaveText('Saved');
   }
   times.saving = Math.max(0, ...(await page.evaluate(() => (window as unknown as { busy: number[] }).busy)));
-  console.log(times);
+  console.log(layout, times);
   for (const time of Object.values(times)) expect(time).toBeLessThanOrEqual(100);
 });
 

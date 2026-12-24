@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { centerOf, openMap, selected, shape, t, titles, topic } from './helpers.ts';
+import { centerOf, openMap, pasteInto, selected, shape, t, titles, topic } from './helpers.ts';
 
 /** A red picture of this size, made by the browser itself. */
 async function redPng(page: Page, width: number, height: number): Promise<Buffer> {
@@ -62,12 +62,7 @@ test('pictures are chosen, dropped and pasted, resized and kept', async ({ page 
   expect(await selected(page)).toEqual(['two']);
 
   await topic(page, 'three').click();
-  await page.evaluate(data => {
-    const clipboardData = new DataTransfer();
-    clipboardData.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
-    clipboardData.setData('text/html', '<img src="https://example.com/a.png">');
-    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-  }, picture.toString('base64'));
+  await pasteInto(page, { 'text/html': '<img src="https://example.com/a.png">' }, picture);
   await expect(image(page, 'three')).toBeVisible();
 
   await isSaved(page);

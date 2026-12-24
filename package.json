@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit -p packages/core && tsc --noEmit -p apps/server && tsc --noEmit -p apps/editor && tsc --noEmit -p e2e",
     "test:e2e": "playwright test",
     "validate": "node scripts/validate-with-xmind.ts",
-    "check:container": "node scripts/check-container.ts"
+    "check:container": "node scripts/check-container.ts",
+    "check:browsers": "node scripts/check-browsers.ts"
   },
   "engines": {
     "node": ">=24"

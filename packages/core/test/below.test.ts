@@ -155,6 +155,16 @@ test('where lines share a way, those that leave it first are in front', () => {
   expect(orderOf(ORG).slice(0, 2).sort()).toEqual(['r.0', 'r.3']);
 });
 
+test('the lines of one topic stay together, so that a move changes no others in a large map', () => {
+  const branches = [t('a', t('a0'), t('a1'), t('a2')), t('b', t('b0')), t('c', t('c0'), t('c1'))];
+  for (const structureClass of [ORG, TREE, 'org.xmind.ui.timeline.horizontal']) {
+    for (const order of [branches, branches.toReversed()]) {
+      const parents = sceneOf(t('root', ...order), structureClass).edges.map(({ key }) => key.split('.').slice(0, -1).join('.'));
+      expect(parents.filter((parent, i) => parent.startsWith('r.') && parent !== parents[i - 1])).toEqual(['r.0', 'r.1', 'r.2']);
+    }
+  }
+});
+
 test('very deep maps are laid out quickly', () => {
   for (const structureClass of [ORG, TREE]) {
     let topic: Topic = { title: 'end' };

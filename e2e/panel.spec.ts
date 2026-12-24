@@ -83,12 +83,16 @@ const planned = (title: string) => {
   return { ...t(title), extensions: [{ provider: 'org.xmind.ui.task', content: { start, due, duration: 4 * 86_400_000, progress: 0 } }] };
 };
 
-test('typing one date digit by digit leaves the other one alone', async ({ page }) => {
+test('typing one date digit by digit leaves the other one alone', async ({ page, browserName }) => {
   await openMap(page, t('root', planned('a'), t('b')));
   await topic(page, 'a').click();
   const due = panel(page).getByLabel('Due');
   await due.focus();
-  await page.keyboard.type('12252027'); // each part begins with a digit that is a complete month or day too
+  // Each part begins with a digit that is a complete month or day too. Safari does not go on to the next part by itself.
+  for (const [i, part] of ['12', '25', '2027'].entries()) {
+    if (i > 0 && browserName === 'webkit') await page.keyboard.press('Tab');
+    await page.keyboard.type(part);
+  }
   await page.keyboard.press('Enter');
   expect(await dates(page)).toEqual(['2027-03-15', '2027-12-25']);
   await page.keyboard.press('Control+z');
@@ -113,7 +117,8 @@ test('a date that is cleared stays cleared when another topic is clicked', async
   expect(await dates(page)).toEqual(['2027-03-15', '']);
 });
 
-test('moving through the calendar changes nothing until a day is chosen', async ({ page }) => {
+test('moving through the calendar changes nothing until a day is chosen', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'tests cannot reach the calendar of other browsers');
   await openMap(page, t('root', planned('a')));
   await topic(page, 'a').click();
   const due = panel(page).getByLabel('Due');

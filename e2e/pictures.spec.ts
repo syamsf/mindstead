@@ -7,6 +7,8 @@ import type { Input, pictures as Pictures } from './pictures-page.ts';
 
 declare const pictures: typeof Pictures;
 
+test.use({ deviceScaleFactor: 1 });
+
 function inputOf(file: string): Input {
   const { sheets, entries } = openXmind(new Uint8Array(readFileSync(file)));
   const files = Object.entries(entries).map(([name, bytes]) => [name, Buffer.from(bytes).toString('base64')]);
@@ -46,7 +48,7 @@ test('pictures have exactly the size asked for, and nothing is loaded from elsew
   expect(outside).toEqual([]);
 });
 
-for (const file of ['xmind-2026', 'xmind-zen']) test(`a picture of ${file} looks like the screen`, async ({ page }) => {
+for (const file of ['xmind-2026', 'xmind-zen']) test(`a picture of ${file} looks like the screen`, async ({ page, browserName }) => {
   const place = `packages/core/test/fixtures/${file}.xmind`;
   const sheet = inputOf(place);
   await page.setViewportSize({ width: 2600, height: 2400 });
@@ -66,7 +68,7 @@ for (const file of ['xmind-2026', 'xmind-zen']) test(`a picture of ${file} looks
   }, sheet);
   const screenshot = await page.screenshot({ clip: { x, y, width: w, height: h } });
   const different = await page.evaluate(([s, png]) => pictures.difference(s, png), [sheet, screenshot.toString('base64')] as const);
-  expect(different).toBeLessThan(0.0005);
+  expect(different).toBeLessThan(browserName === 'chromium' ? 0.0001 : 0.0005); // the others smooth edges a little differently in pictures
 });
 
 for (const [name, titles] of Object.entries({
@@ -83,7 +85,8 @@ for (const [name, titles] of Object.entries({
   });
 }
 
-test('a size the browser cannot make is noticed', async ({ page }) => {
+test('a size the browser cannot make is noticed', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'it can make this size');
   await openPage(page);
   expect(await page.evaluate(() => pictures.outcome(30_000, 100, 3))).toBe('too large');
   expect(await page.evaluate(() => pictures.largestScale(30_000, 100, 3))).toBe(2);
@@ -136,6 +139,13 @@ test('an SVG image cannot do anything', async ({ page }) => {
   await page.evaluate(code);
   expect((await page.evaluate(png => pictures.firstPixel(png), shot.toString('base64'))).slice(0, 3)).toEqual([0, 255, 0]);
   expect([outside, calls, await page.evaluate(() => 'wasFooled' in window)]).toEqual([[], [], false]);
+});
+
+test('the very first picture has all images in it', async ({ page }) => {
+  await openPage(page);
+  const files = { 'resources/e.svg': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#00ff00"/></svg>').toString('base64') };
+  const sheet = { rootTopic: { title: '', image: { src: 'xap:resources/e.svg' } } } as Sheet;
+  expect(await page.evaluate(input => pictures.shareOf(input, [0, 255, 0]), { sheet, files } as Input)).toBeGreaterThan(0.1);
 });
 
 test('an SVG image with a web page inside is in the exported picture', async ({ page }) => {

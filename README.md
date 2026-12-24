@@ -2,9 +2,9 @@
 
 A self-hosted mind map editor for one person. It uses XMind's `.xmind` files as its own format, so maps can move between the two apps.
 
-**Stage 5 of 6: everything a topic can hold.** It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
+It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
 
-What works now:
+What it does:
 
 - A home page with folders, search and small pictures of the maps, and with new, upload, rename, move, duplicate, download and delete
 - Saving by itself. Without a connection the changes stay in the browser, also after closing the tab, and are sent later
@@ -20,16 +20,19 @@ What works now:
 - Boundaries around topics, summaries of topics, and relationships between any two topics. Callouts from XMind are shown, and their text can be changed
 - Highlighting topics by label, marker or task, and showing one branch alone. Neither changes the file
 - Export as PNG in 1x, 2x or 3x, SVG, PDF, Markdown and `.xmind`: the whole map, selected topics, one file for each main branch, or all sheets. A PDF has a page for each instead. Nothing adds a watermark
-- The file's colors and fonts. Rounded rectangle, rectangle, ellipse and underline shapes are drawn, and other shapes as rounded rectangles
-- Balanced, clockwise and one-sided layouts
+- Seven layouts: balanced, logic chart to the right or left, org chart, tree, timeline and fishbone. Any branch can have one of its own
+- Eight themes, which are written into the file, so that XMind shows them too: Classic, Paper, Slate (dark), Meadow, Harbor, Ember, Mono and Candy
+- Viewing and editing on a phone
 - Everything in a file is kept, including parts the app does not show
 
-Not yet:
+What it does not do:
 
-- Changing layouts and themes
-- Titles with several colors or sizes in them are shown in one. Audio notes appear as a small icon
-- Other layouts, such as fishbone and timeline, are drawn as a balanced map
+- Titles with several colors or sizes in them are shown, but cannot be made here. Changing such a title makes it plain
+- Rounded rectangle, rectangle, ellipse and underline shapes are drawn, and other shapes as rounded rectangles. Hand-drawn and tapered lines are drawn as plain ones. Audio notes appear as a small icon
+- XMind's other layouts, such as matrix, brace or a vertical timeline, are drawn as the closest of the seven, with a notice. The file keeps its own until you choose another
+- Fonts cannot be chosen, and relationships cannot be bent by hand
 - Files made with XMind 8 or earlier, and password-protected files, cannot be opened
+- There are no presentations, Gantt charts, exports to Word or PowerPoint, or shared editing
 
 ## Use it
 
@@ -41,7 +44,7 @@ Not yet:
 | Enter, Shift+Enter | Adds a topic after, or before |
 | Ctrl+Enter | Adds a parent topic |
 | Arrow keys | Select the next topic in that direction |
-| Alt+Up, Alt+Down | Move the topic among its siblings |
+| Alt+Up, Alt+Down, Alt+Left, Alt+Right | Move the topic among its siblings, whichever way they are lined up |
 | Delete or Backspace | Deletes |
 | Ctrl+/ | Collapses or expands |
 | Ctrl+Shift+B | Puts a boundary around the selected topics |
@@ -59,7 +62,15 @@ With the mouse:
 - Drag over empty canvas to select several topics. Shift or Ctrl adds to the selection.
 - Double-click empty canvas to add a floating topic.
 - Click a checkbox on a topic to tick it.
-- Move the map by scrolling, by dragging with Space held or with the middle button, or with a finger. Zoom with Ctrl+scroll or a trackpad pinch.
+- Move the map by scrolling, or by dragging with Space held or with the middle button. Zoom with Ctrl+scroll or a trackpad pinch.
+- Click empty canvas for the layout, the theme and the background of the sheet. With a topic selected, the panel has the layout of its branch.
+
+On a phone or tablet:
+
+- One finger moves the map, two fingers zoom.
+- Tap a topic to select it, and tap it again to edit its title. Tap a checkbox to tick it.
+- Hold a topic for half a second to pick it up and move it.
+- On a phone, the buttons for editing, adding and deleting are at the bottom. "Options" opens the panel, and the menu at the top right has undo, highlighting and export.
 
 ## Run it on your server
 
@@ -126,6 +137,8 @@ The times are in UTC.
 
 ### Good to know
 
+- It is made for and tried in Chrome. The same tests also pass in Firefox and in WebKit, which Safari is made of, except for a few that only Chrome can run: those for fingers, input methods and the calendar. Nobody has tried it in Safari itself yet.
+- In Safari, press Tab to get from the month to the day of a date.
 - Pictures can be at most as large as the browser allows. In Chrome that is 65,535 pixels on a side and 268 million in all. If a map is larger, the app says which size works.
 - Text in a PDF can be selected and searched. A title with letters that the app's own font lacks, such as Chinese, Arabic or emoji, is in it as a sharp picture.
 - An exported branch looks the same as in the whole map. Its styles are written into the file, so a new theme in XMind changes less of it.
@@ -156,6 +169,7 @@ npm test            # unit and page tests
 npm run test:e2e    # in a real browser; needs Google Chrome
 npm run typecheck
 npm run check:container    # builds the image and tries it; needs Docker
+npm run check:browsers     # the browser tests in Firefox and WebKit; needs Docker, and downloads about 2 GB the first time
 npm run validate    # XMind's own validator; needs the `xmind` command and an XMind account
 ```
 

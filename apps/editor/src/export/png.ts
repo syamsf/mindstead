@@ -20,8 +20,9 @@ export async function toPng(picture: Picture, scale: number): Promise<Uint8Array
     // With its full size in the file, the picture is drawn sharp instead of being enlarged.
     const svg = picture.svg.replace(/ width="\d+" height="\d+"/, ` width="${width}" height="${height}"`);
     const context = canvas.getContext('2d')!;
-    await loadFontsIn(svg);
+    const [inside] = await Promise.all([loadPicturesIn(svg), loadFontsIn(svg)]);
     context.drawImage(await load(withMark(svg, scale)), 0, 0, width, height);
+    inside.length = 0; // until here they had to stay in memory
     if (context.getImageData(width - 1, height - 1, 1, 1).data[3] === 0) throw new TooLarge();
     // Around the topics there is only background, so this hides the mark.
     context.putImageData(context.getImageData(width - 4, height - 4, 2, 2), width - 2, height - 2);
@@ -103,6 +104,22 @@ async function loadFontsIn(svg: string): Promise<void> {
         sample.catch(() => samples.delete(rule));
       }
       return sample;
+    }),
+  );
+}
+
+/**
+ * Firefox counts a picture as loaded without waiting for the pictures inside it, and would leave them out.
+ * Those that the page itself has loaded are there at once. One that is broken stays out.
+ */
+async function loadPicturesIn(svg: string): Promise<HTMLImageElement[]> {
+  const addresses = new Set(Array.from(svg.matchAll(/<image [^>]*href="(data:[^"]*)"/g), found => found[1]!));
+  return Promise.all(
+    Array.from(addresses, async address => {
+      const image = new Image();
+      image.src = address;
+      await image.decode().catch(() => {});
+      return image;
     }),
   );
 }

@@ -108,7 +108,7 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
   const nodes = new Map<string, SceneNode>();
   const edges: SceneEdge[] = [];
   const ends = new Map<string, Point>();
-  const sharing: { edge: SceneEdge; way: number }[] = [];
+  const sharing = new Map<string, { edge: SceneEdge; way: number }[]>();
   for (const { parentKey, ...topic } of topics) {
     const node: SceneNode = {
       ...topic,
@@ -132,13 +132,18 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
     }
     const edge = { key: node.key, to: node.key, d: edgePath(parent, node), color: node.style.incomingColor, width: parent.style.lineWidth };
     const { box } = node;
-    if (parent.box.flow === 'row') sharing.push({ edge, way: Math.abs(box.x + box.w / 2 - box.joint!.x) });
-    else if (parent.box.flow === 'list') sharing.push({ edge, way: box.y - box.joint!.y });
-    else edges.push(edge);
+    const isRow = parent.box.flow === 'row';
+    if (!isRow && parent.box.flow !== 'list') {
+      edges.push(edge);
+      continue;
+    }
+    const way = isRow ? Math.abs(box.x + box.w / 2 - box.joint!.x) : box.y - box.joint!.y;
+    if (!sharing.has(parent.key)) sharing.set(parent.key, []);
+    sharing.get(parent.key)!.push({ edge, way });
   }
 
   // Where several lines share a way, the first to leave it is in front, so that each part has the color of what is next.
-  edges.push(...sharing.sort((a, b) => b.way - a.way).map(({ edge }) => edge));
+  for (const lines of sharing.values()) edges.push(...lines.sort((a, b) => b.way - a.way).map(({ edge }) => edge));
 
   const all = [...nodes.values()];
   const keys = new Map(all.map(({ topic, key }) => [topic, key]));

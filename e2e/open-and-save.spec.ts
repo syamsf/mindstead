@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { built, dragTo, open, SAMPLE } from './helpers.ts';
+import { built, dragTo, isUsual, open, SAMPLE } from './helpers.ts';
 
 const filesIn = (path: string) => unzipSync(new Uint8Array(readFileSync(path)));
 const contentOf = (path: string) => JSON.parse(strFromU8(filesIn(path)['content.json']!));
@@ -13,7 +13,7 @@ test('open, look, download: nothing is lost', async ({ page }) => {
     if (!/^(http:\/\/localhost:4173\/|blob:|data:)/.test(r.url())) outside.push(r.url());
   });
   page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  page.on('console', m => m.type() === 'error' && !isUsual(m.text()) && errors.push(m.text()));
 
   await open(page, SAMPLE);
   await expect(page.locator('[data-key="r"]')).toContainText('test');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openMap, t, topic } from './helpers.ts';
+import { isUsual, openMap, pasteInto as paste, t, topic } from './helpers.ts';
 
 const field = (page: Page) => page.getByRole('textbox', { name: 'Note' });
 const lines = (page: Page) =>
@@ -9,13 +9,6 @@ const isSaved = (page: Page) => expect(page.locator('.save-state')).toHaveText('
 async function openNote(page: Page, title: string) {
   await topic(page, title).click();
   await field(page).click();
-}
-async function paste(page: Page, contents: Record<string, string>) {
-  await page.evaluate(data => {
-    const clipboardData = new DataTransfer();
-    for (const [type, text] of Object.entries(data)) clipboardData.setData(type, text);
-    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-  }, contents);
 }
 
 test('a note with lists and bold text is typed, saved and there again', async ({ page }) => {
@@ -80,7 +73,8 @@ test('keys that move, select, delete and undo work as in any field', async ({ pa
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 });
 
-test('input methods can write in the field', async ({ page, context }) => {
+test('input methods can write in the field', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome can imitate an input method');
   await openMap(page, t('root', t('a'), t('b')));
   await openNote(page, 'a');
   await page.keyboard.type('ab');
@@ -104,7 +98,7 @@ test('nothing in a note or on the clipboard runs or loads anything', async ({ pa
   const outside: string[] = [];
   const said: string[] = [];
   page.on('request', request => void (!request.url().startsWith('http://localhost') && !/^(blob|data):/.test(request.url()) && outside.push(request.url())));
-  page.on('console', message => void said.push(message.text()));
+  page.on('console', message => void (!isUsual(message.text()) && said.push(message.text())));
   const evil =
     '<p>text<img src="https://example.com/a.png" onerror="document.title=\'ran\'"><script>document.title="ran"</script><style>body{display:none}</style>' +
     '<iframe src="https://example.com"></iframe><a href="javascript:document.title=\'ran\'" style="position:fixed;inset:0">click</a></p><svg onload="document.title=\'ran\'"></svg>';
@@ -175,7 +169,7 @@ test('letters typed at the very moment a pause ends stay in their place', async 
     const patched = (work: () => void, ms?: number) =>
       original(() => {
         work();
-        if (ms !== 1000) return;
+        if (ms !== 1000 || window.setTimeout === original) return; // the first pause only
         window.setTimeout = original;
         for (const data of 'XY') document.querySelector('.note-field')!.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data, bubbles: true, cancelable: true }));
       }, ms);

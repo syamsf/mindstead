@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { SAMPLE, topic } from './helpers.ts';
+import { isUsual, SAMPLE, topic } from './helpers.ts';
 import { signIn, test } from './server.ts';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -11,7 +11,7 @@ test('sign in, make a map, find it with its picture, sign out', async ({ page, o
     if (!r.url().startsWith(own.url) && !/^(blob|data):/.test(r.url())) outside.push(r.url());
   });
   page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  page.on('console', m => m.type() === 'error' && !isUsual(m.text()) && errors.push(m.text()));
 
   await page.goto(`${own.url}/folder/Work`);
   await expect(page.getByLabel('Password')).toBeFocused();

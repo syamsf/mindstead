@@ -16,7 +16,8 @@ test('fast typing: every letter lands in the right topic', async ({ page }) => {
   expect(await selected(page)).toEqual(['beta']);
 });
 
-test('the first characters can come from an input method', async ({ page }) => {
+test('the first characters can come from an input method', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome can imitate an input method');
   await openMap(page, t('root', t('main')));
   await topic(page, 'main').click();
   const cdp = await page.context().newCDPSession(page);
@@ -33,7 +34,8 @@ test('the first characters can come from an input method', async ({ page }) => {
   expect(await titles(page)).toEqual(['root', '👨‍👩‍👧 ok']);
 });
 
-test('giving up on an input method leaves the title alone', async ({ page }) => {
+test('giving up on an input method leaves the title alone', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chrome can imitate an input method');
   await openMap(page, t('root', t('main'), t('other')));
   await topic(page, 'main').click();
   const cdp = await page.context().newCDPSession(page);

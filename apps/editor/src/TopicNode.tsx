@@ -21,12 +21,25 @@ interface Props {
   onFlag: (key: string, flag: ContentFlag) => void;
 }
 
-/** Every edit builds a new scene, but only topics that look different are drawn again. */
-export const TopicNode = memo(function TopicNode({ node, background, isSelected, isFaded, isDimmed, isHolding, link, onFold, onTick, onFlag }: Props) {
+/** Every edit builds a new scene, but only topics that look different are drawn again. Those that are only somewhere else are moved as a whole. */
+export const TopicNode = memo(function TopicNode({ isFaded, ...props }: Props) {
+  const { node, isSelected } = props;
+  const { box, pointer } = node;
+  const atOrigin = { ...node, box: { ...box, x: 0, y: 0, joint: null }, pointer: pointer && { x: pointer.x - box.x, y: pointer.y - box.y } };
+  return (
+    <g data-key={node.key} role="treeitem" aria-selected={isSelected} className={isFaded ? 'faded' : undefined} transform={`translate(${box.x} ${box.y})`}>
+      <Content {...props} node={atOrigin} />
+    </g>
+  );
+}, looksTheSame);
+
+type ContentProps = Omit<Props, 'isFaded'>;
+
+const Content = memo(function Content({ node, background, isSelected, isDimmed, isHolding, link, onFold, onTick, onFlag }: ContentProps) {
   const { box, hiddenCount } = node;
   const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
-    <g data-key={node.key} role="treeitem" aria-selected={isSelected} className={isFaded ? 'faded' : undefined}>
+    <>
       {/* Without a fill, only the letters could be clicked. */}
       <rect className="hit" x={box.x} y={box.y} width={box.w} height={box.h} />
       <Dimmed when={isDimmed}>
@@ -63,7 +76,7 @@ export const TopicNode = memo(function TopicNode({ node, background, isSelected,
           <FoldButton node={node} background={background} isHolding={isHolding} onFold={onFold} />
         </Dimmed>
       )}
-    </g>
+    </>
   );
 }, looksTheSame);
 
@@ -71,7 +84,7 @@ function Dimmed({ when, children }: { when: boolean; children: ReactNode }) {
   return when ? <g opacity={FADED}>{children}</g> : children;
 }
 
-function looksTheSame(a: Props, b: Props): boolean {
+function looksTheSame(a: ContentProps & { isFaded?: boolean }, b: ContentProps & { isFaded?: boolean }): boolean {
   if (a.isSelected !== b.isSelected || a.isFaded !== b.isFaded) return false;
   if (a.isDimmed !== b.isDimmed || a.isHolding !== b.isHolding) return false;
   if (!isEqual(a.link, b.link)) return false;

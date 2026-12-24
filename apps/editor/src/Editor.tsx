@@ -524,8 +524,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     focusMap();
   }
 
-  function onMouseUp(event: MouseEvent) {
-    // On Linux the middle button would paste the last selected text, from any program, into the focused field.
+  function onMiddleButton(event: MouseEvent) {
+    // On Linux it would paste the last selected text, from any program, into the focused field. Firefox does so after `auxclick`, others after `mouseup`.
     if (event.button === 1 && !isOwnField(event.target)) event.preventDefault();
   }
 
@@ -705,7 +705,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
 
   return (
     <PictureAddress value={pictures.urlOf}>
-      <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
+      <div className="editor" onPointerDownCapture={onPointerDown} onMouseDown={onMouseDown} onMouseUp={onMiddleButton} onAuxClick={onMiddleButton}>
         {!isTight && header}
         {notice}
         {problem !== null && (

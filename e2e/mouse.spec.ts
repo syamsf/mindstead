@@ -28,7 +28,7 @@ test('a box selects the topics it touches', async ({ page }) => {
   await expect(page.locator('.selection-box')).toHaveCount(0);
   expect(await selected(page)).toEqual(['b', 'c']);
 
-  const a0 = (await shape(page, 'a0').boundingBox())!;
+  const a0 = (await topic(page, 'a0').locator('.hit').boundingBox())!;
   await page.keyboard.down('Shift');
   await dragTo(page, { x: a0.x + a0.width + 20, y: a0.y - 10 }, { x: a0.x + a0.width - 3, y: a0.y + 5 });
   await page.mouse.up();

@@ -156,3 +156,13 @@ test('says when only a part of a text was pasted', async () => {
   fireEvent.paste(screen.getByLabelText('Topic text'), { clipboardData: clipboardData('one') });
   expect(screen.queryByText(/Only the first/)).toBeNull();
 }, 30_000);
+
+test('the middle button pastes nothing on the map, whichever event the browser does it after', async () => {
+  await openMap(t('root', t('a')));
+  // Chrome pastes after mouseup, Firefox after auxclick. Both can be told not to.
+  for (const type of ['mouseup', 'auxclick']) {
+    const event = new MouseEvent(type, { button: 1, bubbles: true, cancelable: true });
+    fireEvent(topic('a'), event);
+    expect([type, event.defaultPrevented]).toEqual([type, true]);
+  }
+});

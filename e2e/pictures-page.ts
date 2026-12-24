@@ -43,18 +43,22 @@ export const pictures = {
     const { width, height, data } = await pixelsOf(await toPng(picture, scale));
     return { w: picture.w, h: picture.h, width, height, corner: [...data.slice(0, 4)], last: [...data.slice(-4)] };
   },
-  /** The share of pixels that differ clearly from a screenshot, given as base64, whose top left corner is at `x`, `y` of the picture. */
+  /**
+   * The share of pixels that differ clearly from a screenshot, given as base64, whose top left corner is at `x`, `y` of the picture.
+   * A pixel higher or lower is no difference, since letters go to whole pixels and may be exactly between two.
+   */
   async difference(sheet: Input, screenshot: string) {
     const ours = await pixelsOf(await toPng(await pictures.make(sheet), 1));
     const screen = await pixelsOf(Uint8Array.from(atob(screenshot), letter => letter.charCodeAt(0)));
     if (ours.width !== screen.width || ours.height !== screen.height) return `${ours.width}x${ours.height}, not ${screen.width}x${screen.height}`;
     // Not by color, because screens smooth letters with colored edges.
     const brightness = (data: Uint8ClampedArray, i: number) => 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+    const [a, b] = [ours, screen].map(({ data }) => Float32Array.from({ length: data.length / 4 }, (_, i) => brightness(data, i * 4))) as [Float32Array, Float32Array];
+    const isNear = (value: number, others: Float32Array, i: number) =>
+      [i, i - ours.width, i + ours.width].some(at => Math.abs(value - (others[at] ?? Infinity)) <= 40);
     let different = 0;
-    for (let i = 0; i < ours.data.length; i += 4) {
-      if (Math.abs(brightness(ours.data, i) - brightness(screen.data, i)) > 40) different++;
-    }
-    return different / (ours.width * ours.height);
+    for (let i = 0; i < a.length; i++) if (!isNear(a[i]!, b, i) || !isNear(b[i]!, a, i)) different++;
+    return different / a.length;
   },
   /** The share of pixels in this color. */
   async shareOf(sheet: Input, color: number[]) {

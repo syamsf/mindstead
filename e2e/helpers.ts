@@ -102,6 +102,24 @@ export function thousandWithEverything(pictures: string[]) {
   return { rootTopic, relationships };
 }
 
+/** What the browser itself says about the page and nobody has to act on. Safari does not know this setting for keyboards on phones. */
+export const isUsual = (text: string) => text.includes('interactive-widget');
+
+/** Pastes what was made in the page, as the event of a real paste would bring it. */
+export async function pasteInto(page: Page, contents: Record<string, string>, png?: Buffer) {
+  await page.evaluate(
+    ([texts, file]) => {
+      const clipboardData = new DataTransfer();
+      if (file) clipboardData.items.add(new File([Uint8Array.from(atob(file), c => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
+      for (const [type, text] of Object.entries(texts)) clipboardData.setData(type, text);
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: clipboardData }); // Firefox takes none for events made by a page
+      document.activeElement!.dispatchEvent(event);
+    },
+    [contents, png?.toString('base64')] as const,
+  );
+}
+
 /** Closes the tab once the page would let a person go without a warning. Playwright itself skips that warning. */
 export async function closeTab(page: Page) {
   const wouldAsk = () =>
