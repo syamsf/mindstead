@@ -37,6 +37,16 @@ interface Known {
   url: string | null;
 }
 
+/** An address that holds the whole file. */
+export function dataUrlOf(blob: Blob): Promise<string> {
+  const reader = new FileReader();
+  return new Promise((resolve, reject) => {
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 export function createPictures(entries: Workbook['entries']): Pictures {
   const files = new Map<string, Uint8Array>();
   const known = new Map<string, Known>();
@@ -74,13 +84,7 @@ export function createPictures(entries: Workbook['entries']): Pictures {
     async dataUrlOf(href) {
       const picture = findAt(href);
       if (!picture?.type) return null;
-      const reader = new FileReader();
-      const blob = new Blob([picture.bytes as Uint8Array<ArrayBuffer>], { type: picture.type });
-      return new Promise((resolve, reject) => {
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(blob);
-      });
+      return dataUrlOf(new Blob([picture.bytes as Uint8Array<ArrayBuffer>], { type: picture.type }));
     },
     async dataUrlsIn(scene) {
       const names = new Set(scene.nodes.flatMap(({ size }) => (size.image?.name ? [`xap:${size.image.name}`] : [])));

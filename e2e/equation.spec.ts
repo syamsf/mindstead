@@ -52,3 +52,21 @@ test('a mistake leaves the map as it was, and the equation is saved', async ({ p
   await topic(page, 'a').click();
   await expect(field(page)).toHaveValue('\\frac{a}{b}');
 });
+
+test('an equation is not lost by leaving while the part that draws it is still loading', async ({ page }) => {
+  await page.route(/mathjax/i, async route => {
+    await new Promise(resolve => setTimeout(resolve, 3_000));
+    await route.continue();
+  });
+  await openMap(page, t('root', t('a')));
+  const map = page.url();
+  await openField(page, 'a');
+  await page.keyboard.type('E = mc^2');
+  await page.getByRole('button', { name: 'Maps', exact: true }).click();
+  await page.getByRole('button', { name: 'New map' }).waitFor();
+  await page.waitForTimeout(3_000);
+  await page.goto(map);
+  await expect(picture(page, 'a')).toBeVisible();
+  await topic(page, 'a').click();
+  await expect(field(page)).toHaveValue('E = mc^2');
+});

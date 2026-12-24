@@ -17,7 +17,8 @@ export function PartSection({ sheet, part, onEdit, onDone, onRemove }: GroupProp
   const { key, style } = part;
   const isBoundary = 'rect' in part;
   const title = titleAt(sheet, key);
-  const { draft, change, finish, onKeyDown } = useDraft(text => onEdit(current => setPartTitle(current, key, text)));
+  const enter = (text: string) => onEdit(current => setPartTitle(current, key, text));
+  const { draft, change, finish, onKeyDown } = useDraft(enter, enter);
   const set = (patch: PartPatch, merge?: string) => onEdit(current => setPartStyle(current, key, patch), merge);
   return (
     <Section

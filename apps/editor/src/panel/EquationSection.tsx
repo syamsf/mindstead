@@ -1,7 +1,7 @@
 import { equationOf } from '@mindmap/core';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { SectionProps } from '../Panel.tsx';
-import { newMark } from './fields.tsx';
+import { newMark, useLastChance } from './fields.tsx';
 import { Section } from './Section.tsx';
 
 export interface EquationActions {
@@ -88,6 +88,7 @@ function EquationField({ stored, onCommit, onProblem }: FieldProps) {
     merge.current = null;
     if (error === null && !isWaiting.current) setDraft(null);
   }
+  useLastChance(() => void commit());
   const last = useRef(commit);
   useLayoutEffect(() => void (last.current = commit));
   useLayoutEffect(() => () => void last.current(), []);

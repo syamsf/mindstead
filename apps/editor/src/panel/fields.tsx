@@ -1,8 +1,24 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 /** What several topics have in common, or undefined if they differ. */
 export function common<T>(values: T[]): T | undefined {
   return values.every(value => value === values[0]) ? values[0] : undefined;
+}
+
+/** Calls `keep` when the page is hidden or about to close, which may be the last chance. */
+export function useLastChance(keep: () => void) {
+  const onLeave = useEffectEvent(() => flushSync(keep));
+  useEffect(() => {
+    const onHide = () => document.visibilityState === 'hidden' && onLeave();
+    const onClose = () => onLeave();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onClose, { capture: true }); // before the page looks whether all is safe
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onClose, { capture: true });
+    };
+  }, []);
 }
 
 let visits = 0;
@@ -99,8 +115,9 @@ export function SelectField<T extends string | number>({ label, value, options, 
 /**
  * Text that is being entered. It is handed over when the field is left in any way, also when
  * the field disappears because another topic was selected. Escape gives it up.
+ * `keep` gets it when the page is hidden, and typing can go on after that.
  */
-export function useDraft(commit: (text: string) => unknown) {
+export function useDraft(commit: (text: string) => unknown, keep?: (text: string) => unknown) {
   const [draft, setDraft] = useState<string | null>(null);
   const pending = useRef<string | null>(null);
   const latest = useRef(commit);
@@ -123,6 +140,7 @@ export function useDraft(commit: (text: string) => unknown) {
     },
     [],
   );
+  useLastChance(() => pending.current !== null && keep?.(pending.current));
   function onKeyDown({ key }: KeyboardEvent) {
     if (key === 'Enter') finish();
     if (key === 'Escape') change(null);

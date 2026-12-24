@@ -22,13 +22,18 @@ export function LinkSection({ nodes, onEdit, stateOf, onFollow, onChooseTopic, o
   const kind = common(links.map(link => link?.kind));
   const address = common(links.map(link => (link === null || link.kind === 'topic' ? '' : link.address)));
   const isOpened = kind === 'web' || (kind === 'topic' && state?.isBroken === false);
+  /** Gives false for a text that is no address. */
+  function enter(text: string): boolean {
+    // Several links stay as they are when nothing takes their place.
+    if (text === (address ?? '')) return true;
+    const clean = text.trim() === '' ? null : cleanAddress(text);
+    if (clean === null && text.trim() !== '') return false;
+    if (clean !== null || address !== undefined) onEdit(sheet => setLink(sheet, keys, clean));
+    return true;
+  }
   const { draft, change, finish, onKeyDown } = useDraft(text => {
-    if (text.trim() === '') return onEdit(sheet => setLink(sheet, keys, null));
-    if (text === address) return;
-    const clean = cleanAddress(text);
-    if (clean === null) onProblem(`“${text}” was not kept as a link. Links start with http, https, mailto or tel.`);
-    else onEdit(sheet => setLink(sheet, keys, clean));
-  });
+    if (!enter(text)) onProblem(`“${text}” was not kept as a link. Links start with http, https, mailto or tel.`);
+  }, enter);
 
   return (
     <Section title="Link" id="link">

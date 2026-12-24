@@ -70,13 +70,12 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
   }, [name]);
 
   useEffect(() => {
-    if (state === 'saved') return;
     const stop = (event: BeforeUnloadEvent) => {
       if (saver.current && !saver.current.isSafe()) event.preventDefault();
     };
     window.addEventListener('beforeunload', stop);
     return () => window.removeEventListener('beforeunload', stop);
-  }, [state]);
+  }, []);
 
   const measureAgain = useEffectEvent(() => {
     measure.forget();
@@ -231,6 +230,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
         pictures={map.pictures}
         measure={measure}
         onChange={mine.change}
+        onWork={mine.waitFor}
         status={
           <span className="save-state" data-state={state}>
             {STATUS[state]}

@@ -14,6 +14,8 @@ export type SaveState = 'saved' | 'saving' | 'offline' | 'refused' | 'signed-out
 export interface Saver {
   /** The map now looks like this. */
   change(workbook: Workbook): void;
+  /** Something was entered that takes a moment before it becomes a `change`. Until this ends, not all is saved. */
+  waitFor(work: Promise<unknown>): void;
   /** Tries now, for example after signing in. */
   retry(): void;
   /** Saves now, and resolves when everything is saved or cannot be for the time being. */
@@ -26,7 +28,7 @@ export interface Saver {
   saveAsCopy(): Promise<string>;
   /** Gives up the changes. This saver is finished then. */
   drop(): Promise<void>;
-  /** Sends nothing more. What is not saved stays in its draft. */
+  /** Sends nothing more. What is not saved stays in its draft, together with what is still being waited for. */
   stop(): void;
 }
 
@@ -51,6 +53,8 @@ const REFUSED_PAUSE = 30_000;
 const DRAFT_PATIENCE = 2_000;
 /** The next page does not wait longer than this for a save that is still running. */
 const STOP_PATIENCE = 2_000;
+/** Nor longer than this for what was entered last, such as an equation when the part that draws it loads slowly. */
+const WORK_PATIENCE = 10_000;
 
 export function createSaver({ server, drafts, path, version, workbook, draft, onState }: Options): Saver {
   const id = draft?.id ?? newDraftId();
@@ -70,12 +74,18 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
   let firstUnsaved: number | null = null;
   let failures = 0;
   let isFinished = false;
+  let isDropped = false;
+  /** What was entered and is not in `current` yet. */
+  const pending = new Set<Promise<void>>();
   /** From then on, the draft may belong to another page. */
   let isReleased = false;
 
   // With a save that was never answered, the server may have something else than `saved`.
   const isDirty = () => current !== saved || sent.length > 0;
   const waitsForPerson = () => state === 'conflict' || state === 'missing' || state === 'signed-out';
+
+  /** Nothing is left to send. */
+  const rest = () => setState(pending.size > 0 ? 'saving' : 'saved');
 
   function setState(next: SaveState) {
     if (next === state) return;
@@ -147,7 +157,7 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
       saveSoon();
     } else {
       firstUnsaved = null;
-      setState('saved');
+      rest();
     }
   }
 
@@ -206,6 +216,7 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
 
   async function drop() {
     finish();
+    isDropped = true;
     await running;
     await keepDraft(); // so that nothing is written after the removal
     if (stored) await drafts.remove(stored).catch(console.warn);
@@ -220,19 +231,29 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
 
   return {
     change(next) {
-      if (next === current || isFinished) return;
+      if (next === current || isDropped || isReleased) return;
       current = next;
       changed = Math.max(Date.now(), changed + 1);
       void keepDraft();
-      if (running || waitsForPerson()) return; // whatever comes next will find the change
+      if (isFinished || running || waitsForPerson()) return; // whatever comes next will find the change
       if (!isDirty()) {
         clearTimeout(timer);
         firstUnsaved = null;
-        setState('saved');
+        rest();
       } else if (state === 'saved' || state === 'saving') {
         setState('saving');
         saveSoon();
       } // otherwise the next try is already planned
+    },
+
+    waitFor(work) {
+      const over = () => {
+        pending.delete(done);
+        if (state === 'saving' && !running && !isDirty()) rest();
+      };
+      const done: Promise<void> = work.then(over, over);
+      pending.add(done);
+      if (state === 'saved') setState('saving');
     },
 
     retry() {
@@ -242,16 +263,19 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
 
     async flush() {
       if (isFinished) return;
-      do await attempt();
-      while (!isFinished && isDirty() && state === 'saving');
+      do {
+        await Promise.all(pending);
+        await attempt();
+      } while (!isFinished && (isDirty() || pending.size > 0) && state === 'saving');
       await keepDraft();
     },
 
-    isSafe: () => !isDirty() || stored?.workbook === current,
+    isSafe: () => pending.size === 0 && (!isDirty() || stored?.workbook === current),
 
-    cleanVersion: () => (isDirty() ? null : base),
+    cleanVersion: () => (isDirty() || pending.size > 0 ? null : base),
 
     async saveAsCopy() {
+      await atMost(WORK_PATIENCE, Promise.all(pending));
       await running;
       const copy = await addCopy(server, path, current);
       await drop();
@@ -264,6 +288,7 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
       if (isFinished) return;
       finish();
       const isKept = (async () => {
+        await atMost(WORK_PATIENCE, Promise.all(pending));
         await atMost(STOP_PATIENCE, running);
         await atMost(DRAFT_PATIENCE, keepDraft());
         isReleased = true;
@@ -296,7 +321,7 @@ function fingerprintIn(bytes: Uint8Array): string | null {
 }
 
 /** Waits for `task`, but no longer than this. */
-const atMost = (ms: number, task: Promise<void> | null) => Promise.race([task, new Promise(resolve => setTimeout(resolve, ms))]);
+const atMost = (ms: number, task: Promise<unknown> | null) => Promise.race([task, new Promise(resolve => setTimeout(resolve, ms))]);
 
 /**
  * Runs `task` whenever asked, but never twice at once: calls that come while it runs share one more run

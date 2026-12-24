@@ -165,3 +165,24 @@ test('a note is not lost by going back, or by hiding the page', async ({ page })
   await expect(page.locator('.save-state')).not.toHaveText('Saved', { timeout: 800 }); // before the usual pause
   await isSaved(page);
 });
+
+test('letters typed at the very moment a pause ends stay in their place', async ({ page }) => {
+  await openMap(page, t('root', t('a')));
+  await openNote(page, 'a');
+  await page.keyboard.type('hell');
+  await page.evaluate(() => {
+    const original = window.setTimeout;
+    const patched = (work: () => void, ms?: number) =>
+      original(() => {
+        work();
+        if (ms !== 1000) return;
+        window.setTimeout = original;
+        for (const data of 'XY') document.querySelector('.note-field')!.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data, bubbles: true, cancelable: true }));
+      }, ms);
+    window.setTimeout = patched as typeof window.setTimeout;
+  });
+  await page.keyboard.type('o');
+  await expect.poll(async () => (await lines(page)).join()).toContain('Y');
+  await page.keyboard.type('Z');
+  expect(await lines(page)).toEqual(['helloXYZ']);
+});

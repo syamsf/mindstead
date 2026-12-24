@@ -77,13 +77,14 @@ function imagesIn(shapes: Drawn[], sizes: Map<string, number>): Map<string, numb
 
 /** The pixels of an image in the map, or null if it cannot be shown. `shown` is its longer side on the map. */
 async function pictureAt(href: string, shown: number, pictures: Pictures): Promise<PdfPicture | null> {
-  const [address, bytes] = [pictures.urlOf(href), pictures.bytesOf(href)];
-  if (address === null || !bytes) return null;
+  const bytes = pictures.bytesOf(href);
+  if (!bytes) return null;
   try {
-    const image = new Image();
-    image.src = address;
-    await image.decode();
     const type = imageType(bytes);
+    const image = new Image();
+    // With a web page inside, an SVG can only be read from an address that holds it all.
+    image.src = (type === 'svg' ? await pictures.dataUrlOf(href) : pictures.urlOf(href))!;
+    await image.decode();
     const longest = Math.max(image.naturalWidth, image.naturalHeight) || 1;
     // Nobody zooms in far enough to see more than that.
     const scale = Math.min(type === 'svg' ? (shown * SHARP.svg) / longest : Math.min(1, (shown * SHARP.most) / longest), MOST_PIXELS / longest);

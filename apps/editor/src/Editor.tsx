@@ -77,6 +77,8 @@ interface Props {
   measure: MeasureText;
   /** Gets the map after every change, and with every letter of a title that is still being typed. */
   onChange: (workbook: Workbook) => void;
+  /** Gets everything that was entered but takes a while. When it ends, `onChange` has been called with what came of it. */
+  onWork: (work: Promise<unknown>) => void;
   /** Shown next to the name. */
   status: ReactNode;
   onHome: () => void;
@@ -84,7 +86,7 @@ interface Props {
   notice: ReactNode;
 }
 
-export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, status, onHome, notice }: Props) {
+export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, onWork, status, onHome, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   /** The key of the topic in the center. Another than 'r' is shown alone, with what is beneath it. */
   const [root, setRoot] = useState('r');
@@ -120,6 +122,15 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     isClosing.current = false;
     return () => void (isClosing.current = true);
   }, []);
+  /** The title that was being typed when the editor closed, which no step holds. */
+  const lastTitle = useRef<{ key: string; title: string } | null>(null);
+  function withTitle(moment: Moment): Workbook {
+    if (!lastTitle.current) return moment.workbook;
+    const { key, title } = lastTitle.current;
+    const current = moment.workbook.sheets[moment.sheetIndex]!;
+    const renamed = moment.selection.at(-1) === key && setTitleAt(current, key, title);
+    return renamed ? withEdit(moment, renamed).workbook : moment.workbook;
+  }
   function update(next: History, isRevealing = false, nextRoot?: string) {
     if (next === latest.current) return;
     const { present: before } = latest.current;
@@ -129,7 +140,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     shouldReveal.current = isRevealing;
     // Nothing out of sight may stay selected, because keys would act on it.
     const seen = next.present.selection.filter(key => isInBranch(next.present.workbook.sheets[next.present.sheetIndex]!, key, center));
-    if (isClosing.current && next.present.workbook !== before.workbook) onChange(next.present.workbook);
+    if (next.present.workbook !== before.workbook) onChange(isClosing.current ? withTitle(next.present) : next.present.workbook);
     latest.current = seen.length < next.present.selection.length ? look(next, { selection: seen }) : next;
     latestRoot.current = center;
     setHistory(latest.current);
@@ -171,6 +182,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   }, [scene, sheets]);
 
   const typed = titled && draft === titleAt(sheet, titled.key) ? null : draft;
+  useLayoutEffect(() => void (lastTitle.current = typed !== null && titled ? { key: titled.key, title: typed } : null));
   useEffect(() => {
     const renamed = typed !== null && titled && setTitleAt(sheet, titled.key, typed);
     onChange(renamed ? withEdit(present, renamed).workbook : present.workbook);
@@ -307,6 +319,11 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   /** `isShown` says whether pictures are shown on the map, or attached like other files. */
   async function addFiles(files: File[], to: Spot, isShown = true) {
     if (files.length === 0) return;
+    const work = readAndAdd(files, to, isShown);
+    onWork(work);
+    await work;
+  }
+  async function readAndAdd(files: File[], to: Spot, isShown: boolean) {
     const target = targetIn(latest.current.present, to);
     const { added, problems } = await readFiles(files, latest.current.present.workbook.entries, isShown);
     const moment = latest.current.present;
@@ -330,7 +347,12 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   /** Counts the equations that were entered for a topic, because an earlier one can take longer to draw. */
   const equationTurns = useRef(new Map<string, number>());
   /** Works on topics of the sheet being shown when it is called. Resolves to what is wrong with the equation, or null. */
-  async function enterEquation(keys: string[], latex: string, merge: string): Promise<string | null> {
+  function enterEquation(keys: string[], latex: string, merge: string): Promise<string | null> {
+    const work = drawAndSet(keys, latex, merge);
+    onWork(work);
+    return work;
+  }
+  async function drawAndSet(keys: string[], latex: string, merge: string): Promise<string | null> {
     const turns = equationTurns.current;
     const entered = keys.map(key => {
       const target = targetIn(present, { on: key });
@@ -609,7 +631,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
               onDone={focusMap}
               files={{
                 entries: present.workbook.entries,
-                onPicture: (key, file) => void addPicture(key, file),
+                onPicture: (key, file) => onWork(addPicture(key, file)),
                 onAttach: (key, files) => void addFiles(files, { under: key }, false),
                 onSaveFile: saveFile,
               }}

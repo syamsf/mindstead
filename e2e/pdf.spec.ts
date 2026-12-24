@@ -127,3 +127,14 @@ test('a PDF has a page for each main branch, and what it needs is loaded only th
   const pages = await readPdf(bytes);
   expect(pages.map(({ text }) => text.replace(/\s/g, ''))).toEqual(['Onea', 'Twob', 'Three']);
 });
+
+test('an SVG image with a web page inside is in the PDF', async ({ page }) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#00ff00"/>
+    <foreignObject width="80" height="20"><div xmlns="http://www.w3.org/1999/xhtml">Hello</div></foreignObject></svg>`;
+  const sheet = { title: 'S', rootTopic: { title: 'r', image: { src: 'xap:resources/e.svg' } } };
+  const files = { 'resources/e.svg': new TextEncoder().encode(svg) };
+  await open(page, built([sheet], 'Web.xmind', files));
+  await expect(page.getByRole('tree')).toBeVisible();
+  const [only] = await readPdf((await exportPdf(page)).bytes);
+  await expectSame(page, inputOf(sheet as Sheet, files), only!.png);
+});

@@ -1,3 +1,5 @@
+import { dataUrlOf } from '../pictures.ts';
+
 export interface Picture {
   svg: string;
   /** Size in pixels at 1x. */
@@ -28,7 +30,8 @@ export async function toPng(picture: Picture, scale: number): Promise<Uint8Array
     return new Uint8Array(await blob.arrayBuffer());
   } catch (cause) {
     // A browser short of memory can fail at any of these steps, each with an error of its own.
-    throw cause instanceof TooLarge ? cause : new TooLarge('The picture could not be made', { cause });
+    const isForbidden = cause instanceof DOMException && cause.name === 'SecurityError';
+    throw cause instanceof TooLarge || isForbidden ? cause : new TooLarge('The picture could not be made', { cause });
   } finally {
     release(canvas);
   }
@@ -105,7 +108,9 @@ async function loadFontsIn(svg: string): Promise<void> {
 }
 
 async function load(svg: string): Promise<HTMLImageElement> {
-  const address = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  const blob = new Blob([svg], { type: 'image/svg+xml' });
+  // With a web page inside an SVG image, Chrome lets nobody read the picture, unless its address holds it all.
+  const address = svg.includes('data:image/svg+xml') ? await dataUrlOf(blob) : URL.createObjectURL(blob);
   try {
     const image = new Image();
     image.src = address;

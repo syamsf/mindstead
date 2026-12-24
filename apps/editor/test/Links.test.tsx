@@ -152,3 +152,47 @@ test('an attached file can be taken off its topic', async () => {
   expect(await child(0)).not.toHaveProperty('href');
   expect(field()).toBeVisible();
 });
+
+test('a half-typed address is kept when the page is hidden or about to close, and typing goes on', async () => {
+  const user = userEvent.setup();
+  await openMap(t('root', t('a')));
+  await user.click(topic('a'));
+  await user.type(field(), 'https://x.yz');
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  visibility.mockRestore();
+  expect(icon('a', 'Open https://x.yz')).toBeTruthy();
+  await user.keyboard('/a');
+  expect(field()).toHaveValue('https://x.yz/a');
+  const closing = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(closing);
+  expect(closing.defaultPrevented).toBe(true); // it has only just been handed over
+  expect(await child(0)).toMatchObject({ href: 'https://x.yz/a' });
+});
+
+test('an address that is no link yet is not refused just because the page is hidden', async () => {
+  const user = userEvent.setup();
+  await openMap(t('root', t('a')));
+  await user.click(topic('a'));
+  await user.type(field(), 'javascript:');
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  fireEvent(document, new Event('visibilitychange'));
+  visibility.mockRestore();
+  expect(screen.queryByText(/was not kept as a link/)).toBeNull();
+  expect(field()).toHaveValue('javascript:');
+});
+
+test('the different links of several topics stay when nothing is entered for them', async () => {
+  const user = userEvent.setup();
+  await openMap(t('root', linked('a', 'https://a.example'), linked('b', 'https://b.example')));
+  await user.click(topic('a'));
+  await user.keyboard('{Control>}');
+  await user.click(topic('b'));
+  await user.keyboard('{/Control}');
+  expect(selected()).toEqual(['a', 'b']);
+  expect(field()).toHaveAttribute('placeholder', 'Mixed');
+  await user.type(field(), 'x{Backspace}{Enter}');
+  expect([(await child(0)).href, (await child(1)).href]).toEqual(['https://a.example', 'https://b.example']);
+  await user.type(field(), 'c.example{Enter}');
+  expect([(await child(0)).href, (await child(1)).href]).toEqual(['https://c.example', 'https://c.example']);
+});

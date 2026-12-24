@@ -449,3 +449,70 @@ test('sends the whole file when an update is refused', async () => {
   expect(onServer()).toBe('two');
   expect(states).toEqual(['saving', 'saved']);
 });
+
+/** Something that takes a while before it changes the map. */
+function slow() {
+  let done!: () => void;
+  const work = new Promise<void>(resolve => (done = resolve));
+  return { work, done };
+}
+
+test('what is still being made counts as not saved, and is waited for', async () => {
+  const { saver, onServer, states } = setUp();
+  const { work, done } = slow();
+  saver.waitFor(work);
+  expect([states, saver.isSafe(), saver.cleanVersion()]).toEqual([['saving'], false, null]);
+  let isFlushed = false;
+  void saver.flush().then(() => (isFlushed = true));
+  await wait(5000);
+  expect([isFlushed, states]).toEqual([false, ['saving']]);
+  saver.change(mapOf('two'));
+  done();
+  await wait(0);
+  expect([isFlushed, onServer(), saver.isSafe()]).toEqual([true, 'two', true]);
+  expect(states).toEqual(['saving', 'saved']);
+});
+
+test('a save in between does not say that all is saved, and nothing may come of it', async () => {
+  const { saver, onServer, states, version } = setUp();
+  const [first, second] = [slow(), slow()];
+  saver.waitFor(first.work);
+  saver.waitFor(second.work.then(() => Promise.reject(new Error('no'))));
+  saver.change(mapOf('two'));
+  await wait(1000);
+  expect([onServer(), states, saver.isSafe()]).toEqual(['two', ['saving'], false]);
+  first.done();
+  await wait(0);
+  expect(states).toEqual(['saving']);
+  second.done();
+  await wait(0);
+  expect(states).toEqual(['saving', 'saved']);
+  expect(saver.cleanVersion()).not.toBe(version);
+  expect(saver.isSafe()).toBe(true);
+});
+
+test('what is ready only after the map was left is kept as a draft for the next page', async () => {
+  const { saver, onServer, drafts } = setUp();
+  const { work, done } = slow();
+  const isFree = vi.fn();
+  saver.waitFor(work);
+  saver.stop();
+  void drafts.claim(() => true).then(isFree);
+  await wait(3000);
+  expect(isFree).not.toHaveBeenCalled();
+  saver.change(mapOf('two'));
+  done();
+  await wait(1000);
+  expect(onServer()).toBe('one'); // the next page sends it
+  expect(isFree.mock.lastCall![0]).toMatchObject([{ workbook: mapOf('two') }]);
+});
+
+test('the next page does not wait forever for it', async () => {
+  const { saver, drafts } = setUp();
+  const isFree = vi.fn();
+  saver.waitFor(new Promise(() => {}));
+  saver.stop();
+  void drafts.claim(() => true).then(isFree);
+  await wait(15_000);
+  expect(isFree).toHaveBeenCalledWith([]);
+});

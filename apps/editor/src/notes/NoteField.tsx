@@ -2,7 +2,7 @@ import { cleanAddress, numbersOf, writeNote, type Block, type Marks, type Span }
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { IS_MAC } from '../keyboard.ts';
-import { newMark } from '../panel/fields.tsx';
+import { newMark, useLastChance } from '../panel/fields.tsx';
 import {
   activeKind,
   activeMarks,
@@ -74,6 +74,9 @@ export function NoteField({ ref, blocks, onChange }: Props) {
     onChange(note.current.blocks, visit.current);
   });
 
+  /** At once, because a letter typed before the topic is drawn again would look like it came too late. */
+  const onPause = () => flushSync(() => commit());
+
   /** Goes on from another state of the note, which undo inside the field can take back. */
   function apply(next: NoteState, isLetter = false) {
     if (next.blocks !== note.current.blocks) {
@@ -81,7 +84,7 @@ export function NoteField({ ref, blocks, onChange }: Props) {
       future.current = [];
       isTyping.current = isLetter;
       clearTimeout(pause.current);
-      pause.current = setTimeout(() => commit(), PAUSE);
+      pause.current = setTimeout(onPause, PAUSE);
     }
     note.current = next;
     draw();
@@ -95,7 +98,7 @@ export function NoteField({ ref, blocks, onChange }: Props) {
     note.current = next;
     isTyping.current = false;
     clearTimeout(pause.current);
-    pause.current = setTimeout(() => commit(), PAUSE);
+    pause.current = setTimeout(onPause, PAUSE);
     draw();
   }
 
@@ -231,10 +234,7 @@ export function NoteField({ ref, blocks, onChange }: Props) {
     setVersion(version => version + 1);
   });
 
-  /** The page may be on its way out, so nothing can wait. */
-  const onHide = useEffectEvent(() => {
-    if (document.visibilityState === 'hidden') flushSync(() => commit());
-  });
+  useLastChance(() => commit());
 
   useEffect(() => {
     const element = field.current!;
@@ -247,13 +247,11 @@ export function NoteField({ ref, blocks, onChange }: Props) {
       ...['copy', 'cut', 'paste'].map((name): [string, (event: never) => void] => [name, (event: ClipboardEvent) => onClipboard(event)]),
     ];
     for (const [name, listener] of events) element.addEventListener(name, listener as EventListener);
-    const [select, hide] = [() => onSelection(), () => onHide()];
+    const select = () => onSelection();
     document.addEventListener('selectionchange', select);
-    document.addEventListener('visibilitychange', hide);
     return () => {
       for (const [name, listener] of events) element.removeEventListener(name, listener as EventListener);
       document.removeEventListener('selectionchange', select);
-      document.removeEventListener('visibilitychange', hide);
     };
   }, []);
 

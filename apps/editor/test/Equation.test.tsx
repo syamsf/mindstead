@@ -184,3 +184,53 @@ test('the section starts folded, and several equations can be removed at once', 
   expect(latexIn((await stored(0)).topic)).toBeUndefined();
   expect(latexIn((await stored(1)).topic)).toBeUndefined();
 });
+
+const status = () => document.querySelector('.save-state')!.textContent;
+const goBack = () =>
+  act(async () => {
+    history.pushState(null, '', '/');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+const onServer = (server: Awaited<ReturnType<typeof openMap>>) => openXmind(server.maps.get('map.xmind')!.bytes).sheets[0]!.rootTopic.children!.attached!;
+
+test('an equation that is still being drawn is not lost by leaving the map', async () => {
+  const server = await openMap(t('root', t('a')));
+  await userEvent.click(topic('a'));
+  act(() => field().focus());
+  type('y^2');
+  await goBack(); // before the pause is over
+  await screen.findByRole('button', { name: 'New map' });
+  await isDrawing('y^2');
+  await finish('y^2');
+  await waitFor(() => expect(latexIn(onServer(server)[0]!)).toEqual(['y^2']), { timeout: 3000 });
+});
+
+test('a title that is still being typed is not lost either', async () => {
+  const server = await openMap(t('root', t('a')));
+  await userEvent.click(topic('a'));
+  act(() => field().focus());
+  type('y^2');
+  await isDrawing('y^2');
+  await userEvent.click(topic('a'));
+  await userEvent.keyboard('half');
+  await goBack();
+  await screen.findByRole('button', { name: 'New map' });
+  await finish('y^2');
+  await waitFor(() => expect(latexIn(onServer(server)[0]!)).toEqual(['y^2']), { timeout: 3000 });
+  expect(onServer(server)[0]!.title).toBe('half');
+});
+
+test('while it is being drawn, the map is not called saved, and closing the tab asks', async () => {
+  await openMap(t('root', t('a')));
+  await userEvent.click(topic('a'));
+  act(() => field().focus());
+  expect(status()).toBe('Saved');
+  type('z');
+  const closing = new Event('beforeunload', { cancelable: true });
+  act(() => void window.dispatchEvent(closing)); // before the pause is over
+  expect(closing.defaultPrevented).toBe(true);
+  expect(drawing.has('z')).toBe(true);
+  expect(status()).toBe('Saving…');
+  await fail('z', 'No');
+  await waitFor(() => expect(status()).toBe('Saved'));
+});

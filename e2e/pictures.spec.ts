@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { openXmind } from '../packages/core/src/index.ts';
+import { openXmind, type Sheet } from '../packages/core/src/index.ts';
 import { built, open, SAMPLE, t } from './helpers.ts';
 import type { Input, pictures as Pictures } from './pictures-page.ts';
 
@@ -136,4 +136,24 @@ test('an SVG image cannot do anything', async ({ page }) => {
   await page.evaluate(code);
   expect((await page.evaluate(png => pictures.firstPixel(png), shot.toString('base64'))).slice(0, 3)).toEqual([0, 255, 0]);
   expect([outside, calls, await page.evaluate(() => 'wasFooled' in window)]).toEqual([[], [], false]);
+});
+
+test('an SVG image with a web page inside is in the exported picture', async ({ page }) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#00ff00"/>
+    <foreignObject width="80" height="20"><div xmlns="http://www.w3.org/1999/xhtml">Hello</div></foreignObject></svg>`;
+  const sheet = { rootTopic: { title: '', image: { src: 'xap:resources/e.svg' } } } as Sheet;
+  await openPage(page);
+  const green = await page.evaluate(([input]) => pictures.shareOf(input, [0, 255, 0]), [{ sheet, files: { 'resources/e.svg': Buffer.from(svg).toString('base64') } }] as const);
+  expect(green).toBeGreaterThan(0.1);
+});
+
+test('a picture the browser does not let us read is no matter of size', async ({ page }) => {
+  await openPage(page);
+  const outcome = await page.evaluate(() => {
+    HTMLCanvasElement.prototype.toBlob = () => {
+      throw new DOMException('Tainted', 'SecurityError');
+    };
+    return pictures.outcome(100, 100, 1);
+  });
+  expect(outcome).toContain('SecurityError');
 });

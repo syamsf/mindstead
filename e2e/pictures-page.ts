@@ -56,6 +56,13 @@ export const pictures = {
     }
     return different / (ours.width * ours.height);
   },
+  /** The share of pixels in this color. */
+  async shareOf(sheet: Input, color: number[]) {
+    const { data, width, height } = await pixelsOf(await toPng(await pictures.make(sheet), 1));
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (color.every((value, part) => Math.abs(data[i + part]! - value) < 10)) count++;
+    return count / (width * height);
+  },
   /** How many pixels of the first picture that this page makes are not as in a later one. */
   async lateInFirst(sheet: Input) {
     const picture = await pictures.make(sheet);
