@@ -1,6 +1,6 @@
 import { isObject } from '../xmind/guards.ts';
 import type { Topic, Workbook } from '../xmind/types.ts';
-import { keyOfId, rawChildren } from './path.ts';
+import { childrenOf, keyOfId, rawChildren } from './path.ts';
 import { titleOf } from './tree.ts';
 
 export type Link =
@@ -71,7 +71,7 @@ export function listTopics({ sheets }: Workbook): ListedTopic[] {
       if (!isObject(topic)) return;
       const title = titleOf(topic);
       listed.push({ sheetIndex, key, id: typeof topic.id === 'string' ? topic.id : undefined, title, parent });
-      for (const [i, child] of rawChildren(topic).entries()) list(child, `${key}.${i}`, title);
+      for (const { step, topic: child } of childrenOf(topic)) list(child, `${key}.${step}`, title);
     }
     list(rootTopic, 'r', null);
     for (const [i, topic] of rawChildren(rootTopic, 'detached').entries()) list(topic, `f${i}`, null);

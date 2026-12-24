@@ -8,11 +8,13 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  addBoundary,
   addChild,
   addFloating,
   addParent,
   addSheet,
   addSibling,
+  addSummary,
   copyTopics,
   deleteTopics,
   duplicateSheet,
@@ -23,7 +25,10 @@ import {
   pasteTopics,
   renameSheet,
   saveXmind,
+  setBracketStyle,
   setFolded,
+  setPartStyle,
+  setPartTitle,
   setTitle,
   startHistory,
   topicAt,
@@ -71,6 +76,15 @@ function edited(workbook: Workbook): Workbook {
   edit('move', s => moveTopics(s, ['r.0.1'], { parent: 'r.2', index: 0, joins: 'previous' }));
   edit('float', s => moveTopics(s, ['r.1'], { floating: { 'r.1': { x: 300, y: 500 } } }));
   edit('add a floating topic', s => addFloating(s, { x: -300, y: 500 }));
+  edit('add a boundary', s => addBoundary(s, ['r.0', 'r.1']));
+  const [box] = moment.selection as [string];
+  edit('name the boundary', s => setPartTitle(s, box, 'Both'));
+  edit('color the boundary', s => setPartStyle(s, box, { color: '#ff0000', width: 2, dash: 'dot', fill: '#00ff00' }));
+  edit('add a boundary around everything', s => addBoundary(s, ['r', 'f0']));
+  edit('add a summary', s => addSummary(s, ['r.0', 'r.1']));
+  const [sum] = moment.selection as [string];
+  edit('color the bracket', s => setBracketStyle(s, sum, { color: '#ff0000', width: 3 }));
+  edit('add to the summary', s => addChild(s, sum));
   edit('collapse', s => setFolded(s, ['r.0'], true));
   const clip = copyTopics(moment.workbook, moment.sheetIndex, ['r']);
   const pasted = need(pasteTopics(moment.workbook, moment.sheetIndex, 'f0', clip), 'paste');

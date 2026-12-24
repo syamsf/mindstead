@@ -1,9 +1,10 @@
-import type { Edit, SceneNode, Sheet } from '@mindmap/core';
+import type { Edit, SceneGroup, SceneNode, Sheet } from '@mindmap/core';
 import { useRef, type ReactNode, type Ref } from 'react';
 import { ColorSection } from './panel/ColorSection.tsx';
 import { ContentSection } from './panel/ContentSection.tsx';
 import { EquationSection, type EquationActions } from './panel/EquationSection.tsx';
 import { FileSection, type FileActions } from './panel/FileSection.tsx';
+import { BracketSection, PartSection } from './panel/GroupSection.tsx';
 import { LinkSection, type LinkActions } from './panel/LinkSection.tsx';
 import { NoteSection } from './panel/NoteSection.tsx';
 import { StyleSection } from './panel/StyleSection.tsx';
@@ -19,6 +20,11 @@ export interface SectionProps {
 }
 
 interface Props extends SectionProps {
+  /** The boundaries and brackets on the map. */
+  groups: SceneGroup[];
+  /** The selected boundary. */
+  part: SceneGroup | null;
+  onRemovePart: () => void;
   files: FileActions;
   links: LinkActions;
   equations: EquationActions;
@@ -28,13 +34,14 @@ interface Props extends SectionProps {
   children?: ReactNode;
 }
 
-export function Panel({ children, files, links, equations, noteField, ...props }: Props) {
+export function Panel({ children, files, links, equations, noteField, groups, part, onRemovePart, ...props }: Props) {
   const { nodes, onDone } = props;
   /** After a choice with the mouse, keys should act on the map again. With the keyboard, one choice can follow another. */
   const isMouse = useRef(false);
   const chooses = (target: EventTarget) =>
     target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === 'checkbox');
   const chosen = nodes.map(node => node.key).join(' ');
+  const brackets = groups.filter(({ leadsTo }) => leadsTo !== null && nodes.some(node => node.key === leadsTo));
   return (
     <aside
       className="panel"
@@ -44,6 +51,8 @@ export function Panel({ children, files, links, equations, noteField, ...props }
       onKeyDown={event => event.key === 'Escape' && onDone()}
       onChange={event => isMouse.current && chooses(event.target) && onDone()}
     >
+      {part && <PartSection key={part.key} {...props} group={part} onRemove={onRemovePart} />}
+      {brackets.length > 0 && <BracketSection {...props} groups={brackets} />}
       {nodes.some(node => node.kind !== 'central') && <ColorSection {...props} />}
       {nodes.length > 0 && (
         <>

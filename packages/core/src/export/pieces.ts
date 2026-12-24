@@ -34,7 +34,7 @@ export function piecesOf({ workbook, sheetIndex, root, selection }: View, name: 
     case 'map':
       return [{ name: root === 'r' ? name : titleAt(root), sheetIndex, root, crop: null }];
     case 'selected':
-      return outermost(selection).map(key => ({ name: titleAt(key), sheetIndex, root, crop: key }));
+      return outermost(selection.filter(key => topicAt(sheet, key))).map(key => ({ name: titleAt(key), sheetIndex, root, crop: key }));
     case 'branches':
       return rawChildren(sheet.rootTopic).flatMap((topic, i) =>
         isObject(topic) ? [{ name: titleAt(`r.${i}`), sheetIndex, root: `r.${i}`, crop: null }] : [],

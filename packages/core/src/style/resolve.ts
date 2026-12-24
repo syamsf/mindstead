@@ -143,6 +143,8 @@ export interface GroupStyle {
   width: number;
   dash: 'solid' | 'dash' | 'dot';
   fill: string | null;
+  /** The color that `fill` is only a hint of. */
+  chosenFill: string | null;
   textColor: string;
   fontFamily: string;
   fontSize: number;
@@ -169,6 +171,7 @@ export function resolveGroupStyle(sheet: Sheet, kind: 'boundary' | 'summary', ow
     width: clamp(pick('line-width', parseSize) ?? (isBoundary ? 1.5 : 2), 0, 20),
     dash: pick('line-pattern', parseDash) ?? (isBoundary ? 'dash' : 'solid'),
     fill: !isFilled ? null : fill === null ? mix(BOUNDARY_COLOR, background, DEFAULT_SHEER) : mix(fill, background, SHEER),
+    chosenFill: isFilled ? (fill ?? BOUNDARY_COLOR) : null,
     textColor: pick('fo:color', parseColor) ?? readableOn(color),
     fontFamily: fonts ? `${fonts}, ${FALLBACK_FONTS}` : FALLBACK_FONTS,
     fontSize: clamp(pick('fo:font-size', parseSize) ?? 11, 6, 60),

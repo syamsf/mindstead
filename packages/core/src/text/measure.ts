@@ -304,22 +304,22 @@ function tagFor(label: string, measure: MeasureText): Label {
   return { label, text, rect: { x: 0, y: 0, w: w + 2 * LABEL_PADDING, h: LABEL_HEIGHT } };
 }
 
-/** The title of a boundary, as it is shown above it. */
-export function measureGroupTitle(title: string, style: GroupStyle, measure: MeasureText): { text: string; w: number; h: number } | null {
+/** The title of a boundary, as it is shown above it. Longer ones than `longest` are cut. */
+export function measureGroupTitle(title: string, style: GroupStyle, measure: MeasureText, longest = MAX_LABEL_WIDTH): { text: string; w: number; h: number } | null {
   if (title.trim() === '') return null;
   const font: FontSpec = { family: style.fontFamily, size: style.fontSize, weight: style.fontWeight, italic: false };
-  const { text, w } = shorten(title, text => measure(text, font));
+  const { text, w } = shorten(title, text => measure(text, font), longest);
   return { text, w: w + 2 * LABEL_PADDING, h: Math.max(20, style.fontSize * 1.5) };
 }
 
 /** On one line, and cut if it is very long. */
-function shorten(title: string, widthOf: (text: string) => number): { text: string; w: number } {
+function shorten(title: string, widthOf: (text: string) => number, longest = MAX_LABEL_WIDTH): { text: string; w: number } {
   const line = title.replace(/\s+/g, ' ').trim();
-  let text = line.length > MAX_LABEL_WIDTH ? '' : line;
-  if (text === '' || widthOf(text) > MAX_LABEL_WIDTH) {
+  let text = line.length > longest ? '' : line;
+  if (text === '' || widthOf(text) > longest) {
     text = '';
-    for (const { segment } of graphemes.segment(line.slice(0, MAX_LABEL_WIDTH))) {
-      if (widthOf(`${text}${segment}…`) > MAX_LABEL_WIDTH) break;
+    for (const { segment } of graphemes.segment(line.slice(0, longest))) {
+      if (widthOf(`${text}${segment}…`) > longest) break;
       text += segment;
     }
     text += '…';

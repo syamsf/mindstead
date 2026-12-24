@@ -6,12 +6,12 @@ import {
   deleteTopics,
   highlight,
   imageType,
-  isWithin,
   linkOf,
   linkToTopic,
   listTopics,
   look,
   moveTopics,
+  partOf,
   pasteTopics,
   placeOf,
   record,
@@ -21,8 +21,9 @@ import {
   setEquation,
   setFolded,
   setTask,
-  setTitle,
+  setTitleAt,
   startHistory,
+  titleAt,
   titleOf,
   topicAt,
   traitsOn,
@@ -44,9 +45,9 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { addTo, locate, readFiles, targetIn, type Point, type Spot } from './addFiles.ts';
-import { rootAfter, showsAnotherSheet } from './branch.ts';
+import { isInBranch, rootAfter, showsAnotherSheet } from './branch.ts';
 import { readClip, readPastedFiles, writeClip } from './clipboard.ts';
-import { editFor, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
+import { editFor, groupable, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import { ExportDialog } from './ExportDialog.tsx';
 import { BadEquation, renderEquation, type EquationPicture } from './equation.ts';
 import { withPreview } from './export/run.ts';
@@ -55,7 +56,7 @@ import type { Command } from './keyboard.ts';
 import { linkState } from './links.ts';
 import { MapView } from './MapView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
-import { fieldBox, TitleEditor } from './TitleEditor.tsx';
+import { titleArea, TitleEditor } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
 import { foldSection } from './panel/Section.tsx';
 import type { Pictures } from './pictures.ts';
@@ -124,7 +125,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     if (showsAnotherSheet(before, next.present) || wasWhole !== (center === 'r')) setArrivals(n => n + 1);
     shouldReveal.current = isRevealing;
     // Nothing out of sight may stay selected, because keys would act on it.
-    const seen = next.present.selection.filter(key => center === 'r' || isWithin(key, center));
+    const seen = next.present.selection.filter(key => isInBranch(key, center));
     if (isClosing.current && next.present.workbook !== before.workbook) onChange(next.present.workbook);
     latest.current = seen.length < next.present.selection.length ? look(next, { selection: seen }) : next;
     latestRoot.current = center;
@@ -143,7 +144,11 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   const { present } = history;
   const sheet = present.workbook.sheets[present.sheetIndex]!;
   const scene = sceneOf(sheet, root);
-  const primary = scene.nodes.find(node => node.key === present.selection.at(-1)) ?? null;
+  const last = present.selection.at(-1);
+  const primary = scene.nodes.find(node => node.key === last) ?? null;
+  /** The selected boundary, which can only be selected alone. */
+  const part = scene.groups.find(group => group.kind === 'boundary' && group.key === last) ?? null;
+  const titled = primary ?? part;
 
   const traits = useMemo(() => traitsOn(sheet, root), [sheet, root]);
   const chosenHere = useMemo(() => chosen.filter(trait => traits.some(other => other.trait === trait)), [chosen, traits]);
@@ -159,10 +164,10 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     return new Map(linked.flatMap(({ key, topic }) => (linkOf(topic) ? [[key, linkState(topic, id => titles.get(id))!] as const] : [])));
   }, [scene, sheets]);
 
-  const typed = draft === titleOf(primary?.topic) ? null : draft;
+  const typed = titled && draft === titleAt(sheet, titled.key) ? null : draft;
   useEffect(() => {
-    const titled = typed !== null && primary && setTitle(sheet, primary.key, typed);
-    onChange(titled ? withEdit(present, titled).workbook : present.workbook);
+    const renamed = typed !== null && titled && setTitleAt(sheet, titled.key, typed);
+    onChange(renamed ? withEdit(present, renamed).workbook : present.workbook);
   }, [present.workbook, typed]);
 
   function screenSize() {
@@ -181,8 +186,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   }, [present]);
 
   useLayoutEffect(() => {
-    if (draft === null || !primary) return;
-    const box = fieldBox(primary, measure, draft);
+    if (draft === null || !titled) return;
+    const box = titleArea(titled, measure, draft);
     setViewport(v => reveal(v, box, screenSize()));
   }, [draft]);
 
@@ -234,7 +239,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
   function startTitle(key: string, isReplacing = false) {
     select([key], true);
     const { workbook: current, sheetIndex } = latest.current.present;
-    const title = titleOf(topicAt(current.sheets[sheetIndex]!, key));
+    const title = titleAt(current.sheets[sheetIndex]!, key);
     field.current!.value = title;
     field.current!.setSelectionRange(isReplacing ? 0 : title.length, title.length);
     setDraft(title);
@@ -246,7 +251,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     field.current!.value = '';
     setDraft(null);
     const key = latest.current.present.selection.at(-1);
-    if (isKept && key !== undefined) edit(current => setTitle(current, key, title));
+    if (isKept && key !== undefined) edit(current => setTitleAt(current, key, title));
   }
 
   function onClipboard(event: ClipboardEvent) {
@@ -254,7 +259,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
     const moment = latest.current.present;
     if (event.type === 'paste') return paste(moment, event.clipboardData);
     // The topic in the center can be copied, but not taken away.
-    const keys = event.type === 'cut' ? moment.selection.filter(key => key !== latestRoot.current) : moment.selection;
+    const keys = moment.selection.filter(key => !partOf(key) && (event.type === 'copy' || key !== latestRoot.current));
     if (keys.length === 0) return;
     writeClip(event.clipboardData, copyTopics(moment.workbook, moment.sheetIndex, keys));
     if (event.type === 'cut') edit(current => deleteTopics(current, keys));
@@ -262,11 +267,12 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
 
   function paste(moment: Moment, data: DataTransfer) {
     const { workbook: current, sheetIndex, selection } = moment;
+    const key = selection.findLast(each => !partOf(each));
     const pastedFiles = readPastedFiles(data);
     try {
       const clip = pastedFiles.length > 0 ? null : readClip(data);
-      if (!clip) return void addFiles(pastedFiles, spotOn(selection.at(-1)) ?? emptySpot());
-      const pasted = pasteTopics(current, sheetIndex, selection.at(-1) ?? latestRoot.current, clip);
+      if (!clip) return void addFiles(pastedFiles, spotOn(key) ?? emptySpot());
+      const pasted = pasteTopics(current, sheetIndex, key ?? latestRoot.current, clip);
       if (!pasted) return;
       pictures.use(pasted.workbook.entries);
       sceneOf(pasted.workbook.sheets[sheetIndex]!); // so that what cannot be drawn is never pasted
@@ -483,6 +489,8 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
           <Toolbar
             canUndo={history.done > 0}
             canRedo={history.done < history.steps.length}
+            canBound={groupable('boundary', root, present.selection).length > 0}
+            canSum={groupable('summary', root, present.selection).length > 0}
             onCommand={run}
           />
           <span className="grow" />
@@ -558,7 +566,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
             />
             <TitleEditor
               ref={field}
-              node={primary}
+              titled={titled}
               viewport={viewport}
               measure={measure}
               background={scene.background}
@@ -575,6 +583,9 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, s
               key={present.sheetIndex}
               sheet={sheet}
               nodes={scene.nodes.filter(node => present.selection.includes(node.key))}
+              groups={scene.groups}
+              part={part}
+              onRemovePart={() => run('delete')}
               onEdit={(change, merge) => editInPlace(change, present.sheetIndex, merge)}
               onDone={focusMap}
               files={{

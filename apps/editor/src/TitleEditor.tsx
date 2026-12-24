@@ -1,12 +1,12 @@
-import { measureTopic, type MeasureText, type Rect, type SceneNode, type TopicSize } from '@mindmap/core';
+import { groupTitleBox, measureTopic, type MeasureText, type Rect, type SceneGroup, type SceneNode, type TopicSize } from '@mindmap/core';
 import { useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import { commandFor, IS_MAC, type Command } from './keyboard.ts';
 import type { Viewport } from './viewport.ts';
 
 interface Props {
   ref: Ref<HTMLTextAreaElement>;
-  /** The topic whose title would be typed, if one is selected. */
-  node: SceneNode | null;
+  /** The topic or boundary whose title would be typed, if one is selected. */
+  titled: SceneNode | SceneGroup | null;
   viewport: Viewport;
   measure: MeasureText;
   background: string;
@@ -32,7 +32,7 @@ const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?.('(poi
  * invisible until the first letter arrives. Because that letter goes into a field that
  * was already there, input methods work and nothing typed quickly is lost.
  */
-export function TitleEditor({ ref, node, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard }: Props) {
+export function TitleEditor({ ref, titled, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard }: Props) {
   const isTyping = draft !== null;
   const clipboard = isTyping ? undefined : onClipboard;
 
@@ -65,8 +65,8 @@ export function TitleEditor({ ref, node, viewport, measure, background, draft, o
       rows={1}
       autoComplete="off"
       inputMode={HIDES_KEYBOARD && !isTyping ? 'none' : undefined}
-      readOnly={!node}
-      style={node ? fieldStyle(node, viewport, measure, background, draft) : undefined}
+      readOnly={!titled}
+      style={titled ? fieldStyle(titled, viewport, measure, background, draft) : undefined}
       onKeyDown={onKeyDown}
       onCopy={clipboard}
       onCut={clipboard}
@@ -131,13 +131,43 @@ export function fieldBox(node: SceneNode, measure: MeasureText, title: string): 
   };
 }
 
-function fieldStyle(node: SceneNode, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
+/** Where the field is on the map, for a topic or anything else with a title. */
+export function titleArea(titled: SceneNode | SceneGroup, measure: MeasureText, title: string): Rect {
+  return 'box' in titled ? fieldBox(titled, measure, title) : groupTitleBox(titled, title, measure);
+}
+
+function fieldStyle(titled: SceneNode | SceneGroup, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
+  return 'box' in titled ? topicFieldStyle(titled, viewport, measure, background, draft) : tabStyle(titled, viewport, measure, draft);
+}
+
+const placedAt = ({ x, y }: Rect, { x: left, y: top, scale }: Viewport) => `translate(${x * scale + left}px, ${y * scale + top}px) scale(${scale})`;
+
+function tabStyle(group: SceneGroup, viewport: Viewport, measure: MeasureText, draft: string | null): CSSProperties {
+  const { color, textColor, fontFamily, fontSize, fontWeight } = group.style;
+  const box = groupTitleBox(group, draft ?? '', measure);
+  return {
+    width: box.w,
+    height: box.h,
+    transform: placedAt(box, viewport),
+    color: textColor,
+    background: color,
+    fontFamily,
+    fontSize,
+    fontWeight,
+    lineHeight: `${box.h}px`,
+    textAlign: 'center',
+    whiteSpace: 'pre',
+  };
+}
+
+function topicFieldStyle(node: SceneNode, viewport: Viewport, measure: MeasureText, background: string, draft: string | null): CSSProperties {
   const { style } = node;
-  const { x, y, w, h, size, pad } = fieldBox(node, measure, draft ?? '');
+  const box = fieldBox(node, measure, draft ?? '');
+  const { w, h, size, pad } = box;
   return {
     width: w,
     height: h,
-    transform: `translate(${x * viewport.scale + viewport.x}px, ${y * viewport.scale + viewport.y}px) scale(${viewport.scale})`,
+    transform: placedAt(box, viewport),
     // One pixel less than the topic has, so that rounding never wraps a line that just fits.
     padding: `${pad.top}px ${pad.right - 1}px ${pad.bottom}px ${pad.left - 1}px`,
     color: style.textColor,

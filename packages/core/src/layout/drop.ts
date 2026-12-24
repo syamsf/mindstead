@@ -1,6 +1,7 @@
 import type { Place } from '../edit/arrange.ts';
 import type { Rect, Scene, SceneNode } from '../scene/build.ts';
-import { indexIn, isWithin, listOf, parentKey, rawChildren } from '../topic/path.ts';
+import { goesWith } from '../topic/groups.ts';
+import { canMove, indexIn, isWithin, listOf, parentKey, rawChildren } from '../topic/path.ts';
 
 interface Point {
   x: number;
@@ -26,7 +27,14 @@ const LINE_GAP = 4;
 
 /** For a pointer at `point` that has moved by `moved`. Null where a drop would change nothing. */
 export function dropAt(scene: Scene, dragged: string[], point: Point, moved: Point): Drop | null {
-  if (dragged.length === 0 || dragged.includes(scene.root)) return null;
+  const moving = dragged.filter(canMove);
+  if (moving.length === 0 || moving.includes(scene.root)) return null;
+  const drop = dropFor(scene, moving, point, moved);
+  const topicAt = (key: string) => scene.nodes.find(node => node.key === key)?.topic;
+  return drop && 'parent' in drop.to && goesWith(moving, drop.to.parent, topicAt) ? null : drop;
+}
+
+function dropFor(scene: Scene, dragged: string[], point: Point, moved: Point): Drop | null {
   const isWhole = scene.root === 'r';
   const isTop = ({ key }: SceneNode) => key === scene.root || parentKey(key) === null;
   const isDragged = (node: SceneNode) => dragged.some(key => isWithin(node.key, key));

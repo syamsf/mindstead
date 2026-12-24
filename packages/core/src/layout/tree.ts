@@ -298,7 +298,7 @@ function rectOf({ left, right, top, bottom }: Placed, edge: number, y: number, s
 }
 
 /** Titles are at the left of a boundary, unless they are so wide that they would reach towards the center. */
-function titleBox(rect: Rect, { w, h }: { w: number; h: number }, side: Side): Rect {
+export function titleBox(rect: Rect, { w, h }: { w: number; h: number }, side: Side): Rect {
   const x = rect.x + TITLE_INSET;
   return { x: side === 'right' ? x : Math.min(x, rect.x + rect.w - TITLE_INSET - w), y: rect.y - h, w, h };
 }

@@ -334,6 +334,24 @@ p.problem {
   fill: transparent;
 }
 
+/* As easy to hit on a map seen from far away as on one seen up close. */
+.part-line {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+  vector-effect: non-scaling-stroke;
+}
+
+.part-tab {
+  fill: transparent;
+}
+
+.part-line,
+.part-tab {
+  cursor: pointer;
+}
+
 .broken {
   stroke-width: 1.5;
 }

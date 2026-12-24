@@ -1,4 +1,4 @@
-import { drawBack, drawBrackets, drawEdge, FADED, isWithin, type ContentFlag, type Highlight, type Place, type Rect, type Scene } from '@mindmap/core';
+import { drawBack, drawBrackets, drawEdge, FADED, isWithin, type ContentFlag, type Highlight, type Place, type Rect, type Scene, type SceneGroup } from '@mindmap/core';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import type { LinkState } from './links.ts';
 import { Shapes } from './Shapes.tsx';
@@ -100,6 +100,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
         </g>
       ))}
       <Shapes shapes={drawBrackets(scene)} />
+      {scene.groups.map((group, i) => group.kind === 'boundary' && <Frame key={`${group.key} ${i}`} group={group} isSelected={selected.has(group.key)} />)}
       {scene.nodes.map(node => (
         <TopicNode
           key={node.key}
@@ -118,6 +119,18 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
     </>
   );
 });
+
+/** Takes clicks on the line and the title of a boundary. What is inside belongs to the map. */
+function Frame({ group: { key, rect, title, text }, isSelected }: { group: SceneGroup; isSelected: boolean }) {
+  const { x, y, w, h } = rect;
+  return (
+    <g data-part={key} role="group" aria-label={text ? `Boundary “${text}”` : 'Boundary'}>
+      <rect className="part-line" x={x} y={y} width={w} height={h} rx={8} />
+      {title && <rect className="part-tab" x={title.x} y={title.y} width={title.w} height={title.h} />}
+      {isSelected && <rect className="selection" {...outlineOf(rect)} />}
+    </g>
+  );
+}
 
 function Drag({ scene, picture, scale }: { scene: Scene; picture: DragPicture; scale: number }) {
   if (picture.kind === 'box') {

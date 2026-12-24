@@ -22,6 +22,8 @@ const TABLE: [string, Command][] = [
   ['Delete', 'delete'],
   ['Backspace', 'delete'],
   ['Ctrl /', 'fold'],
+  ['Ctrl Shift B', 'boundary'],
+  ['Ctrl ]', 'summary'],
   ['Ctrl z', 'undo'],
   ['Ctrl Shift Z', 'redo'],
   ['Ctrl y', 'redo'],

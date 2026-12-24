@@ -1,4 +1,5 @@
-import { indexIn, isWithin, outermost, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
+import { goesWith } from '../topic/groups.ts';
+import { canMove, childrenOf, indexIn, isWithin, listOf, outermost, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { rearrange, rightNumberAfterInsert, rightNumberOf } from './ranges.ts';
@@ -12,7 +13,7 @@ export type Place =
   | { floating: Record<string, { x: number; y: number }> };
 
 export function deleteTopics(sheet: Sheet, keys: string[]): Edit | null {
-  const doomed = movable(sheet, keys);
+  const doomed = outermost(keys.filter(key => key !== 'r' && topicAt(sheet, key)));
   if (doomed.length === 0) return null;
   const { sheet: next, successorOf } = rebuild(sheet, new Set(doomed.map(key => topicAt(sheet, key)!)));
 
@@ -40,7 +41,7 @@ export function moveTopics(sheet: Sheet, keys: string[], to: Place): Edit | null
   }
 
   const parent = topicAt(sheet, to.parent);
-  if (!parent || moving.some(key => isWithin(to.parent, key))) return null;
+  if (!parent || moving.some(key => isWithin(to.parent, key)) || goesWith(moving, to.parent, key => topicAt(sheet, key))) return null;
   const placed = topics.map((topic, i) => (parentKey(moving[i]!) === null ? withoutPosition(topic) : topic));
   const { sheet: next } = rebuild(sheet, new Set(topics), { parent, index: to.index, joins: to.joins, topics: placed });
   if (moving.every(key => parentKey(key) === to.parent) && isSameArrangement(sheet, next, to.parent)) return null;
@@ -51,7 +52,7 @@ export function moveTopics(sheet: Sheet, keys: string[], to: Place): Edit | null
 export function shiftTopic(sheet: Sheet, key: string, by: -1 | 1): Edit | null {
   const above = parentKey(key);
   const topic = topicAt(sheet, key);
-  if (above === null || !topic) return null;
+  if (above === null || !topic || !canMove(key)) return null;
   const list = [...rawChildren(topicAt(sheet, above)!)];
   const from = indexIn(key);
   let to = from + by;
@@ -62,15 +63,16 @@ export function shiftTopic(sheet: Sheet, key: string, by: -1 | 1): Edit | null {
   return { sheet: replaceTopic(sheet, above, parent => rearrange(parent, list, new Set([topic]))), selection: [`${above}.${to}`] };
 }
 
-/** The outermost of the topics that exist and may be moved or deleted, which the central one may not. */
+/** The outermost of the topics that exist and can be moved. */
 function movable(sheet: Sheet, keys: string[]): string[] {
-  return outermost(keys.filter(key => key !== 'r' && topicAt(sheet, key)));
+  return outermost(keys.filter(key => canMove(key) && topicAt(sheet, key)));
 }
 
 /** The next sibling that stays, else the previous one, else the parent. */
 function neighborOf(sheet: Sheet, key: string, isGone: (key: string) => boolean): string {
   const above = parentKey(key);
   if (above === null) return 'r';
+  if (listOf(key) !== 'attached') return above;
   const siblings = rawChildren(topicAt(sheet, above)!).flatMap((child, i) => (isObject(child) ? [i] : []));
   const staying = siblings.filter(i => !isGone(`${above}.${i}`));
   const index = staying.find(i => i > indexIn(key)) ?? staying.at(-1);
@@ -103,10 +105,13 @@ function rebuild(sheet: Sheet, removed: Set<unknown>, insertion?: Insertion) {
       const rightNumber = topic === sheet.rootTopic ? newRightNumber(before, insert) : undefined;
       next = rearrange(insert ? unfold(topic) : topic, after, removed, rightNumber);
     }
-    const children = rawChildren(next);
-    const rebuilt = children.map(child => (isObject(child) && !removed.has(child) ? rebuildTopic(child) : child));
-    if (rebuilt.some((child, i) => child !== children[i])) {
-      next = { ...next, children: { ...next.children, attached: rebuilt as Topic[] } };
+    next = withoutAside(next, removed);
+    for (const list of ['attached', 'summary', 'callout'] as const) {
+      const children = rawChildren(next, list);
+      const rebuilt = children.map(child => (isObject(child) && !removed.has(child) ? rebuildTopic(child) : child));
+      if (rebuilt.some((child, i) => child !== children[i])) {
+        next = { ...next, children: { ...next.children, [list]: rebuilt as Topic[] } };
+      }
     }
     successors.set(topic, next);
     return next;
@@ -145,6 +150,28 @@ function rebuild(sheet: Sheet, removed: Set<unknown>, insertion?: Insertion) {
   return { sheet: withoutDeadRelationships(sheet, { ...sheet, rootTopic }), successorOf: (topic: Topic) => successors.get(topic) ?? topic };
 }
 
+/** Without those of its summary topics and callouts that are `removed`, and without the summaries that led to them. */
+function withoutAside(topic: Topic, removed: Set<unknown>): Topic {
+  const lists = (['summary', 'callout'] as const).filter(list => rawChildren(topic, list).some(child => removed.has(child)));
+  if (lists.length === 0) return topic;
+  const { children: before, summaries, ...rest } = topic;
+  const children = { ...before };
+  for (const list of lists) {
+    const left = rawChildren(topic, list).filter(child => !removed.has(child));
+    if (left.length > 0) children[list] = left as Topic[];
+    else delete children[list];
+  }
+  const idsOf = (topics: unknown) => new Set(objectsIn(topics).map(({ id }) => id));
+  const left = idsOf(children.summary);
+  const gone = [...idsOf(before?.summary)].filter(id => !left.has(id));
+  const kept = Array.isArray(summaries) ? summaries.filter(summary => !isObject(summary) || !gone.includes(summary.topicId)) : summaries;
+  return {
+    ...rest,
+    ...(kept !== undefined && !(Array.isArray(kept) && kept.length === 0 && lists.includes('summary')) && { summaries: kept }),
+    ...(Object.keys(children).length > 0 && { children }),
+  };
+}
+
 function isSameArrangement(before: Sheet, after: Sheet, key: string): boolean {
   const [old, now] = [rawChildren(topicAt(before, key)!), rawChildren(topicAt(after, key)!)];
   return old.every((topic, i) => topic === now[i]) && rightNumberOf(before) === rightNumberOf(after);
@@ -161,7 +188,7 @@ function keysOf(sheet: Sheet, topics: Set<Topic>): string[] {
   function visit(topic: unknown, key: string) {
     if (!isObject(topic)) return;
     if (topics.has(topic)) keys.push(key);
-    rawChildren(topic).forEach((child, i) => visit(child, `${key}.${i}`));
+    for (const { step, topic: child } of childrenOf(topic)) visit(child, `${key}.${step}`);
   }
   visit(sheet.rootTopic, 'r');
   rawChildren(sheet.rootTopic, 'detached').forEach((topic, i) => visit(topic, `f${i}`));
@@ -169,7 +196,7 @@ function keysOf(sheet: Sheet, topics: Set<Topic>): string[] {
 }
 
 /** Drops relationships that ended on something `after` no longer has. Ones broken before stay. */
-function withoutDeadRelationships(before: Sheet, after: Sheet): Sheet {
+export function withoutDeadRelationships(before: Sheet, after: Sheet): Sheet {
   if (!Array.isArray(after.relationships)) return after;
   const left = idsIn(after.rootTopic);
   const gone = new Set([...idsIn(before.rootTopic)].filter(id => !left.has(id)));

@@ -1,6 +1,6 @@
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Topic } from '../xmind/types.ts';
-import { rawChildren } from './path.ts';
+import { isTopicKey, listOf, parentKey, rawChildren } from './path.ts';
 
 /** Some subtopics in a row. The positions are those in `attached`, both included. */
 export interface Range {
@@ -71,4 +71,29 @@ export function straysOf(topic: Topic): { topic: Topic; key: string }[] {
   if (objectsIn(topic.children?.summary).length === 0) return [];
   const used = new Set(summariesOf(topic).map(({ key }) => key));
   return listed(topic.children?.summary).flatMap(([stray, i]) => (used.has(`s${i}`) ? [] : [{ topic: stray as Topic, key: `s${i}` }]));
+}
+
+/** Something on the map that is no topic. `index` is its place in the file's list. */
+export type Part = { kind: 'boundary'; topic: string; index: number } | { kind: 'relationship'; index: number };
+
+/** What a key such as 'boundary:r.0:1' or 'relationship:2' stands for. Null for the key of a topic. */
+export function partOf(key: string): Part | null {
+  const [, topic, index] = /^(?:boundary:(.+)|relationship):(\d+)$/.exec(key) ?? [];
+  if (index === undefined) return null;
+  if (topic === undefined) return { kind: 'relationship', index: Number(index) };
+  return isTopicKey(topic) ? { kind: 'boundary', topic, index: Number(index) } : null;
+}
+
+/** Whether `key` is, or is beneath, a summary topic all of whose topics are `moving`. It would go away with them. */
+export function goesWith(moving: string[], key: string, topicAt: (key: string) => Topic | undefined): boolean {
+  for (let at: string | null = key; at !== null; at = parentKey(at)) {
+    if (listOf(at) !== 'summary') continue;
+    const above = parentKey(at)!;
+    const parent = topicAt(above);
+    const summary = parent && summariesOf(parent).find(each => at === `${above}.${each.key}`);
+    if (!summary) continue;
+    const members = rawChildren(parent).slice(summary.from, summary.to + 1);
+    if (members.every((topic, i) => !isObject(topic) || moving.includes(`${above}.${summary.from + i}`))) return true;
+  }
+  return false;
 }

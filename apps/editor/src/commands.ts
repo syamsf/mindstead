@@ -1,9 +1,15 @@
 import {
+  addBoundary,
   addChild,
   addParent,
   addSibling,
+  addSummary,
+  boundariesOf,
+  canMove,
   deleteTopics,
   neighbor,
+  partOf,
+  removePart,
   setFolded,
   shiftTopic,
   type Edit,
@@ -12,11 +18,12 @@ import {
 } from '@mindmap/core';
 import type { Command } from './keyboard.ts';
 
-export type EditCommand = 'child' | 'after' | 'before' | 'parent' | 'shiftUp' | 'shiftDown' | 'delete' | 'fold';
+const EDITS = ['child', 'after', 'before', 'parent', 'shiftUp', 'shiftDown', 'delete', 'fold', 'boundary', 'summary'] as const;
+export type EditCommand = (typeof EDITS)[number];
 export type SelectCommand = 'up' | 'down' | 'left' | 'right' | 'selectAll' | 'clear';
 
 export function isEditCommand(command: Command): command is EditCommand {
-  return ['child', 'after', 'before', 'parent', 'shiftUp', 'shiftDown', 'delete', 'fold'].includes(command);
+  return (EDITS as readonly Command[]).includes(command);
 }
 
 export function isSelectCommand(command: Command): command is SelectCommand {
@@ -26,10 +33,18 @@ export function isSelectCommand(command: Command): command is SelectCommand {
 /** The topic a command acts on when it can only act on one: the last one selected. */
 const primary = (selection: string[]) => selection.at(-1);
 
+/** The selected topics that a boundary or a summary can be put around. */
+export function groupable(command: 'boundary' | 'summary', root: string, selection: string[]): string[] {
+  // What is around the branch that is shown alone could not be seen.
+  const topics = selection.filter(key => partOf(key) === null && (root === 'r' || key !== root));
+  return command === 'boundary' ? topics : topics.filter(key => canMove(key) && key.includes('.'));
+}
+
 export function editFor(command: EditCommand, sheet: Sheet, scene: Scene, selection: string[]): Edit | null {
   const { root } = scene;
   const key = primary(selection) ?? root;
   const isRoot = key === root;
+  if (partOf(key)) return command === 'delete' ? removePart(sheet, key) : null;
   // When only a branch is shown, its own topic has to stay in the center.
   const others = selection.filter(other => other !== root);
   switch (command) {
@@ -50,6 +65,10 @@ export function editFor(command: EditCommand, sheet: Sheet, scene: Scene, select
       return deleteTopics(sheet, others);
     case 'fold':
       return setFolded(sheet, others, true) ?? setFolded(sheet, others, false);
+    case 'boundary':
+      return addBoundary(sheet, groupable(command, root, selection));
+    case 'summary':
+      return addSummary(sheet, groupable(command, root, selection));
   }
 }
 
@@ -59,6 +78,18 @@ export function selectionFor(command: SelectCommand, scene: Scene, selection: st
   if (command === 'selectAll') return scene.nodes.map(node => node.key);
   const key = primary(selection);
   if (key === undefined) return [scene.root];
+  const part = partOf(key);
+  if (part) return [topicNear(scene, key)];
   const next = neighbor(scene, key, command);
   return next === null ? null : [next];
+}
+
+/** Where an arrow key leads from something that is no topic. */
+function topicNear(scene: Scene, key: string): string {
+  const part = partOf(key);
+  const owner = part?.kind === 'boundary' ? scene.nodes.find(node => node.key === part.topic) : undefined;
+  if (part?.kind !== 'boundary' || !owner) return scene.root;
+  const boundary = boundariesOf(owner.topic).find(({ index }) => index === part.index);
+  const first = boundary && `${owner.key}.${boundary.from}`;
+  return first !== undefined && scene.nodes.some(node => node.key === first) ? first : owner.key;
 }

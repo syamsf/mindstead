@@ -1,5 +1,5 @@
 import { linkTo, type Place } from '../topic/links.ts';
-import { parentKey, replaceTopic, topicAt } from '../topic/path.ts';
+import { listOf, parentKey, replaceTopic, topicAt } from '../topic/path.ts';
 import type { Sheet, Workbook } from '../xmind/types.ts';
 import { changeTopics } from './content.ts';
 import { newId } from './id.ts';
@@ -31,8 +31,8 @@ export function linkToTopic(workbook: Workbook, sheetIndex: number, keys: string
 /** Expands everything above a topic, so that it can be seen. Null if it can be already. */
 export function unfoldTo(sheet: Sheet, key: string): Edit | null {
   let next = sheet;
-  for (let above = parentKey(key); above !== null; above = parentKey(above)) {
-    if (topicAt(next, above)?.branch === 'folded') next = replaceTopic(next, above, unfold);
+  for (let at = key, above = parentKey(at); above !== null; at = above, above = parentKey(at)) {
+    if (listOf(at) !== 'callout' && topicAt(next, above)?.branch === 'folded') next = replaceTopic(next, above, unfold);
   }
   return next === sheet ? null : { sheet: next, selection: [key] };
 }

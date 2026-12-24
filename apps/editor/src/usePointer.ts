@@ -1,4 +1,4 @@
-import { dropAt, outermost, type Drop, type Place, type Rect, type Scene } from '@mindmap/core';
+import { canMove, dropAt, outermost, partOf, type Drop, type Place, type Rect, type Scene } from '@mindmap/core';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react';
 import { pan, toMap, type Viewport } from './viewport.ts';
 
@@ -63,13 +63,16 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
   function onPointerDown(event: PointerEvent) {
     if (!event.isPrimary || event.button > 1 || isButton(event.target)) return;
     const key = topicKeyOf(event.target);
+    const part = partKeyOf(event.target);
     const isAdding = event.shiftKey || event.ctrlKey || event.metaKey;
     const at = position(event);
+    /** Other things can only be selected alone. */
+    const topics = selection.filter(other => partOf(other) === null);
     const next: Gesture = {
       kind: 'none',
       key,
       isAdding,
-      selection,
+      selection: topics.length < selection.length && isAdding ? topics : selection,
       keys: [],
       start: at,
       last: at,
@@ -80,19 +83,22 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
     gesture.current = next;
     if (isSpaceHeld || event.button === 1) {
       next.kind = 'pan';
+    } else if (part !== null) {
+      if (event.pointerType === 'touch') next.kind = 'pan';
+      if (selection.length !== 1 || selection[0] !== part) next.selection = [part];
     } else if (key === null) {
       next.kind = event.pointerType === 'touch' ? 'pan' : 'box';
-      if (isAdding) return;
+      if (isAdding) return next.selection === selection ? undefined : on.onSelect(next.selection);
       if (next.kind === 'pan') next.clickSelection = [];
       else next.selection = [];
     } else {
       const isSelected = selection.includes(key);
-      if (isAdding) next.selection = isSelected ? selection.filter(other => other !== key) : [...selection, key];
+      if (isAdding) next.selection = isSelected ? topics.filter(other => other !== key) : [...topics, key];
       else if (isSelected) next.clickSelection = [key]; // a drag takes the whole selection along
       else next.selection = [key];
-      next.keys = outermost(next.selection.filter(other => other !== scene.root));
+      next.keys = outermost(next.selection.filter(other => other !== scene.root && canMove(other)));
       if (key === scene.root) next.kind = 'pan';
-      else if (next.selection.includes(key)) next.kind = 'topics';
+      else if (next.selection.includes(key) && canMove(key)) next.kind = 'topics';
     }
     if (next.selection !== selection) on.onSelect(next.selection);
   }
@@ -175,7 +181,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
 
   function onDoubleClick(event: MouseEvent) {
     if (isSpaceHeld || isButton(event.target)) return;
-    const key = topicKeyOf(event.target);
+    const key = topicKeyOf(event.target) ?? partKeyOf(event.target);
     if (key === null) on.onAddFloating(toMap(viewport, position(event)));
     else on.onEditTitle(key);
   }
@@ -209,6 +215,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, ...on }
 
 const isButton = (target: EventTarget) => (target as Element).closest('[role="button"], [role="checkbox"]') !== null;
 const topicKeyOf = (target: EventTarget) => (target as Element).closest('[data-key]')?.getAttribute('data-key') ?? null;
+const partKeyOf = (target: EventTarget) => (target as Element).closest('[data-part]')?.getAttribute('data-part') ?? null;
 
 function between(a: Point, b: Point): Rect {
   return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };

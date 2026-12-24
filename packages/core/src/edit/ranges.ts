@@ -49,6 +49,8 @@ export function rearrange(parent: Topic, after: unknown[], moved: Set<unknown>, 
     else delete next[field];
     if (field === 'summaries' && dropped.length > 0) {
       const gone = new Set(dropped.map(summary => summary.topicId));
+      for (const { topicId } of objectsIn(kept)) gone.delete(topicId);
+      gone.delete(undefined);
       const summaryTopics = objectsIn(children.summary).filter(topic => !gone.has(topic.id));
       if (summaryTopics.length > 0) children.summary = summaryTopics;
       else delete children.summary;

@@ -11,6 +11,8 @@ export type Command =
   | 'shiftDown'
   | 'delete'
   | 'fold'
+  | 'boundary'
+  | 'summary'
   | 'undo'
   | 'redo'
   | 'selectAll'
@@ -34,6 +36,8 @@ const COMMANDS: Record<string, Command> = {
   Delete: 'delete',
   Backspace: 'delete',
   'Mod+/': 'fold',
+  'Mod+Shift+b': 'boundary',
+  'Mod+]': 'summary',
   'Mod+z': 'undo',
   'Mod+Shift+z': 'redo',
   'Mod+y': 'redo',

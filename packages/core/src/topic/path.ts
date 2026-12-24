@@ -41,6 +41,13 @@ function stepOf(step: string): Step {
   return { list, index: Number(/\d+/.exec(step)![0]) };
 }
 
+export const isTopicKey = (key: string) => KEY.test(key);
+
+/** Whether the topic at `key` can go elsewhere. Summary topics and callouts belong where they are. */
+export function canMove(key: string): boolean {
+  return key !== 'r' && isTopicKey(key) && listOf(key) === 'attached';
+}
+
 /** Which list of its parent a topic is in. The central topic and floating ones count as attached. */
 export function listOf(key: string): ChildList {
   return parentKey(key) === null ? 'attached' : stepOf(key.slice(key.lastIndexOf('.') + 1)).list;

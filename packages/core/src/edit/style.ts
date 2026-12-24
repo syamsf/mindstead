@@ -20,6 +20,12 @@ export interface StylePatch {
   lineWidth?: number | null;
 }
 
+/** What lines that belong to no topic can have as well. */
+interface LinePatch {
+  lineColor?: string | null;
+  dash?: 'solid' | 'dash' | 'dot' | null;
+}
+
 /** Style properties as in the file. Those that are undefined are taken away. */
 type Properties = Record<string, unknown>;
 
@@ -67,10 +73,13 @@ function styleWith(sheet: Sheet, key: string, topic: Topic, properties: Properti
 
 export function setTopicStyle(sheet: Sheet, keys: string[], patch: StylePatch): Edit | null {
   const changes = propertiesFor(patch);
-  return changeTopics(sheet, keys, topic => {
-    const kept = Object.entries({ ...propertiesOf(topic.style), ...changes }).filter(([, value]) => value !== undefined);
-    return withProperties(topic, Object.fromEntries(kept));
-  });
+  return changeTopics(sheet, keys, topic => withChanges(topic, changes));
+}
+
+/** The topic with these style properties besides those it has. */
+export function withChanges(topic: Topic, changes: Properties): Topic {
+  const kept = Object.entries({ ...propertiesOf(topic.style), ...changes }).filter(([, value]) => value !== undefined);
+  return withProperties(topic, Object.fromEntries(kept));
 }
 
 /** Back to the theme, except for the color of the branch. */
@@ -84,7 +93,7 @@ export function resetStyle(sheet: Sheet, keys: string[]): Edit | null {
 }
 
 /** The properties to write for these values, the way XMind writes them. Values that cannot be used are left out. */
-export function propertiesFor(patch: StylePatch): Properties {
+export function propertiesFor(patch: StylePatch & LinePatch): Properties {
   const properties: Properties = {};
   function put<T>(name: string, value: T | null | undefined, text: (value: T) => string | null) {
     if (value === undefined) return;
@@ -112,6 +121,8 @@ export function propertiesFor(patch: StylePatch): Properties {
   put('border-line-width', patch.borderWidth, points);
   put('line-class', patch.lineShape, shape => `org.xmind.branchConnection.${shape}`);
   put('line-width', patch.lineWidth, points);
+  put('line-color', patch.lineColor, color);
+  put('line-pattern', patch.dash, String);
   return properties;
 }
 

@@ -1,9 +1,10 @@
 import { layoutSheet } from '../layout/sheet.ts';
-import type { Box } from '../layout/tree.ts';
+import { titleBox, type Box } from '../layout/tree.ts';
 import { resolveGroupStyle, sheetBackground, type GroupStyle, type TopicStyle } from '../style/resolve.ts';
 import { styledTopics } from '../style/tree.ts';
 import { measureGroupTitle, measureTopic, type ImageSizeOf, type MeasureText, type Rect, type TopicSize } from '../text/measure.ts';
 import { attached, contentFlags, countHidden, isFolded, titleOf, type ContentFlag, type TopicKind } from '../topic/tree.ts';
+import { summariesOf } from '../topic/groups.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { BADGE_LINE, badgeBox, badgeRoom } from './draw.ts';
 import { edgePath } from './edge.ts';
@@ -42,6 +43,8 @@ export interface SceneGroup {
   text: string;
   style: GroupStyle;
   side: Box['side'];
+  /** The key of the topic a bracket leads to. */
+  leadsTo: string | null;
 }
 
 export interface SceneEdge {
@@ -106,9 +109,16 @@ export function buildScene(sheet: Sheet, measure: MeasureText, root = 'r', image
   const keys = new Map(all.map(({ topic, key }) => [topic, key]));
   const groups = layout.groups.map(({ kind, owner, index, rect, title, side }): SceneGroup => {
     const [key, look] = [keys.get(owner)!, lookOf(owner, kind, index)];
-    return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side };
+    const step = kind === 'summary' ? summariesOf(owner).find(summary => summary.index === index)?.key : undefined;
+    const leadsTo = step === undefined ? null : `${key}.${step}`;
+    return { key: `${kind}:${key}:${index}`, kind, topic: key, rect, title, text: look.title?.text ?? '', style: look.style, side, leadsTo };
   });
   return { root, background: sheetBackground(sheet), nodes: all, edges, groups, bounds: boundsOf(all, groups), unsupported };
+}
+
+/** Where the title of a boundary goes if it is this one, in full. */
+export function groupTitleBox({ rect, style, side }: SceneGroup, title: string, measure: MeasureText): Rect {
+  return titleBox(rect, measureGroupTitle(title, style, measure, Infinity) ?? measureGroupTitle('M', style, measure)!, side);
 }
 
 export function boundsOf(nodes: SceneNode[], groups: SceneGroup[]): Rect {

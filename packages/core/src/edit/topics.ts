@@ -1,4 +1,4 @@
-import { indexIn, isWithin, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
+import { canMove, indexIn, isWithin, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
 import { attached, titleOf } from '../topic/tree.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { newId } from './id.ts';
@@ -37,7 +37,7 @@ export function addSibling(sheet: Sheet, key: string, where: 'before' | 'after')
   const above = parentKey(key);
   if (above === null) return addChild(sheet, key);
   const parent = topicAt(sheet, above);
-  if (!parent || !topicAt(sheet, key)) return null;
+  if (!parent || !topicAt(sheet, key) || !canMove(key)) return null;
   const index = indexIn(key) + (where === 'after' ? 1 : 0);
   return insertTopics(sheet, above, index, [newTopic(nextTitle(parent, above))], where === 'after' ? 'previous' : 'next');
 }
@@ -45,7 +45,7 @@ export function addSibling(sheet: Sheet, key: string, where: 'before' | 'after')
 /** Puts a new topic in this one's place, with this one beneath it. */
 export function addParent(sheet: Sheet, key: string): Edit | null {
   const above = parentKey(key);
-  if (key === 'r' || !topicAt(sheet, key)) return null;
+  if (!canMove(key) || !topicAt(sheet, key)) return null;
   function wrap(topic: Topic): Topic {
     if (above !== null) return { ...newTopic(nextTitle(topicAt(sheet, above)!, above)), children: { attached: [topic] } };
     const { position, ...rest } = topic;
