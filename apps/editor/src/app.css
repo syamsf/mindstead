@@ -215,6 +215,69 @@ button.primary:hover:enabled {
   text-align: left;
 }
 
+/* Lists to choose from look like the menus. Other browsers, and phones, which have their own way of choosing, draw the open list themselves. */
+@supports (appearance: base-select) {
+  :root:not(.phone) select {
+    appearance: base-select;
+    align-items: center;
+    cursor: pointer;
+
+    &:hover:enabled {
+      background: var(--hover);
+    }
+
+    &::picker-icon {
+      flex: none;
+      width: 10px;
+      height: 10px;
+      content: '';
+      background: var(--quiet);
+      clip-path: polygon(10% 30%, 50% 70%, 90% 30%, 100% 40%, 50% 90%, 0 40%);
+    }
+
+    &::picker(select) {
+      appearance: base-select;
+      position-try-order: normal; /* above only when there is no room below */
+      max-width: calc(100vw - 16px);
+      max-height: 320px;
+      margin: 4px 0;
+      padding: 4px;
+      color: var(--ink);
+      background: var(--chrome);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 6px 20px rgb(29 35 41 / 14%);
+    }
+
+    option {
+      min-height: 0;
+      padding: 5px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    option:hover,
+    option:focus {
+      background: var(--hover);
+      outline: 0;
+    }
+
+    option:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
+    }
+
+    option:checked {
+      font-weight: 600;
+    }
+
+    option::checkmark {
+      order: 1;
+      margin-left: auto;
+    }
+  }
+}
+
 [role='tab'] {
   padding: 4px 10px;
   color: var(--quiet);

@@ -61,9 +61,61 @@ test('after choosing from a list, the keyboard acts on the map again', async ({ 
   const size = panel(page).getByLabel('Text size');
   await size.focus();
   await page.keyboard.press('ArrowDown'); // with the keyboard, the list keeps the focus
-  await expect(size).toBeFocused();
+  await expect(page.locator('.panel select:focus, .panel option:focus')).toHaveCount(1);
   await page.keyboard.press('Delete');
   await expect(topic(page, 'a')).toBeVisible();
+});
+
+test.describe('lists to choose from', () => {
+  test.beforeEach(async ({ page }) => {
+    await openMap(page, t('root', t('a'), t('b')));
+    const canStyle = await page.evaluate(() => CSS.supports('appearance: base-select'));
+    test.skip(!canStyle, 'this browser draws the open list itself');
+    await topic(page, 'a').click();
+  });
+  const list = (page: Page) => panel(page).getByLabel('Shape', { exact: true });
+  const isOpen = (page: Page) => list(page).evaluate(select => select.matches(':open'));
+
+  test('look like the menus of the app', async ({ page }) => {
+    await list(page).click();
+    const look = await list(page).evaluate(select => {
+      const [box, row] = [getComputedStyle(select, '::picker(select)'), getComputedStyle(select.querySelector('option:checked')!)];
+      return { appearance: box.appearance, radius: box.borderTopLeftRadius, border: box.borderTopColor, rowRadius: row.borderTopLeftRadius };
+    });
+    expect(look).toEqual({ appearance: 'base-select', radius: '8px', border: 'rgb(223, 227, 230)', rowRadius: '6px' });
+  });
+
+  test('after choosing with the mouse, the keyboard acts on the map again', async ({ page }) => {
+    await list(page).click();
+    const ellipse = list(page).getByRole('option', { name: 'Ellipse' });
+    await ellipse.hover();
+    await page.mouse.down();
+    await expect(page.locator('.panel :focus')).toHaveCount(1); // not yet, because the list is still open
+    await page.mouse.up();
+    await expect(list(page)).toHaveValue('ellipse');
+    expect(await isOpen(page)).toBe(false);
+    await page.keyboard.press('Delete');
+    await expect(topic(page, 'a')).toHaveCount(0);
+  });
+
+  test('keys work inside the list and Escape closes only the list', async ({ page }) => {
+    await list(page).focus();
+    await page.keyboard.press('Space');
+    await expect.poll(() => isOpen(page)).toBe(true);
+    await page.keyboard.press('Delete');
+    await expect(topic(page, 'a')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => isOpen(page)).toBe(false);
+    await expect(list(page)).toBeFocused();
+    const before = await list(page).inputValue();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(list(page)).not.toHaveValue(before);
+    await expect(list(page)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(list(page)).not.toBeFocused();
+  });
 });
 
 test('the panel stays closed after a reload', async ({ page }) => {

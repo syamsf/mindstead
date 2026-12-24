@@ -46,8 +46,12 @@ export function Panel({ children, files, links, equations, noteField, groups, pa
   const isAboutSheet = nodes.length === 0 && part === null;
   /** After a choice with the mouse, keys should act on the map again. With the keyboard, one choice can follow another. */
   const isMouse = useRef(false);
-  const chooses = (target: EventTarget) =>
-    target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === 'checkbox');
+  function onChange({ target }: { target: EventTarget }) {
+    if (!isMouse.current) return;
+    if (target instanceof HTMLInputElement && target.type === 'checkbox') onDone();
+    // Chrome gives the focus back to the field when the list closes, which is right after this.
+    if (target instanceof HTMLSelectElement) setTimeout(onDone);
+  }
   // With the ids, because the topic that takes the place of a deleted one has its key.
   const chosen = nodes.map(({ key, topic }) => `${key} ${topic.id}`).join(' ');
   const brackets = groups.filter(({ leadsTo }) => leadsTo !== null && nodes.some(node => node.key === leadsTo));
@@ -58,7 +62,7 @@ export function Panel({ children, files, links, equations, noteField, groups, pa
       onPointerDownCapture={() => (isMouse.current = true)}
       onKeyDownCapture={() => (isMouse.current = false)}
       onKeyDown={event => event.key === 'Escape' && onDone()}
-      onChange={event => isMouse.current && chooses(event.target) && onDone()}
+      onChange={onChange}
     >
       {isAboutSheet && (
         <>

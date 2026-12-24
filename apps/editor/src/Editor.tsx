@@ -511,7 +511,7 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     target === field.current ? (primary?.key ?? null) : ((target as Element).closest('[data-key]')?.getAttribute('data-key') ?? null);
 
   /** The mouse never takes the focus away from the map, and pressing anywhere ends the title being typed. */
-  const isOwnField = (target: EventTarget) => [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement].some(kind => target instanceof kind) || (target as Element).closest('[contenteditable]') !== null;
+  const isOwnField = (target: EventTarget) => (target as Element).closest('input, textarea, select, [contenteditable]') !== null;
   function onPointerDown(event: PointerEvent) {
     // The buttons beneath the map end it themselves, so that the keyboard stays for the next title.
     if (event.target !== field.current && !(event.target as Element).closest('.phone-bar')) endTitle(true);
