@@ -22,6 +22,8 @@ export { numbersOf, plainNote, setNote, showNote, withSoundLevels, writeNote, ty
 export { equationOf, removeEquation, setEquation } from './edit/equation.ts';
 export { addBoundary, addSummary, relate, removePart, setBracketStyle, setPartStyle, setPartTitle, setTitleAt, titleAt, type PartPatch } from './edit/groups.ts';
 export { linkToTopic, setLink, unfoldTo } from './edit/links.ts';
+export { setBackground, setLayout } from './edit/layout.ts';
+export { layoutAt, type LayoutName } from './topic/structure.ts';
 export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
 export { dayAt, dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from './topic/content.ts';

@@ -211,3 +211,16 @@ test('links to topics outside of the branch lead nowhere', () => {
   expect(keyOfId(sheet, 'b')).toBeNull();
   expect(keyOfId(sheet, (linkAt('r.1') as { id: string }).id)).toBe('r.0');
 });
+
+test('a branch keeps the layout it has in the map', () => {
+  const branch = (title: string, structureClass?: string): Topic => ({ title, ...(structureClass && { structureClass }), children: { attached: [{ title: `${title}1` }] } });
+  const workbook: Workbook = {
+    sheets: [{ rootTopic: { title: 'root', structureClass: 'org.xmind.ui.org-chart.down', children: { attached: [branch('a'), branch('b', 'org.xmind.ui.timeline.vertical'), branch('c', 'org.xmind.ui.logic.left')] } } }],
+    entries: {},
+  };
+  const classOf = (root: string) => branchOf(workbook, root).sheets[0]!.rootTopic.structureClass;
+  expect(classOf('r.0')).toBe('org.xmind.ui.org-chart.down');
+  expect(classOf('r.0.0')).toBe('org.xmind.ui.org-chart.down');
+  expect(classOf('r.1')).toBe('org.xmind.ui.timeline.vertical');
+  expect(classOf('r.2')).toBe('org.xmind.ui.logic.right');
+});

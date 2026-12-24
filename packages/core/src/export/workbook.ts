@@ -6,6 +6,7 @@ import { FALLBACK_FONTS, propertiesOf, resolveStyle, type StyleContext, type Top
 import { styledTopics } from '../style/tree.ts';
 import { ownerOf, relationshipsOf } from '../topic/groups.ts';
 import { childrenOf, isWithin, rawChildren, topicAt } from '../topic/path.ts';
+import { arrangementsTo, CLASSES, ownClass } from '../topic/structure.ts';
 import { titleOf } from '../topic/tree.ts';
 import { isObject } from '../xmind/guards.ts';
 import { isMentioned } from '../xmind/resources.ts';
@@ -29,8 +30,15 @@ function branchSheet(sheet: Sheet, key: string): Sheet {
   const { position: _position, branch: _branch, ...topic } = topicAt(sheet, key)!;
   const styles = new Map(styledTopics(sheet, key, true).map(styled => [styled.key, styled.style]));
   const context: StyleContext = { sheet, parent: null, parentKind: null, kind: 'central', mainIndex: 0 };
-  const rootTopic = restyled({ ...topic, structureClass: 'org.xmind.ui.logic.right' }, key, styles, context);
+  const rootTopic = restyled({ ...topic, structureClass: classAtCenter(sheet, key) }, key, styles, context);
   return { ...sheet, ...relationshipsIn(sheet, key), ...(titleOf(topic) && { title: onOneLine(titleOf(topic)) }), rootTopic };
+}
+
+/** Beside a topic in the center, everything grows to the right. Other layouts stay, under the name the file has for them. */
+function classAtCenter(sheet: Sheet, key: string): string {
+  const { arrangement, name } = arrangementsTo(sheet, key).at(-1)!;
+  if (arrangement === 'beside' || arrangement === 'twigs') return CLASSES.logicRight;
+  return ownClass(topicAt(sheet, key)!) ?? CLASSES[name];
 }
 
 /** Those with both ends at the topic with this key or beneath it. */

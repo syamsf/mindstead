@@ -1,6 +1,7 @@
-import { centralStructure, UNBALANCED } from '../layout/sheet.ts';
+import { UNBALANCED } from '../layout/sheet.ts';
 import { rangeIn } from '../topic/groups.ts';
 import { rawChildren } from '../topic/path.ts';
+import { wanted } from '../topic/structure.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 
@@ -63,7 +64,7 @@ export function rearrange(parent: Topic, after: unknown[], moved: Set<unknown>, 
 
 /** How many main topics an unbalanced map puts on the right, or null if the app decides that itself. */
 export function rightNumberOf(sheet: Sheet): number | null {
-  if (centralStructure(sheet) !== UNBALANCED) return null;
+  if (wanted(sheet, sheet.rootTopic, 'central') !== UNBALANCED) return null;
   const value = Number(settingIn(sheet.rootTopic)?.content ?? NaN);
   return Number.isInteger(value) && value >= 0 && value <= rawChildren(sheet.rootTopic).length ? value : null;
 }

@@ -2,6 +2,7 @@ import { summariesOf } from '../topic/groups.ts';
 import { detached } from '../topic/tree.ts';
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import { rawChildren, topicAt } from '../topic/path.ts';
+import { wanted } from '../topic/structure.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
 import { childrenInTree, ColumnLayout, SIBLING_GAP, visibleChildren, type Layout, type Side, type SizeOf, type TitleSizeOf } from './tree.ts';
 
@@ -32,7 +33,7 @@ const CENTRAL_LAYOUTS = new Set([
 export function layoutSheet(sheet: Sheet, sizeOf: SizeOf, root = 'r', titleSizeOf: TitleSizeOf = () => null): SheetLayout {
   if (root !== 'r') return layoutBranch(topicAt(sheet, root)!, sizeOf, titleSizeOf);
   const central = sheet.rootTopic;
-  const structure = centralStructure(sheet);
+  const structure = wanted(sheet, central, 'central') ?? undefined;
   const columns = new ColumnLayout(sizeOf, titleSizeOf);
   const layout = emptyLayout();
 
@@ -69,14 +70,6 @@ function layoutBranch(topic: Topic, sizeOf: SizeOf, titleSizeOf: TitleSizeOf): S
   const layout = emptyLayout();
   columns.placeCentral(topic, { x: 0, y: 0 }, { right: columns.branchesOf(topic, childrenInTree(topic), 0) }, 0, layout);
   return { ...layout, unsupported: unsupportedStructures(topic, undefined, layout), reversed: new Set() };
-}
-
-export function centralStructure(sheet: Sheet): string | undefined {
-  const own = sheet.rootTopic.structureClass;
-  if (typeof own === 'string') return own;
-  const skeleton = objectsIn(sheet.extensions).find(e => e.provider === 'org.xmind.ui.skeleton.structure.style');
-  const inherited = isObject(skeleton?.content) ? skeleton.content.centralTopic : undefined;
-  return typeof inherited === 'string' ? inherited : undefined;
 }
 
 /** Main topics for each side, each listed top to bottom, and those of a side that runs against the file order. */
