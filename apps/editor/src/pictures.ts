@@ -8,6 +8,8 @@ export interface Pictures {
   sizeOf: ImageSizeOf;
   /** For an address as in the map, 'xap:resources/a.png'. Good until `close`. */
   urlOf: AddressOf;
+  /** The file at such an address, or null if it is no picture. */
+  bytesOf(href: string): Uint8Array | null;
   /** The whole picture as an address, for files that have to stand alone. */
   dataUrlOf(href: string): Promise<string | null>;
   /** The addresses of every picture in this scene, ready for an exported file. */
@@ -64,6 +66,10 @@ export function createPictures(entries: Workbook['entries']): Pictures {
       if (!picture?.type) return null;
       picture.url ??= URL.createObjectURL(new Blob([picture.bytes as Uint8Array<ArrayBuffer>], { type: picture.type }));
       return picture.url;
+    },
+    bytesOf(href) {
+      const picture = findAt(href);
+      return picture?.type ? picture.bytes : null;
     },
     async dataUrlOf(href) {
       const picture = findAt(href);

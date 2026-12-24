@@ -15,16 +15,24 @@ interface Face {
  * cannot load files, so it has to bring them. `isItalic` adds the italic letters.
  */
 export async function fontCss(text: string, isItalic: boolean): Promise<string> {
-  const letters = new Set([...text].map(letter => letter.codePointAt(0)!));
-  const needed = bundledFaces().filter(face => {
-    const ranges = parseRange(face.range);
-    return (isItalic || !face.isItalic) && [...letters].some(letter => ranges.some(([from, to]) => letter >= from && letter <= to));
-  });
-  const rules = needed.map(async ({ isItalic: slanted, weight, address, range }) => {
+  const rules = facesFor(text, isItalic).map(async ({ isItalic: slanted, weight, address, range }) => {
     const source = `url(${await dataUrl(address)}) format("woff2")`;
     return `@font-face{font-family:"${FAMILY}";font-style:${slanted ? 'italic' : 'normal'};font-weight:${weight};src:${source};unicode-range:${range}}`;
   });
   return (await Promise.all(rules)).join('');
+}
+
+/** The same parts, as files. */
+export function fontParts(text: string, isItalic: boolean): Promise<{ bytes: Uint8Array; ranges: [number, number][]; isItalic: boolean }[]> {
+  return Promise.all(facesFor(text, isItalic).map(async face => ({ bytes: await fontFile(face.address), ranges: parseRange(face.range), isItalic: face.isItalic })));
+}
+
+function facesFor(text: string, isItalic: boolean): Face[] {
+  const letters = new Set([...text].map(letter => letter.codePointAt(0)!));
+  return bundledFaces().filter(face => {
+    const ranges = parseRange(face.range);
+    return (isItalic || !face.isItalic) && [...letters].some(letter => ranges.some(([from, to]) => letter >= from && letter <= to));
+  });
 }
 
 /** What the page's own style sheets say about the font. */
@@ -70,12 +78,16 @@ function dataUrl(address: string): Promise<string> {
 }
 
 async function load(address: string): Promise<string> {
-  const bytes = await fetchBytes(address).catch(cause => {
-    throw new NoFont(`The font file ${address} could not be loaded`, { cause });
-  });
+  const bytes = await fontFile(address);
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return `data:font/woff2;base64,${btoa(binary)}`;
+}
+
+function fontFile(address: string): Promise<Uint8Array> {
+  return fetchBytes(address).catch(cause => {
+    throw new NoFont(`The font file ${address} could not be loaded`, { cause });
+  });
 }
 
 async function fetchBytes(address: string): Promise<Uint8Array> {

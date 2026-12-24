@@ -20,6 +20,7 @@ type State =
 const FORMATS: { value: Format; label: string }[] = [
   { value: 'png', label: 'PNG' },
   { value: 'svg', label: 'SVG' },
+  { value: 'pdf', label: 'PDF' },
   { value: 'md', label: 'Markdown' },
   { value: 'xmind', label: '.xmind' },
 ];
@@ -37,6 +38,7 @@ export function ExportDialog({ view, name, onClose }: Props) {
   const { what, format, scale } = choices;
   const isBusy = state.kind === 'busy';
   const isPicture = format === 'png' || format === 'svg';
+  const isPdf = format === 'pdf';
   const isWhole = view.root === 'r';
   const counts = useMemo(() => {
     const count = (each: What) => piecesOf(view, name, each).length;
@@ -76,7 +78,7 @@ export function ExportDialog({ view, name, onClose }: Props) {
   const option = (value: What, label: string, count?: number) => (
     <Choice group="what" isChosen={what === value} isDisabled={count === 0} onChoose={() => choose({ what: value })}>
       {label}
-      {count ? ` (${value === 'selected' ? `${count} ${count === 1 ? 'file' : 'files'}` : count})` : ''}
+      {count ? ` (${value === 'selected' ? filesOf(count, isPdf) : count})` : ''}
     </Choice>
   );
   return (
@@ -86,9 +88,9 @@ export function ExportDialog({ view, name, onClose }: Props) {
           <Group label="What" isColumn>
             {option('map', isWhole ? 'Whole map' : 'This branch')}
             {option('selected', 'Selected topics', counts.selected)}
-            {isWhole && option('branches', 'One file per main branch', counts.branches)}
+            {isWhole && option('branches', isPdf ? 'One page per main branch' : 'One file per main branch', counts.branches)}
             {isWhole && option('sheets', 'All sheets', counts.sheets)}
-            {what === 'branches' && leftOut && <p className="quiet">{leftOut} belong to no branch, so they are in none of the files.</p>}
+            {what === 'branches' && leftOut && <p className="quiet">{leftOut} belong to no branch, so they are {isPdf ? 'on none of the pages' : 'in none of the files'}.</p>}
           </Group>
           <Group label="Format">
             {FORMATS.map(({ value, label }) => (
@@ -107,12 +109,14 @@ export function ExportDialog({ view, name, onClose }: Props) {
               <Pixels view={view} name={name} what={what} scale={scale} />
             </Group>
           )}
-          {isPicture && (
+          {(isPicture || (isPdf && view.chosen.length > 0)) && (
             <div className="options">
-              <label className="check">
-                <input type="checkbox" checked={choices.isTransparent} onChange={event => choose({ isTransparent: event.target.checked })} />
-                Transparent background
-              </label>
+              {isPicture && (
+                <label className="check">
+                  <input type="checkbox" checked={choices.isTransparent} onChange={event => choose({ isTransparent: event.target.checked })} />
+                  Transparent background
+                </label>
+              )}
               {view.chosen.length > 0 && (
                 <label className="check">
                   <input type="checkbox" checked={choices.keepsHighlight} onChange={event => choose({ keepsHighlight: event.target.checked })} />
@@ -159,6 +163,12 @@ export function ExportDialog({ view, name, onClose }: Props) {
       </form>
     </Dialog>
   );
+}
+
+/** A PDF has a page for each instead. */
+function filesOf(count: number, isPdf: boolean): string {
+  if (count === 1) return '1 file';
+  return isPdf ? `1 file with ${count} pages` : `${count} files`;
 }
 
 /** Which topics are not in any file if there is one for each main branch. */

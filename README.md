@@ -2,7 +2,7 @@
 
 A self-hosted mind map editor for one person. It uses XMind's `.xmind` files as its own format, so maps can move between the two apps.
 
-**Stage 4 of 6: look and export.** It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
+**Stage 5 of 6: everything a topic can hold.** It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
 
 What works now:
 
@@ -14,17 +14,20 @@ What works now:
 - Floating topics
 - As many branch colors as you like, and shapes, fills, borders, text sizes and lines for each topic
 - Labels, XMind's markers, and tasks with a checkbox or with dates and progress
+- Notes with bold, italic, underlined and struck text, lists and links. A note can be shown on the map
+- Links to web pages and to other topics
+- Images, attached files, and equations written in LaTeX
+- Boundaries around topics, summaries of topics, and relationships between any two topics. Callouts from XMind are shown, and their text can be changed
 - Highlighting topics by label, marker or task, and showing one branch alone. Neither changes the file
-- Export as PNG in 1x, 2x or 3x, SVG, Markdown and `.xmind`: the whole map, selected topics, one file for each main branch, or all sheets. Nothing adds a watermark
+- Export as PNG in 1x, 2x or 3x, SVG, PDF, Markdown and `.xmind`: the whole map, selected topics, one file for each main branch, or all sheets. A PDF has a page for each instead. Nothing adds a watermark
 - The file's colors and fonts. Rounded rectangle, rectangle, ellipse and underline shapes are drawn, and other shapes as rounded rectangles
 - Balanced, clockwise and one-sided layouts
 - Everything in a file is kept, including parts the app does not show
 
 Not yet:
 
-- Export as PDF
 - Changing layouts and themes
-- Notes, images, summaries and similar contents appear as small icons. Of these, Markdown has only notes and links
+- Titles with several colors or sizes in them are shown in one. Audio notes appear as a small icon
 - Other layouts, such as fishbone and timeline, are drawn as a balanced map
 - Files made with XMind 8 or earlier, and password-protected files, cannot be opened
 
@@ -41,6 +44,9 @@ Not yet:
 | Alt+Up, Alt+Down | Move the topic among its siblings |
 | Delete or Backspace | Deletes |
 | Ctrl+/ | Collapses or expands |
+| Ctrl+Shift+B | Puts a boundary around the selected topics |
+| Ctrl+] | Adds a summary of the selected topics |
+| Ctrl+Shift+L | Joins two topics with a relationship. With one selected, click the other one next |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste, also between maps and tabs. Indented text from other programs becomes topics |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo and redo |
 | Ctrl+A, Escape | Select everything, or nothing |
@@ -121,6 +127,7 @@ The times are in UTC.
 ### Good to know
 
 - Pictures can be at most as large as the browser allows. In Chrome that is 65,535 pixels on a side and 268 million in all. If a map is larger, the app says which size works.
+- Text in a PDF can be selected and searched. A title with letters that the app's own font lacks, such as Chinese, Arabic or emoji, is in it as a sharp picture.
 - An exported branch looks the same as in the whole map. Its styles are written into the file, so a new theme in XMind changes less of it.
 - Other programs may change files in `maps/` at any time. An open map notices when you come back to its tab, or when it saves.
 - Links to other places in `maps/` are ignored.

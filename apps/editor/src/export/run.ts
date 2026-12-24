@@ -21,9 +21,10 @@ import {
 import type { Pictures } from '../pictures.ts';
 import type { SceneOf } from '../scenes.ts';
 import { fontCss } from './fonts.ts';
+import { toPdf } from './pdf.ts';
 import { canMake, largestScale, toPng, TooLarge } from './png.ts';
 
-export type Format = 'png' | 'svg' | 'md' | 'xmind';
+export type Format = 'png' | 'svg' | 'pdf' | 'md' | 'xmind';
 
 export interface Choices {
   what: What;
@@ -72,15 +73,29 @@ export async function runExport(
   signal: AbortSignal,
 ): Promise<{ name: string; bytes: Uint8Array }> {
   const { what, format, scale } = choices;
+  const progress = async (number: number, total: number) => {
+    onProgress(number, total);
+    await new Promise(resolve => setTimeout(resolve)); // shows the progress, and lets a click on Cancel through
+    signal.throwIfAborted();
+  };
+  if (format === 'pdf') {
+    const pieces = piecesOf(view, name, what);
+    const title = pieces.length === 1 ? pieces[0]!.name : name;
+    const pages = pieces.map(piece => {
+      const { scene, faded } = sceneFor(view, piece);
+      return { scene, faded: choices.keepsHighlight ? faded : null };
+    });
+    const bytes = await toPdf(pages, title, view.pictures, number => progress(number, pages.length));
+    signal.throwIfAborted();
+    return { name: fileNames([title], 'pdf')[0]!, bytes };
+  }
   const pieces = isWholeFile(choices) ? [null] : piecesOf(view, name, what);
   if (format === 'png') assertAllFit(view, pieces as Piece[], scale);
 
   const names = fileNames(pieces.map(piece => piece?.name ?? name), format);
   const files: Record<string, Uint8Array> = {};
   for (const [i, piece] of pieces.entries()) {
-    onProgress(i + 1, pieces.length);
-    await new Promise(resolve => setTimeout(resolve)); // shows the progress, and lets a click on Cancel through
-    signal.throwIfAborted();
+    await progress(i + 1, pieces.length);
     try {
       files[names[i]!] = await makeFile(view, piece, choices);
     } catch (error) {

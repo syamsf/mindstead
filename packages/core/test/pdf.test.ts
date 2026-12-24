@@ -4,7 +4,6 @@ import { expect, test } from 'vitest';
 import {
   buildScene,
   highlight,
-  MARKER_GROUPS,
   openXmind,
   pdfFile,
   sceneSize,
@@ -17,11 +16,9 @@ import {
   type PdfPicture,
   type Rect,
   type Scene,
-  type Sheet,
-  type Topic,
 } from '../src/index.ts';
 import { drawScene } from '../src/scene/draw.ts';
-import { fixture } from './helpers.ts';
+import { everything, fixture } from './helpers.ts';
 
 const WIDE = 0.6;
 const measure: MeasureText = (text, font) => [...text].length * font.size * WIDE;
@@ -225,37 +222,6 @@ test('refuses what it does not know, so that nothing goes missing unseen', () =>
     expect(() => fileOf([wrong]), JSON.stringify(wrong)).toThrow();
   }
 });
-
-/** One of everything that a map can hold. */
-function everything(background: string): Sheet {
-  const t = (title: string, more: Topic = {}, ...attached: Topic[]): Topic => ({ id: title, title, ...more, ...(attached.length > 0 && { children: { attached } }) });
-  const style = (properties: object) => ({ style: { properties } }) as Topic;
-  const markers = MARKER_GROUPS.flatMap(group => group.markers).map(({ id }) => t(id, { markers: [{ markerId: id }] }));
-  const task = (content: object): Topic => ({ extensions: [{ provider: 'org.xmind.ui.task', content }] });
-  const a = t(
-    'a',
-    {},
-    ...['roundedRect', 'rect', 'ellipse', 'underline'].map(shape => t(shape, style({ 'shape-class': `org.xmind.topicShape.${shape}`, 'border-line-width': '2pt', 'border-line-color': '#ff0000' }))),
-    ...['underline', 'line-through'].map(value => t(`${value}!`, style({ 'fo:text-decoration': value, 'fo:font-style': 'italic', 'fo:text-align': 'right' }))),
-    t('content', { href: 'https://example.com', labels: ['one', 'two'], notes: { plain: { content: 'note' } }, markers: [{ markerId: 'my-own' }] }),
-    t('shown', { notes: { plain: { content: ' a\nb' } }, notesDisplay: 'block' } as Topic),
-    t('check', task({ status: 'done' })),
-    t('plan', task({ start: 1_800_000_000_000, due: 1_800_500_000_000, progress: 0.4 })),
-    t('image', { image: { src: 'xap:resources/a.png' } }),
-    t('lost', { image: { src: 'xap:resources/gone.png' } }),
-    t('equation', { image: { src: 'xap:resources/a.svg', isMathJaxImage: true } as never }),
-    t('folded', { branch: 'folded' }, t('hidden')),
-  );
-  const dashed = (word: string) => style({ 'line-pattern': word });
-  Object.assign(a, {
-    boundaries: [{ id: 'box', range: '(0,1)', title: 'Box', ...dashed('dot') }, { range: 'master' }],
-    summaries: [{ range: '(0,1)', topicId: 'sum' }, { range: '(2,3)', topicId: 'sum2', ...style({ 'shape-class': 'org.xmind.summaryShape.square' }) }],
-  });
-  Object.assign(a.children!, { summary: [t('sum'), t('sum2')], callout: [t('call')] });
-  const rootTopic = { ...t('root', {}, a, t('markers', {}, ...markers)), structureClass: 'org.xmind.ui.map.unbalanced' };
-  const relationships = [{ end1Id: 'a', end2Id: 'markers', title: 'two\nlines' }, { end1Id: 'box', end2Id: 'sum', ...dashed('solid') }];
-  return { rootTopic, relationships, ...style({ 'svg:fill': background }) } as Sheet;
-}
 
 test('everything on a map can be drawn', async () => {
   const scenes: Scene[] = [

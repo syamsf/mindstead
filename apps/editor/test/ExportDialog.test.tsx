@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openXmind, type Topic } from '@mindmap/core';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
 import * as fonts from '../src/export/fonts.ts';
+import * as pdf from '../src/export/pdf.ts';
 import * as png from '../src/export/png.ts';
 import * as files from '../src/files.ts';
 import { openFile, t, topic } from './helpers.tsx';
@@ -68,6 +69,9 @@ test('offers what there is to export', async () => {
   await user.click(radio('SVG'));
   expect(dialog().queryByRole('radio', { name: '2x' })).toBeNull();
   expect(box('Transparent background')).toBeVisible();
+  await user.click(radio('PDF'));
+  expect(dialog().queryByRole('radio', { name: '2x' })).toBeNull();
+  expect(box('Transparent background')).toBeNull();
   await user.click(radio('Markdown'));
   expect(box('Transparent background')).toBeNull();
   await user.click(radio('.xmind'));
@@ -331,4 +335,83 @@ test('a branch as Markdown has its summaries', async () => {
   await go(user);
   await arrived();
   expect(strFromU8(inZip()['Sales.md']!)).toBe('# Sales\n\n- *Summary of "s1":* Sum\n\n## s1\n');
+});
+
+/** Stands in for the PDF writer, which needs a real browser. Each page is finished by hand. */
+function pretendPdf() {
+  const made: { roots: string[]; faded: boolean[]; title: string; pages: number }[] = [];
+  const next: (() => void)[] = [];
+  vi.spyOn(pdf, 'toPdf').mockImplementation(async (pages, title, _pictures, onPage) => {
+    const file = { roots: pages.map(({ scene }) => scene.root), faded: pages.map(({ faded }) => faded !== null), title, pages: 0 };
+    made.push(file);
+    for (const i of pages.keys()) {
+      await onPage(i + 1);
+      file.pages++;
+      if (isManual) await new Promise<void>(finish => next.push(finish));
+    }
+    return strToU8('%PDF');
+  });
+  const finishPage = async () => {
+    await waitFor(() => expect(next).toHaveLength(1));
+    next.pop()!();
+  };
+  return { made, finishPage };
+}
+
+test('several pieces become one PDF with a page each', async () => {
+  const { made } = pretendPdf();
+  const user = await openExport(SHEETS(), async user => {
+    await user.click(topic('Sales'));
+    await user.keyboard('{Control>}');
+    await user.click(topic('f2'));
+    await user.keyboard('{/Control}');
+  });
+  await user.click(radio('PDF'));
+  expect(radio('Selected topics (1 file with 2 pages)')).toBeEnabled();
+  expect(radio('All sheets (2)')).toBeEnabled();
+  await user.click(radio('One page per main branch (3)'));
+  await go(user);
+  await arrived();
+  expect(downloads[0]!.name).toBe('Home server.pdf');
+  expect(made).toEqual([{ roots: ['r.0', 'r.1', 'r.2'], faded: [false, false, false], title: 'Home server', pages: 3 }]);
+});
+
+test('one topic as PDF has its own name', async () => {
+  const { made } = pretendPdf();
+  const user = await openExport(SHEETS(), async user => {
+    await user.click(screen.getByRole('button', { name: 'x, 1 topic' }));
+    await user.click(topic('Sales'));
+  });
+  await user.click(radio('PDF'));
+  expect(box('Keep highlight')).toBeChecked();
+  await user.click(radio('Selected topics (1 file)'));
+  await go(user);
+  await arrived();
+  expect(downloads[0]!.name).toBe('Sales.pdf');
+  expect(made).toEqual([{ roots: ['r'], faded: [true], title: 'Sales', pages: 1 }]);
+});
+
+test('Cancel stops a PDF between two pages', async () => {
+  isManual = true;
+  const { made, finishPage } = pretendPdf();
+  const user = await openExport();
+  await user.click(radio('PDF'));
+  await user.click(radio(/^One page per main branch/));
+  await go(user);
+  expect(await dialog().findByText('1 of 3')).toBeVisible();
+  await finishPage();
+  expect(await dialog().findByText('2 of 3')).toBeVisible();
+  await user.click(dialog().getByRole('button', { name: 'Cancel' }));
+  await finishPage();
+  await waitFor(() => expect(dialog().getByRole('button', { name: 'Export' })).toBeEnabled());
+  expect(made[0]!.pages).toBe(2);
+  expect(downloads).toEqual([]);
+});
+
+test('for a PDF, the topics in no branch are on none of the pages', async () => {
+  const rootTopic = { ...root(), children: { ...root().children, detached: [{ title: 'f', position: { x: 0, y: 300 } }] } };
+  const user = await openExport([{ title: 'One', rootTopic }]);
+  await user.click(radio('PDF'));
+  await user.click(radio(/^One page per main branch/));
+  expect(dialog().getByText('Floating topics belong to no branch, so they are on none of the pages.')).toBeVisible();
 });

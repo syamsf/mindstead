@@ -7,7 +7,7 @@ export { isSafeResourceName, withManifest, withoutUnused } from './xmind/resourc
 export { applyUpdate, updateOf } from './xmind/update.ts';
 export type { Extension, Sheet, StyleRef, Topic, TopicChildren, Workbook } from './xmind/types.ts';
 export { buildScene, groupTitleBox, type Rect, type Scene, type SceneEdge, type SceneGroup, type SceneNode, type SceneRelationship } from './scene/build.ts';
-export { drawBack, drawBadge, drawBrackets, drawCollapse, drawEdge, drawFront, drawTopic, flagBox, missingImage, type Drawn } from './scene/draw.ts';
+export { drawBack, drawBadge, drawBrackets, drawCollapse, drawEdge, drawFront, drawScene, drawTopic, flagBox, missingImage, type Drawn } from './scene/draw.ts';
 export { sceneSize, sceneSvg, type AddressOf, type SvgOptions } from './scene/svg.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
 export { hasOtherShape, type GroupStyle, type LineShape, type RelationshipStyle, type Shape, type TopicStyle } from './style/resolve.ts';

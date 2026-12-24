@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
+import { MARKER_GROUPS } from '../src/topic/markers.ts';
+import type { Sheet, Topic } from '../src/xmind/types.ts';
 
 export function fixture(name: string): Uint8Array {
   return new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', `${name}.xmind`)));
@@ -59,4 +61,36 @@ export function png(w: number, h: number): Uint8Array {
 export function exif(orientation: number): Uint8Array {
   const tiff = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 2, 0, 0x0f, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0];
   return new Uint8Array([0xff, 0xe1, 0, tiff.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff]);
+}
+
+/** One of everything that a map can hold. Its images are resources/a.png, b.jpg and a.svg, and resources/gone.png is missing. */
+export function everything(background: string): Sheet {
+  const t = (title: string, more: Topic = {}, ...attached: Topic[]): Topic => ({ id: title, title, ...more, ...(attached.length > 0 && { children: { attached } }) });
+  const style = (properties: object) => ({ style: { properties } }) as Topic;
+  const markers = MARKER_GROUPS.flatMap(group => group.markers).map(({ id }) => t(id, { markers: [{ markerId: id }] }));
+  const task = (content: object): Topic => ({ extensions: [{ provider: 'org.xmind.ui.task', content }] });
+  const a = t(
+    'a',
+    {},
+    ...['roundedRect', 'rect', 'ellipse', 'underline'].map(shape => t(shape, style({ 'shape-class': `org.xmind.topicShape.${shape}`, 'border-line-width': '2pt', 'border-line-color': '#ff0000' }))),
+    ...['underline', 'line-through'].map(value => t(`${value}!`, style({ 'fo:text-decoration': value, 'fo:font-style': 'italic', 'fo:text-align': 'right' }))),
+    t('content', { href: 'https://example.com', labels: ['one', 'two'], notes: { plain: { content: 'note' } }, markers: [{ markerId: 'my-own' }] }),
+    t('shown', { notes: { plain: { content: ' a\nb' } }, notesDisplay: 'block' } as Topic),
+    t('check', task({ status: 'done' })),
+    t('plan', task({ start: 1_800_000_000_000, due: 1_800_500_000_000, progress: 0.4 })),
+    t('image', { image: { src: 'xap:resources/a.png' } }),
+    t('photo', { image: { src: 'xap:resources/b.jpg' } }),
+    t('lost', { image: { src: 'xap:resources/gone.png' } }),
+    t('equation', { image: { src: 'xap:resources/a.svg', isMathJaxImage: true } as never, extensions: [{ provider: 'org.xmind.ui.mathJax', content: { content: 'E = mc^2' } }] }),
+    t('folded', { branch: 'folded' }, t('hidden')),
+  );
+  const dashed = (word: string) => style({ 'line-pattern': word });
+  Object.assign(a, {
+    boundaries: [{ id: 'box', range: '(0,1)', title: 'Box', ...dashed('dot') }, { range: 'master' }],
+    summaries: [{ range: '(0,1)', topicId: 'sum' }, { range: '(2,3)', topicId: 'sum2', ...style({ 'shape-class': 'org.xmind.summaryShape.square' }) }],
+  });
+  Object.assign(a.children!, { summary: [t('sum'), t('sum2')], callout: [t('call')] });
+  const rootTopic = { ...t('root', {}, a, t('markers', {}, ...markers)), structureClass: 'org.xmind.ui.map.unbalanced' };
+  const relationships = [{ end1Id: 'a', end2Id: 'markers', title: 'two\nlines' }, { end1Id: 'box', end2Id: 'sum', ...dashed('solid') }];
+  return { rootTopic, relationships, ...style({ 'svg:fill': background }) } as Sheet;
 }

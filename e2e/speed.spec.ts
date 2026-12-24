@@ -1,14 +1,37 @@
-import { writeFileSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { built, keyOf, openMap, thousandTopics, topic, upload } from './helpers.ts';
+import { built, keyOf, open, thousandTopics, thousandWithEverything, topic, upload } from './helpers.ts';
 import { signIn, test } from './server.ts';
 
+/** 20 photos of a megapixel each. */
+async function photos(page: Page): Promise<Record<string, Uint8Array>> {
+  const made = await page.evaluate(() =>
+    Array.from({ length: 20 }, (_, i) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 800 });
+      const context = canvas.getContext('2d')!;
+      for (let n = 0; n < 400; n++) {
+        context.fillStyle = `hsl(${(n * 37 + i * 18) % 360} 60% 50%)`;
+        context.fillRect((n % 25) * 48, Math.floor(n / 25) * 50, 48, 50);
+      }
+      return canvas.toDataURL(i % 2 === 0 ? 'image/png' : 'image/jpeg').split(',')[1]!;
+    }),
+  );
+  return Object.fromEntries(made.map((text, i) => [`resources/${i}.${i % 2 === 0 ? 'png' : 'jpg'}`, new Uint8Array(Buffer.from(text, 'base64'))]));
+}
+/** 1,000 topics with a bit of everything, and 33 summary topics. */
+async function everything(page: Page) {
+  await page.goto('/');
+  const files = await photos(page);
+  return built([{ title: 'S', ...thousandWithEverything(Object.keys(files)) }], 'Everything.xmind', files);
+}
+const COUNT = 1033;
+
 test('1,000 topics open within 2 seconds', async ({ page }) => {
-  const address = await upload(page, built([{ rootTopic: thousandTopics() }]));
+  const address = await upload(page, await everything(page));
   const start = Date.now();
   await page.goto(address);
-  await expect(page.locator('[data-key]')).toHaveCount(1000);
+  await expect(page.locator('[data-key]')).toHaveCount(COUNT);
   await expect(page.getByText('Topic.8.9.9', { exact: true })).toBeVisible();
   const time = Date.now() - start;
   expect(time).toBeLessThan(2000);
@@ -36,7 +59,8 @@ async function timeOf(page: Page, keys: string[]): Promise<number> {
 }
 
 test('with 1,000 topics, every key shows its result within 100 ms', async ({ page }) => {
-  await openMap(page, thousandTopics());
+  await open(page, await everything(page));
+  await expect(page.getByRole('tree')).toBeVisible();
   await topic(page, 'Topic.4').click();
   const times: Record<string, number> = {};
   times.move = await timeOf(page, Array.from({ length: 7 }, (_, i) => (i % 2 === 0 ? 'Alt+ArrowDown' : 'Alt+ArrowUp')));
@@ -44,7 +68,7 @@ test('with 1,000 topics, every key shows its result within 100 ms', async ({ pag
   times.typing = await timeOf(page, [...'letters']);
   await page.keyboard.press('Enter');
   times.add = await timeOf(page, Array<string>(7).fill('Tab'));
-  await expect(page.getByRole('treeitem')).toHaveCount(1007);
+  await expect(page.getByRole('treeitem')).toHaveCount(COUNT + 7);
   await expect(page.locator('.save-state')).toHaveText('Saved');
 
   // Nothing may keep the page busy for longer than that while it saves either.
@@ -61,6 +85,20 @@ test('with 1,000 topics, every key shows its result within 100 ms', async ({ pag
   times.saving = Math.max(0, ...(await page.evaluate(() => (window as unknown as { busy: number[] }).busy)));
   console.log(times);
   for (const time of Object.values(times)) expect(time).toBeLessThanOrEqual(100);
+});
+
+test('a PDF of 1,000 topics takes less than 10 seconds', async ({ page }) => {
+  await open(page, await everything(page));
+  await page.getByRole('button', { name: 'Export' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await dialog.getByRole('radio', { name: 'PDF' }).check();
+  const saving = page.waitForEvent('download');
+  const start = Date.now();
+  await dialog.getByRole('button', { name: 'Export' }).click();
+  const file = await saving;
+  const time = Date.now() - start;
+  console.log({ pdf: time, bytes: statSync(await file.path()).size });
+  expect(time).toBeLessThan(10_000);
 });
 
 test('200 maps are listed within a second', async ({ page, own }) => {

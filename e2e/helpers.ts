@@ -83,6 +83,25 @@ export function thousandTopics(): T {
   return root;
 }
 
+/** The same 1,000 topics, and on a part of them an image, a note that is shown, boundaries, summaries and relationships. Needs the files `pictures`. */
+export function thousandWithEverything(pictures: string[]) {
+  const rootTopic = thousandTopics();
+  const relationships: object[] = [];
+  const groups = [rootTopic, ...rootTopic.children!.attached].flatMap(topic => topic.children!.attached);
+  for (const [i, topic] of groups.entries()) {
+    const [first, , , last] = topic.children!.attached as [T, T, T, T];
+    Object.assign(first, { image: { src: `xap:${pictures[i % pictures.length]}`, width: 60, height: 40 } });
+    Object.assign(last, { id: `last ${i}`, notes: { plain: { content: 'A note that is shown\non the map' } }, notesDisplay: 'block' });
+    if (i % 2 === 0) Object.assign(topic, { boundaries: [{ id: `b ${i}`, range: '(0,1)', title: `Group ${i}` }] });
+    if (i % 3 === 0) {
+      Object.assign(topic, { summaries: [{ id: `s ${i}`, range: '(2,4)', topicId: `sum ${i}` }] });
+      Object.assign(topic.children!, { summary: [{ id: `sum ${i}`, title: `Sum ${i}` }] });
+    }
+    if (i % 5 === 4) relationships.push({ id: `r ${i}`, end1Id: `last ${i}`, end2Id: `last ${i - 3}`, title: 'depends on' });
+  }
+  return { rootTopic, relationships };
+}
+
 /** Closes the tab once the page would let a person go without a warning. Playwright itself skips that warning. */
 export async function closeTab(page: Page) {
   const wouldAsk = () =>
