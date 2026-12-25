@@ -1,7 +1,7 @@
 /** Builds the image, and checks that it works, survives a restart, and stops quickly. Needs Docker. */
 import { strict as assert } from 'node:assert';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -90,6 +90,34 @@ try {
   assert.match(JSON.stringify(tasks[0].task), new RegExp(`${Date.UTC(2027, 2, 1, 5)}.*${Date.UTC(2027, 2, 6, 4, 59, 59)}`));
   assert.deepEqual(skipped, []);
   step('finds the topic of the agent, and lists its task with the same days');
+
+  const send = (method: string, path: string, body: BodyInit, more: Record<string, string> = {}) =>
+    fetch(`${address()}${path}`, { method, headers: { ...headers, ...withCookie.headers, ...more }, body });
+  const plan = '/api/map?path=Plan.xmind';
+  const onDisk = () => new Uint8Array(readFileSync(join(folder, 'Plan.xmind')));
+  const versionsOf = async () => (await (await fetch(`${address()}/api/versions?path=Plan.xmind`, withCookie)).json()).versions;
+  const base = (await fetch(`${address()}${plan}`, withCookie)).headers.get('x-map-version')!;
+  const next = saveXmind(newWorkbook('Another plan'));
+  const saved = await send('PUT', plan, new Uint8Array(next), { 'X-Map-Version': base });
+  assert.equal(saved.status, 200);
+  const { version } = await saved.json();
+  const [kept, ...others] = await versionsOf();
+  assert.deepEqual(others, []);
+  const restored = await send('POST', '/api/restore', JSON.stringify({ path: 'Plan.xmind', name: kept.name, version }));
+  assert.equal(restored.status, 200);
+  assert.deepEqual(onDisk(), map);
+  assert.equal((await versionsOf()).length, 2);
+  step('keeps an earlier version, and gives it back');
+
+  assert.equal((await send('DELETE', plan, '')).status, 204);
+  assert.equal(existsSync(join(folder, 'Plan.xmind')), false);
+  const { trashed } = await (await fetch(`${address()}/api/trash`, withCookie)).json();
+  assert.deepEqual(trashed.map((each: { path: string }) => each.path), ['Plan.xmind']);
+  const putBack = await send('POST', '/api/trash/restore', JSON.stringify({ name: trashed[0].name }));
+  assert.deepEqual(await putBack.json(), { path: 'Plan.xmind' });
+  assert.deepEqual(onDisk(), map);
+  assert.equal((await versionsOf()).length, 2);
+  step('puts a deleted map back from the trash, with its earlier versions');
 
   const start = Date.now();
   docker('stop', name);

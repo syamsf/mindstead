@@ -10,6 +10,9 @@ What it does:
 - Search in the names of all maps and in their titles, labels and notes. A result opens the map at that topic
 - A page with the open tasks of all maps by date, where they can be ticked off
 - Reviewing a map to learn it: its topics are covered, and you uncover them one by one
+- The open map as an outline: an indented list that can be typed in, which is the quickest way on a phone
+- The history of each map: what was added, changed or deleted since, with single topics or the whole map to put back
+- A trash for deleted maps and folders, from which they can be put back
 - Saving by itself. Without a connection the changes stay in the browser, also after closing the tab, and are sent later
 - When a map was changed on two devices, the app asks. It never replaces the other version silently
 - Adding, renaming, deleting, moving, copying and collapsing topics, with undo for everything
@@ -25,7 +28,7 @@ What it does:
 - Export as PNG in 1x, 2x or 3x, SVG, PDF, Markdown and `.xmind`: the whole map, selected topics, one file for each main branch, or all sheets. A PDF has a page for each instead. Nothing adds a watermark
 - Seven layouts: balanced, logic chart to the right or left, org chart, tree, timeline and fishbone. Any branch can have one of its own
 - Eight themes, which are written into the file, so that XMind shows them too: Classic, Paper, Slate (dark), Meadow, Harbor, Ember, Mono and Candy
-- Viewing and editing on a phone
+- Viewing and editing on a phone, with an icon for its home screen
 - AI agents such as Claude Code can read, make and change maps, if you give them a key
 - Everything in a file is kept, including parts the app does not show
 
@@ -75,9 +78,56 @@ On a phone or tablet:
 - One finger moves the map, two fingers zoom.
 - Tap a topic to select it, and tap it again to edit its title. Tap a checkbox to tick it.
 - Hold a topic for half a second to pick it up and move it.
-- On a phone, the buttons for editing, adding and deleting are at the bottom. "Options" opens the panel, and the menu at the top right has undo, find, review, highlighting and export.
+- On a phone, the buttons for editing, adding and deleting are at the bottom. "Options" opens the panel, and the menu at the top right has undo, find, review, highlighting, history and export.
+- For writing more than a topic or two, switch to "Outline" at the top.
 
 In a window narrower than 1480 pixels, some of the buttons at the top are in the menu there.
+
+### Outline
+
+"Map" and "Outline" at the top switch between the two. The outline is the same map as a list, one line for each topic, and everything done in one shows in the other. Each device remembers which one was used last.
+
+| Key | In the outline |
+|---|---|
+| Enter | Keeps the title, and starts the next topic on the same level |
+| Tab, Shift+Tab | Moves the topic in, beneath the one before it, or out again |
+| Backspace in an empty new topic | Removes it, and goes on at the end of the line above |
+| Up, Down | Select the line above or below |
+| Left, Right | Collapses or expands, or goes to the topic above or the first one beneath |
+
+The other keys do what they do on the map. On a phone, "Out", "In", "Up", "Down" and "Done" are above the keyboard while you type.
+
+- A new topic that stays empty goes away by itself.
+- Boundaries and relationships are only on the map, and topics cannot be dragged in the outline.
+
+### History
+
+"History" is in an open map, and in the menu of each map on the home page. It lists the earlier versions, and each one shows what was added, changed or deleted since, next to the old map itself.
+
+- "Put back" next to a deleted topic returns it, with what was beneath it, and leaves everything else as it is now.
+- "Restore" makes the whole map what it was. What is there now is kept as a version first.
+- "Open as a copy" makes a new map of the old version.
+- In an open map, Ctrl+Z takes back the first two.
+
+Before a save, the app keeps the map as it was, at most once an hour. Of those versions, these stay:
+
+- the 10 newest, always
+- the last one of each hour for a day, of each day for 30 days, and of each month for a year. If all versions of a map together are larger than 1 GB, the oldest of these go first
+
+Hours, days and months are those of UTC. The map as it was before each of the last 20 changes by AI agents is kept too, and marked as such.
+
+### Trash
+
+"Trash" on the home page has the deleted maps and folders. "Put back" returns one to its old folder, together with its history. If its name is taken by now, it gets a number. "Delete for good", in the menu of each line, and "Empty trash" ask first. Nothing leaves the trash by itself.
+
+### On the home screen of a phone
+
+Opened from there, the app has the whole screen, without the bars of the browser.
+
+- iPhone: in Safari, "Share", then "Add to Home Screen".
+- Android: in Chrome's menu, "Add to Home screen". This needs `https`, see below. Without it, the icon only opens a tab in the browser.
+
+You may have to sign in there once more. The app still needs a connection to your server to open maps.
 
 ### Search
 
@@ -169,7 +219,7 @@ An agent with the key can list, search, read, make and change all your maps: top
 - Whatever an agent reads goes to the service that runs it. The app itself sends nothing anywhere.
 - An open map shows an agent's changes within a few seconds, unless you are in the middle of something. Ctrl+Z takes them back.
 - If you and an agent change a map in the same moment, the app asks, as it does for two devices.
-- Before each change by an agent, the app keeps a copy of the map, see "Backup" below.
+- Before each change by an agent, the app keeps a copy of the map, see "History" above.
 - The key is like a second password. With plain `http`, others on the same network can read it. To shut agents out, remove it from `.env` and run `docker compose up -d`.
 
 ### Use https outside your home
@@ -197,13 +247,12 @@ location / {
 
 ### Backup, and getting things back
 
-To back up, copy the folder `maps/`. There is no database.
+To back up, copy the folder `maps/`, with the hidden folder in it. There is no database.
 
-The hidden folder `maps/.mindmap/` holds:
+To get something back, use "Trash" on the home page and "History" in the map. If the app does not run, or a map cannot be opened any more, you can also take the files yourself. They are in the hidden folder `maps/.mindmap/`:
 
-- `trash/<time>/`: deleted maps and folders, with their earlier versions in the hidden folder `.versions/` next to them. To bring one back, move it from there into `maps/`. The app never empties the trash.
-- `versions/<path of the map>/<time>.xmind`: up to 10 earlier versions of each map, at most one an hour. To go back to one, copy it over the map in `maps/`.
-
+- `trash/<time>/`: deleted maps and folders, with their earlier versions in the hidden folder `.versions/` next to them. To bring one back, move it from there into `maps/`.
+- `versions/<path of the map>/<time>.xmind`: the earlier versions of each map. To go back to one, copy it over the map in `maps/`.
 - `versions/<path of the map>/agents/<time>.xmind`: the map before each of the last 20 changes by AI agents. They are apart, so that a busy agent does not push out the others.
 
 The times are in UTC.
@@ -217,7 +266,7 @@ The times are in UTC.
 - An exported branch looks the same as in the whole map. Its styles are written into the file, so a new theme in XMind changes less of it.
 - Other programs may change files in `maps/` at any time. An open map shows what they changed within a few seconds.
 - Links to other places in `maps/` are ignored.
-- A save sends only what changed, so a large attachment is sent once. A map can be at most 1 GB. Each of its earlier versions is a complete file, so a map with large attachments takes up to 11 times its size on the disk, and up to 31 times if agents change it.
+- A save sends only what changed, so a large attachment is sent once. A map can be at most 1 GB. Each of its earlier versions is a complete file. All of them together take at most 1 GB for each map, or 10 times its size if that is more, and up to 20 times its size on top if agents change it. Deleted maps take space until you empty the trash.
 - After several wrong passwords, signing in has to wait a moment.
 - Changes that were not sent yet stay in the browser where you made them. Clearing its data deletes them.
 
@@ -243,6 +292,7 @@ npm run test:e2e    # in a real browser; needs Google Chrome
 npm run typecheck
 npm run check:container    # builds the image and tries it; needs Docker
 npm run check:browsers     # the browser tests in Firefox and WebKit; needs Docker, and downloads about 2 GB the first time
+node scripts/make-icons.ts    # makes the app's icons again after a change to apps/editor/public/icon.svg; needs Google Chrome
 npm run validate    # XMind's own validator; needs the `xmind` command and an XMind account
 ```
 
