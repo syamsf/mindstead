@@ -81,6 +81,16 @@ try {
   assert.match(JSON.stringify(build), new RegExp(`${Date.UTC(2027, 2, 1, 5)}.*${Date.UTC(2027, 2, 6, 4, 59, 59)}`));
   step('lets an agent make a map, with days as they are in New York, west of the zone of the container');
 
+  const signedInAgain = await fetch(`${address()}/api/session`, { method: 'POST', headers, body: JSON.stringify({ password }) });
+  const withCookie = { headers: { cookie: signedInAgain.headers.get('set-cookie')!.split(';')[0]! } };
+  const { found } = await (await fetch(`${address()}/api/search?text=BUILD`, withCookie)).json();
+  assert.deepEqual(found.map((each: { path: string; title: string }) => [each.path, each.title]), [['From an agent.xmind', 'Build']]);
+  const { tasks, skipped } = await (await fetch(`${address()}/api/tasks`, withCookie)).json();
+  assert.deepEqual(tasks.map((each: { path: string; title: string }) => [each.path, each.title]), [['From an agent.xmind', 'Build']]);
+  assert.match(JSON.stringify(tasks[0].task), new RegExp(`${Date.UTC(2027, 2, 1, 5)}.*${Date.UTC(2027, 2, 6, 4, 59, 59)}`));
+  assert.deepEqual(skipped, []);
+  step('finds the topic of the agent, and lists its task with the same days');
+
   const start = Date.now();
   docker('stop', name);
   const seconds = (Date.now() - start) / 1000;

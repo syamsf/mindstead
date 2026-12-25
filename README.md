@@ -6,7 +6,10 @@ It runs in one container on your own server, behind a password. The maps are ord
 
 What it does:
 
-- A home page with folders, search and small pictures of the maps, and with new, upload, rename, move, duplicate, download and delete
+- A home page with folders and small pictures of the maps, and with new, upload, rename, move, duplicate, download and delete
+- Search in the names of all maps and in their titles, labels and notes. A result opens the map at that topic
+- A page with the open tasks of all maps by date, where they can be ticked off
+- Reviewing a map to learn it: its topics are covered, and you uncover them one by one
 - Saving by itself. Without a connection the changes stay in the browser, also after closing the tab, and are sent later
 - When a map was changed on two devices, the app asks. It never replaces the other version silently
 - Adding, renaming, deleting, moving, copying and collapsing topics, with undo for everything
@@ -54,6 +57,7 @@ What it does not do:
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste, also between maps and tabs. Indented text from other programs becomes topics |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo and redo |
 | Ctrl+A, Escape | Select everything, or nothing |
+| Ctrl+F | Finds topics in the map. Enter and Shift+Enter go to the next one and the one before, Escape closes the field |
 
 On a Mac, use Cmd instead of Ctrl.
 
@@ -71,7 +75,35 @@ On a phone or tablet:
 - One finger moves the map, two fingers zoom.
 - Tap a topic to select it, and tap it again to edit its title. Tap a checkbox to tick it.
 - Hold a topic for half a second to pick it up and move it.
-- On a phone, the buttons for editing, adding and deleting are at the bottom. "Options" opens the panel, and the menu at the top right has undo, highlighting and export.
+- On a phone, the buttons for editing, adding and deleting are at the bottom. "Options" opens the panel, and the menu at the top right has undo, find, review, highlighting and export.
+
+In a window narrower than 1280 pixels, some of the buttons at the top are in the menu there.
+
+### Search
+
+The field on the home page and Ctrl+F in a map look in titles, labels and notes, on every sheet and in collapsed branches. Capitals and accents make no difference. Several words can be in any order, but have to be in the same topic. AI agents search in the same way.
+
+### What's due
+
+"Due" on the home page has every task that is not done, from all maps. The number next to it counts the tasks that are late or for today.
+
+- A task is listed under its due date. One with only a start is there from that day on, under "Today".
+- Which day it is depends on the device you look with.
+- A tick is saved in the map at once. Until you leave the page, the line stays, and ticking it again gives the task back what it had.
+- Nothing reminds you. You have to look at the page.
+
+### Review
+
+"Review" covers everything beneath the selected topic, or beneath the center if nothing is selected. Think of what a topic says, uncover it, and say whether you knew it. At the end you can repeat the ones you missed.
+
+| Key | In a review |
+|---|---|
+| Space | Shows the topic |
+| Enter | Knew it, and on to the next one |
+| Backspace | Missed it, and on to the next one |
+| Escape | Ends the review |
+
+Click a covered topic to go on from there. A review changes nothing in the map, and its results are not kept.
 
 ## Run it on your server
 
