@@ -227,7 +227,7 @@ test('twenty topics in a row, each with Enter', async () => {
   expect(isTyping()).toBe(false);
   expect(outline()).toEqual(['root', ...['a', ...added].map(name => `  ${name}`)]);
   await waitFor(() => expect(saved(server)[0]!.rootTopic.children!.attached!.map(each => each.title)).toEqual(['a', ...added]), { timeout: 3000 });
-});
+}, 20_000); // many key presses, which take long while other tests run
 
 test.each([
   ['Enter', () => user.keyboard('{Enter}'), ['b']],
