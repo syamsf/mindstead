@@ -16,7 +16,7 @@ export { setTheme, themeOf, THEMES, type Theme } from './style/themes.ts';
 export { ICON_SIZE, measureTopic, type FontSpec, type ImageSizeOf, type MeasureText, type TopicSize } from './text/measure.ts';
 export { allTopics, detached, titleOf, type ContentFlag, type TopicKind } from './topic/tree.ts';
 export { relationshipTitleBox } from './scene/relationship.ts';
-export { boundariesOf, ownerOf, partOf, relationshipsOf, summariesOf, type Part } from './topic/groups.ts';
+export { boundariesOf, findAgain, ownerOf, partOf, relationshipsOf, summariesOf, type Part } from './topic/groups.ts';
 export { canMove, childrenOf, isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { attachFiles, attachmentOf, removeImage, setImage, setImageWidth, type Attachment, type FileEdit, type NewFile } from './edit/images.ts';
@@ -40,7 +40,7 @@ export { cropScene, fileNames, piecesOf, zipFiles, type Piece, type What } from 
 export { toMarkdown } from './export/markdown.ts';
 export { pieceWorkbook } from './export/workbook.ts';
 export { newId } from './edit/id.ts';
-export { look, record, redo, startHistory, undo, withEdit, type History, type Moment } from './edit/history.ts';
+export { arrive, look, record, redo, startHistory, undo, withEdit, type History, type Moment } from './edit/history.ts';
 export { isAcross, neighbor, type Direction } from './layout/navigate.ts';
 export { dropAt, type Drop } from './layout/drop.ts';
 export { pathToPdf } from './pdf/path.ts';

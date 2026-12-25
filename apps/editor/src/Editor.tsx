@@ -1,6 +1,7 @@
 import {
   addFloating,
   allTopics,
+  arrive,
   attachmentOf,
   copyTopics,
   deleteTopics,
@@ -43,10 +44,10 @@ import {
   type Trait,
   type Workbook,
 } from '@mindmap/core';
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { addTo, locate, readFiles, targetIn, type Point, type Spot } from './addFiles.ts';
-import { isInBranch, isLaidOutAnew, rootAfter, showsAnotherSheet } from './branch.ts';
+import { isInBranch, isLaidOutAnew, isOther, rootAfter, rootAfterArrival, showsAnotherSheet } from './branch.ts';
 import { readClip, readPastedFiles, writeClip } from './clipboard.ts';
 import { editFor, groupable, isEditCommand, isSelectCommand, selectionFor } from './commands.ts';
 import { ExportDialog } from './ExportDialog.tsx';
@@ -80,7 +81,15 @@ const PHONE_TEXT = 16;
 const LEGIBLE = 0.85;
 const PHONE_MARGIN = 14;
 
+export interface EditorHandle {
+  /** Whether something is being done that a change of the whole map would disturb. */
+  isBusy(): boolean;
+  /** Shows a newer version of the map, as a step that can be undone. */
+  take(workbook: Workbook): void;
+}
+
 interface Props {
+  ref?: Ref<EditorHandle>;
   name: string;
   /** The map as opened. Give the editor a new React key for another map. */
   workbook: Workbook;
@@ -98,7 +107,7 @@ interface Props {
   notice: ReactNode;
 }
 
-export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, onWork, status, onHome, notice }: Props) {
+export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChange, onWork, status, onHome, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   /** The key of the topic in the center. Another than 'r' is shown alone, with what is beneath it. */
   const [root, setRoot] = useState('r');
@@ -148,9 +157,12 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     if (next === latest.current) return;
     const { present: before } = latest.current;
     const center = nextRoot ?? rootAfter(before, next.present, latestRoot.current);
-    const wasWhole = latestRoot.current === 'r';
-    if (showsAnotherSheet(before, next.present) || wasWhole !== (center === 'r') || isLaidOutAnew(before, next.present, latestRoot.current, center)) setArrivals(n => n + 1);
     shouldReveal.current = isRevealing;
+    show(next, center, showsAnotherSheet(before, next.present) || isLaidOutAnew(before, next.present, latestRoot.current, center));
+  }
+  function show(next: History, center: string, isNewView: boolean) {
+    const { present: before } = latest.current;
+    if (isNewView || (latestRoot.current === 'r') !== (center === 'r')) setArrivals(n => n + 1);
     // Nothing out of sight may stay selected, because keys would act on it.
     const seen = next.present.selection.filter(key => isInBranch(next.present.workbook.sheets[next.present.sheetIndex]!, key, center));
     if (next.present.workbook !== before.workbook) onChange(isClosing.current ? withTitle(next.present) : next.present.workbook);
@@ -159,6 +171,38 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
     setHistory(latest.current);
     setRoot(center);
   }
+
+  /** The buttons and fingers that are down, on the map or anywhere else. */
+  const pressed = useRef(new Set<number>());
+  useEffect(() => {
+    const down = ({ pointerId }: globalThis.PointerEvent) => void pressed.current.add(pointerId);
+    const up = ({ pointerId }: globalThis.PointerEvent) => void pressed.current.delete(pointerId);
+    // A button that was let go outside the window is only seen by the next move.
+    const move = (event: globalThis.PointerEvent) => event.buttons === 0 && up(event);
+    const listeners = { pointerdown: down, pointerup: up, pointercancel: up, pointermove: move };
+    for (const [name, listener] of Object.entries(listeners)) window.addEventListener(name, listener as EventListener, { capture: true });
+    return () => {
+      for (const [name, listener] of Object.entries(listeners)) window.removeEventListener(name, listener as EventListener, { capture: true });
+    };
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    isBusy() {
+      if (draft !== null || linking !== null || relating !== null || dropKey !== null || isExporting || pressed.current.size > 0) return true;
+      return document.querySelector('dialog[open], [role="menu"]') !== null || isEntering(field.current!);
+    },
+    take(newer) {
+      const { present: before } = latest.current;
+      const next = arrive(latest.current, newer);
+      const { sheetIndex, selection } = next.present;
+      const center = rootAfterArrival(before, next.present, latestRoot.current);
+      pictures.use(newer.entries);
+      // A topic can also have gone out of sight, into one that is folded now.
+      const { nodes, groups, relationships } = sceneOf(newer.sheets[sheetIndex]!, center);
+      const drawn = new Set([...nodes, ...groups, ...relationships].map(({ key }) => key));
+      show(look(next, { selection: selection.filter(key => drawn.has(key)) }), center, isOther(before, next.present));
+    },
+  }));
 
   /** The history with one more step. */
   function step(after: Moment, merge?: string): History {
@@ -832,6 +876,16 @@ export function Editor({ name, workbook, sceneOf, pictures, measure, onChange, o
       {isExporting && <ExportDialog view={view} name={name} onClose={() => setIsExporting(false)} />}
     </PictureAddress>
   );
+}
+
+const HOLDS_TEXT = 'input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select, [contenteditable]';
+
+/** Whether a field other than `own` may hold something that is half entered. */
+function isEntering(own: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (!active || active === own || !active.matches(HOLDS_TEXT)) return false;
+  // Fields in the panel hand over what they hold when the person turns to another window, and can change after that.
+  return document.hasFocus() || active.closest('.panel') === null;
 }
 
 /** Names the files that were left behind when `topics` were copied in another tab. */

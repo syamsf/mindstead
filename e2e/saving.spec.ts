@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { openXmind } from '../packages/core/src/index.ts';
-import { built, closeTab, t, titles, topic } from './helpers.ts';
-import { signIn, test, type OwnServer } from './server.ts';
+import { built, centerOf, closeTab, dragTo, selected, t, titles, topic } from './helpers.ts';
+import { asAgent, signIn, test, type OwnServer } from './server.ts';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -192,4 +192,51 @@ test('two tabs that open together on leftover changes do not share them', async 
   // One of them is in a copy by now, or was the base of the other's question.
   const work = () => readdirSync(own.folder).filter(name => name.endsWith('.xmind')).map(name => onDisk(own, name.slice(0, -6))[0]);
   await expect.poll(work).toContain('work 0');
+});
+
+/** Adds a topic to the map Plan the way an agent does. */
+async function addAsAgent(own: OwnServer, title: string) {
+  const version = /version: (\w+)/.exec(await asAgent(own, 'read_map', { path: 'Plan' }))![1];
+  await asAgent(own, 'change_map', { path: 'Plan', version, changes: [{ do: 'add', under: 'r', topics: [{ level: 1, title }] }] });
+}
+
+test('what an agent changes appears in the open map, which stays where it is', async ({ page, own }) => {
+  await openPlan(page, own);
+  await topic(page, 'a').click();
+  await page.mouse.move(600, 300);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -30);
+  await page.keyboard.up('Control');
+  await page.mouse.wheel(40, 25);
+  const view = await page.getByRole('tree').getAttribute('transform');
+  const center = await centerOf(page, 'root');
+  await addAsAgent(own, 'from the agent');
+  await expect(topic(page, 'from the agent')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('status')).toHaveText('Updated to the latest version.');
+  expect(await page.getByRole('tree').getAttribute('transform')).toBe(view);
+  expect(await centerOf(page, 'root')).toEqual(center);
+  expect(await selected(page)).toEqual(['a']);
+
+  await page.keyboard.press('Control+z');
+  expect(await titles(page)).toEqual(['root', 'a']);
+  await expect.poll(() => onDisk(own)).toEqual(['a']);
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => onDisk(own)).toEqual(['a', 'from the agent']);
+});
+
+test('what an agent changes waits for the end of a drag', async ({ page, own }) => {
+  writeFileSync(join(own.folder, 'Plan.xmind'), mapOf('a', 'b'));
+  await signIn(page, own);
+  await page.getByRole('link', { name: 'Plan' }).click();
+  const [a, b] = [await centerOf(page, 'a'), await centerOf(page, 'b')];
+  await dragTo(page, a, { x: a.x + 30, y: a.y + 30 });
+  await addAsAgent(own, 'from the agent');
+  await page.waitForTimeout(4000);
+  expect(await titles(page)).toEqual(['root', 'a', 'b']);
+  await expect(page.locator('.dragged')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(b.x, b.y);
+  await page.mouse.up();
+  await expect(topic(page, 'from the agent')).toBeVisible({ timeout: 5000 });
+  expect(onDisk(own)).toEqual(['a', 'b', 'from the agent']);
 });

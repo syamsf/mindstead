@@ -1,6 +1,6 @@
 import { isObject, objectsIn } from '../xmind/guards.ts';
 import type { Sheet, Topic } from '../xmind/types.ts';
-import { childrenOf, isTopicKey, listOf, parentKey, rawChildren } from './path.ts';
+import { childrenOf, isTopicKey, keyOfId, listOf, parentKey, rawChildren, topicAt } from './path.ts';
 
 /** Some subtopics in a row. The positions are those in `attached`, both included. */
 export interface Range {
@@ -105,6 +105,36 @@ export function goesWith(moving: string[], key: string, topicAt: (key: string) =
 export function ownerOf(key: string): string {
   const part = partOf(key);
   return part?.kind === 'boundary' ? part.topic : key;
+}
+
+/**
+ * The key that a topic, a boundary or a relationship has in another version of its sheet, or null if it is gone.
+ * What has no id counts as the one in the same place.
+ */
+export function findAgain(before: Sheet, after: Sheet, key: string): string | null {
+  if (before === after) return key;
+  const part = partOf(key);
+  if (!part) {
+    const id = topicAt(before, key)?.id;
+    const inPlace = topicAt(after, key);
+    if (id === undefined || inPlace?.id === id) return inPlace ? key : null;
+    return keyOfId(after, id);
+  }
+  if (part.kind === 'relationship') {
+    const index = indexAgain(before.relationships, after.relationships, part.index);
+    return index === null ? null : `relationship:${index}`;
+  }
+  const owner = findAgain(before, after, part.topic);
+  const index = owner === null ? null : indexAgain(topicAt(before, part.topic)?.boundaries, topicAt(after, owner)?.boundaries, part.index);
+  return index === null ? null : `boundary:${owner}:${index}`;
+}
+
+function indexAgain(before: unknown, after: unknown, index: number): number | null {
+  const id = listed(before).find(([, i]) => i === index)?.[0].id;
+  const entries = listed(after);
+  const inPlace = entries.find(([, i]) => i === index);
+  if (id === undefined || inPlace?.[0].id === id) return inPlace ? index : null;
+  return entries.find(([entry]) => entry.id === id)?.[1] ?? null;
 }
 
 export interface Relationship {

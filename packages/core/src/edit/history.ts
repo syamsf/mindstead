@@ -1,3 +1,4 @@
+import { findAgain } from '../topic/groups.ts';
 import type { Workbook } from '../xmind/types.ts';
 import type { Edit } from './topics.ts';
 
@@ -38,6 +39,21 @@ export function record(history: History, after: Moment, merge?: string): History
   const kept = history.steps.slice(0, isJoining ? -1 : history.done);
   const step: Step = { before: isJoining ? last!.before : history.present, after, ...(merge !== undefined && { merge }) };
   return { steps: [...kept, step], done: kept.length + 1, present: after };
+}
+
+/**
+ * Another version of the whole map, which came from somewhere else, as a step that can be undone. The same sheet
+ * stays in view and the same topics stay selected, as far as they still exist.
+ */
+export function arrive(history: History, workbook: Workbook): History {
+  const { workbook: old, sheetIndex, selection } = history.present;
+  const { sheets } = workbook;
+  const before = old.sheets[sheetIndex]!;
+  const isSame = (index: number) => sheets[index] !== undefined && sheets[index].id === before.id;
+  const index = isSame(sheetIndex) ? sheetIndex : before.id === undefined ? -1 : sheets.findIndex((_, i) => isSame(i));
+  if (index === -1) return record(history, { workbook, sheetIndex: 0, selection: [] });
+  const kept = selection.flatMap(key => findAgain(before, sheets[index]!, key) ?? []);
+  return record(history, { workbook, sheetIndex: index, selection: kept });
 }
 
 /** Changes only what is being looked at, which undo does not cover. */

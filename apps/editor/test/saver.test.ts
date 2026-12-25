@@ -516,3 +516,36 @@ test('the next page does not wait forever for it', async () => {
   await wait(15_000);
   expect(isFree).toHaveBeenCalledWith([]);
 });
+
+test('goes on from a newer version without sending it', async () => {
+  const { saver, server, path, onServer, saves, states, drafts } = setUp();
+  server.put(path, bytesOf('theirs'));
+  const theirs = openXmind(server.maps.get(path)!.bytes);
+  const { version } = server.maps.get(path)!;
+  expect(saver.rebase(theirs, version)).toBe(true);
+  expect([saver.cleanVersion(), saver.current()]).toEqual([version, theirs]);
+  saver.change(theirs);
+  await wait(5000);
+  expect([saves(), states, drafts.stored.size]).toEqual([0, [], 0]);
+  saver.change(mapOf('mine, on top'));
+  await wait(1000);
+  expect([onServer(), states.at(-1)]).toEqual(['mine, on top', 'saved']);
+});
+
+test('does not go on from a newer version while something here is not saved', async () => {
+  const { saver, server, path, states } = setUp();
+  server.put(path, bytesOf('theirs'));
+  const { version } = server.maps.get(path)!;
+  let finish = () => {};
+  saver.waitFor(new Promise<void>(resolve => (finish = resolve)));
+  expect(saver.rebase(mapOf('theirs'), version)).toBe(false);
+  finish();
+  await wait(0);
+  saver.change(mapOf('mine'));
+  expect(saver.rebase(mapOf('theirs'), version)).toBe(false);
+  expect(saver.current()).toEqual(mapOf('mine'));
+  await wait(1000);
+  expect(states.at(-1)).toBe('conflict');
+  saver.stop();
+  expect(saver.rebase(mapOf('theirs'), version)).toBe(false);
+});

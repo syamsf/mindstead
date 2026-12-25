@@ -3,11 +3,12 @@ import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { BrowserMeasure } from './browserMeasure.ts';
 import { Dialog, useAction } from './Dialog.tsx';
 import { contentOf, type Draft, type Drafts } from './drafts.ts';
-import { Editor } from './Editor.tsx';
+import { Editor, type EditorHandle } from './Editor.tsx';
 import { explain } from './files.ts';
+import { sharingFiles, watch } from './newer.ts';
 import { createPictures, type Pictures } from './pictures.ts';
 import { folderOf, nameOf, navigate } from './route.ts';
-import { addCopy, createSaver, type Saver, type SaveState } from './saver.ts';
+import { addCopy, createSaver, isSameMap, type Saver, type SaveState } from './saver.ts';
 import { createScenes, type SceneOf } from './scenes.ts';
 import { downloadUrl, ServerError, type Server } from './server.ts';
 import { SignInForm } from './SignIn.tsx';
@@ -39,6 +40,8 @@ interface OpenMap {
 
 /** How long leaving a map waits for the last changes to be saved. */
 const LEAVING_PATIENCE = 2_000;
+/** How long the words about a newer version stay. */
+const READING_TIME = 6_000;
 
 const STATUS: Record<SaveState, string> = {
   saved: 'Saved',
@@ -56,11 +59,16 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
   const [problem, setProblem] = useState<{ text: string; isFile: boolean } | null>(null);
   const [state, setState] = useState<SaveState>('saved');
   const [notes, setNotes] = useState<string[]>([]);
+  /** Goes up with each newer version that was shown, and is 0 when nothing is said about it. */
+  const [updates, setUpdates] = useState(0);
   /** Whether the answer to a question needs a new session first. */
   const [isAsking, setIsAsking] = useState(false);
   const signInFirst = () => setIsAsking(true);
   /** The saver in use, for code that has been waiting for something. */
   const saver = useRef<Saver | null>(null);
+  const editor = useRef<EditorHandle>(null);
+  /** A newer version that is here, but not shown yet. Its workbook is null if it cannot be shown. */
+  const newer = useRef<{ version: string; workbook: Workbook | null } | null>(null);
   const isGone = useRef(false);
   /** The drafts that were claimed, and that neither the saver nor a copy has taken over yet. */
   const held = useRef(new Set<string>());
@@ -93,7 +101,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
   }, [pictures]);
 
   /** Loads the map, with changes left over from a closed tab. `isWanted` says whether to go on after each wait. */
-  async function load(isWanted: () => boolean, note?: string) {
+  async function load(isWanted: () => boolean) {
     let left: Draft[] = [];
     try {
       // First the drafts, because the page before this one may still be saving.
@@ -122,13 +130,12 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       setProblem(null);
       setMap(before => ({ id: (before?.id ?? 0) + 1, workbook: shown, sceneOf, pictures, saver: saver.current! }));
       const isRestored = onServer && draft?.base === version;
-      setNotes([note, isRestored && 'Restored changes that had not been saved.'].filter(text => typeof text === 'string'));
+      setNotes(isRestored ? ['Restored changes that had not been saved.'] : []);
 
       for (const done of left) if (done !== draft && !others.includes(done)) await drafts.remove(done).catch(console.warn);
       await keepAsCopies(others);
     } catch (error) {
-      // If this was only about a newer version, the one that is open is still good.
-      if (!isWanted() || (saver.current && saver.current.cleanVersion() !== null)) return;
+      if (!isWanted()) return;
       const isServer = error instanceof ServerError;
       if (isServer && error.problem === 'signed-out') onSignedOut();
       else setProblem({ text: explain(error, name), isFile: !isServer });
@@ -170,22 +177,64 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
     };
   }, []);
 
-  /** Another device may have changed the map since this tab was last looked at. */
-  const catchUp = useEffectEvent(async () => {
+  /** Another device or an agent may have changed the map. Resolves to whether the server answered. */
+  const lookForNewer = useEffectEvent(async (): Promise<boolean> => {
     const mine = saver.current;
-    if (!mine) return;
-    const version = mine.cleanVersion();
-    if (version === null) return mine.retry();
+    const version = mine?.cleanVersion() ?? null;
+    // With changes here, saving them finds out. While a question is open, there is nothing to ask.
+    if (!mine || version === null || state === 'conflict' || state === 'missing' || state === 'signed-out') return true;
     const isUnchanged = () => saver.current === mine && mine.cleanVersion() === version;
     try {
-      if ((await server.versionOf(path)) !== version && isUnchanged()) await load(isUnchanged, 'Updated to the latest version.');
+      const found = await server.versionOf(path);
+      if (found === version || !isUnchanged()) return true;
+      if (newer.current?.version !== found) {
+        const { bytes, version: loaded } = await server.open(path);
+        const workbook = read(bytes);
+        if (workbook) await loadFonts(JSON.stringify(workbook.sheets));
+        newer.current = { version: loaded, workbook };
+      }
+      if (isUnchanged()) showNewer(mine);
+      return true;
     } catch (error) {
       const kind = error instanceof ServerError ? error.problem : null;
       if (isUnchanged() && (kind === 'signed-out' || kind === 'missing')) setState(kind);
+      if (kind === null) console.warn('A newer version could not be loaded', error);
+      return false;
     }
   });
+  /** Shows the version in `newer`, unless something is being done. Then the next round tries again. */
+  const showNewer = useEffectEvent((mine: Saver) => {
+    const { version, workbook } = newer.current!;
+    if (!workbook || !map || map.saver !== mine) return;
+    const next = sharingFiles(workbook, mine.current());
+    if (isSameMap(next, mine.current())) return void mine.rebase(mine.current(), version);
+    if (editor.current?.isBusy() ?? true) return;
+    try {
+      map.pictures.use(next.entries);
+      next.sheets.forEach(sheet => map.sceneOf(sheet));
+    } catch (error) {
+      console.warn('The newer version cannot be drawn', error);
+      newer.current = { version, workbook: null };
+      return;
+    }
+    if (!mine.rebase(next, version)) return;
+    newer.current = null;
+    editor.current!.take(next);
+    setUpdates(count => count + 1);
+  });
+  useEffect(() => watch(() => lookForNewer()), []);
   useEffect(() => {
-    const onVisible = () => document.visibilityState === 'visible' && void catchUp();
+    if (updates === 0) return;
+    const timer = setTimeout(() => setUpdates(0), READING_TIME);
+    return () => clearTimeout(timer);
+  }, [updates]);
+
+  /** What could not be saved before may work by now. */
+  useEffect(() => {
+    const onVisible = () => {
+      const mine = saver.current;
+      if (document.visibilityState === 'visible' && mine?.cleanVersion() === null) mine.retry();
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
@@ -227,6 +276,7 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
     <div className="app" onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
       <Editor
         key={map.id}
+        ref={editor}
         name={name}
         workbook={map.workbook}
         sceneOf={map.sceneOf}
@@ -241,14 +291,21 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
         }
         onHome={goHome}
         notice={
-          notes.length > 0 && (
-            <div className="message" role="status">
-              <span>{notes.join('\n')}</span>
-              <button type="button" onClick={() => setNotes([])}>
-                Dismiss
-              </button>
-            </div>
-          )
+          <>
+            {notes.length > 0 && (
+              <div className="message" role="status">
+                <span>{notes.join('\n')}</span>
+                <button type="button" onClick={() => setNotes([])}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            {updates > 0 && (
+              <div className="passing">
+                <span role="status">Updated to the latest version.</span>
+              </div>
+            )}
+          </>
         }
       />
       {state === 'conflict' && (
@@ -304,6 +361,16 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
       )}
     </div>
   );
+}
+
+/** Null for a file that is no map, such as one that another program broke. */
+function read(bytes: Uint8Array): Workbook | null {
+  try {
+    return openXmind(bytes);
+  } catch (error) {
+    console.warn('The newer version cannot be opened', error);
+    return null;
+  }
 }
 
 /** Whether the map may well be there, but cannot be had right now. */

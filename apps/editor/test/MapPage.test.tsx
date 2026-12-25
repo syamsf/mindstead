@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { openXmind, saveXmind, type Workbook } from '@mindmap/core';
+import { openXmind, saveXmind, type Topic, type Workbook } from '@mindmap/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
 import type { Draft } from '../src/drafts.ts';
 import { fakeDrafts } from './fakeDrafts.ts';
 import { fakeServer } from './fakeServer.ts';
-import { startWith, t, titles, topic } from './helpers.tsx';
+import { selected, startWith, t, titles, topic } from './helpers.tsx';
 
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
@@ -308,4 +308,190 @@ test('signs in again while a question is open, and then answers it', async () =>
   click('Save mine as a copy');
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Plan (my changes)' })).toBeVisible());
   expect(onServer('Work/Plan (my changes).xmind')).toEqual(['a', 'Main topic 2']);
+});
+
+/* ---------- a map that changes while it is open ---------- */
+
+const viewNow = () => screen.getByRole('tree').getAttribute('transform');
+const asked = (server: { calls: string[] }, what: string) => server.calls.filter(call => call.startsWith(what)).length;
+/** A map whose topics have ids, as they do in files from XMind and from agents. */
+const withIds = (sheets: Record<string, Topic[]>) =>
+  saveXmind({ sheets: Object.entries(sheets).map(([id, attached]) => ({ id, title: id, rootTopic: { id: `root ${id}`, title: `root ${id}`, children: { attached } } })), entries: {} });
+const i = (title: string, ...attached: Topic[]): Topic => ({ ...t(title, ...attached), id: `id ${title}` });
+
+test('a newer version appears by itself, and can be undone', async () => {
+  const { user, server, onServer } = await setUp();
+  await user.click(topic('a'));
+  await user.keyboard('mine{Enter}');
+  await pause();
+  fireEvent.wheel(screen.getByRole('tree'), { deltaX: 30, deltaY: -40 });
+  const view = viewNow();
+  server.put(path, bytesOf('mine', 'theirs'));
+  await pause(3000);
+  expect(titles()).toEqual(['root', 'mine', 'theirs']);
+  expect(screen.getByRole('status')).toHaveTextContent('Updated to the latest version.');
+  expect([selected(), viewNow(), status()]).toEqual([['mine'], view, 'Saved']);
+  expect(asked(server, 'save')).toBe(1); // only mine
+  await pause(10_000);
+  expect(screen.queryByRole('status')).toBeNull(); // the words go away by themselves
+
+  await user.keyboard('{Control>}z{/Control}');
+  expect(titles()).toEqual(['root', 'mine']);
+  await pause();
+  expect([onServer(), status()]).toEqual([['mine'], 'Saved']);
+  await user.keyboard('{Control>}z{/Control}');
+  await pause();
+  expect(onServer()).toEqual(['a']);
+  await pause(3000);
+  expect(titles()).toEqual(['root', 'a']); // its own saves are no news
+});
+
+test('changes go on top of a newer version', async () => {
+  const { user, server, onServer } = await setUp();
+  for (const name of ['one', 'two']) {
+    server.put(path, bytesOf('a', name));
+    await pause(3000);
+  }
+  await user.click(topic('two'));
+  await user.keyboard('and mine{Enter}');
+  await pause();
+  expect([onServer(), status()]).toEqual([['a', 'and mine'], 'Saved']);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a map that stays the same is never loaded again', async () => {
+  const { server } = await setUp();
+  const before = asked(server, 'version');
+  await pause(300_000);
+  expect(asked(server, 'version') - before).toBe(100);
+  expect(asked(server, 'open')).toBe(1);
+  server.put(path, bytesOf('a')); // a new version with nothing new in it
+  await pause(3000);
+  expect(screen.queryByRole('status')).toBeNull();
+  await pause(30_000);
+  expect(asked(server, 'open')).toBe(2);
+});
+
+test('a version that cannot be shown is loaded once, and the next one is taken', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { server } = await setUp();
+  server.put(path, new Uint8Array([1]));
+  await pause(30_000);
+  expect([titles(), asked(server, 'open')]).toEqual([['root', 'a'], 2]);
+  server.put(path, bytesOf('whole again'));
+  await pause(3000);
+  expect(titles()).toEqual(['root', 'whole again']);
+});
+
+test('says so when the map is moved, and when signing in is needed', async () => {
+  const { server } = await setUp();
+  server.trouble = 'signed-out';
+  await pause(3000);
+  const dialog = screen.getByRole('dialog', { name: 'Sign in again' });
+  const before = server.calls.length;
+  await pause(30_000);
+  expect(server.calls).toHaveLength(before); // nothing is asked behind a question
+  fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'right' } });
+  fireEvent.submit(within(dialog).getByLabelText('Password').closest('form')!);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  server.maps.delete(path);
+  await pause(3000);
+  expect(screen.getByRole('dialog', { name: 'This map was moved or deleted' })).toBeVisible();
+});
+
+test('a newer version waits while a title is open', async () => {
+  const { user, server } = await setUp();
+  await user.click(topic('a'));
+  await user.keyboard('{F2}');
+  server.put(path, bytesOf('a', 'theirs'));
+  await pause(9000);
+  expect(titles()).toEqual(['root', 'a']);
+  expect(asked(server, 'open')).toBe(2);
+  await user.keyboard('{Escape}');
+  await pause(3000);
+  expect(titles()).toEqual(['root', 'a', 'theirs']);
+  expect(asked(server, 'open')).toBe(2);
+});
+
+test('a newer version waits while a note has the focus, a button is held, or a menu or the export window is open', async () => {
+  const { user, server } = await setUp();
+  await user.click(topic('a'));
+  let count = 0;
+  /** Changes the map elsewhere while `begin` is in effect, and once more after `end`. */
+  async function waits(begin: () => unknown, end: () => unknown) {
+    await begin();
+    const before = titles();
+    server.put(path, bytesOf('a', `theirs ${++count}`));
+    await pause(6000);
+    expect(titles()).toEqual(before);
+    await end();
+    await pause(3000);
+    expect(titles()).toEqual(['root', 'a', `theirs ${count}`]);
+  }
+  await waits(() => act(() => screen.getByRole('textbox', { name: 'Note' }).focus()), () => act(() => screen.getByLabelText('Topic text').focus()));
+  await waits(() => click('Export'), () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' })));
+  await waits(() => click('Sheet options'), () => fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }));
+  await waits(() => fireEvent.pointerDown(topic('a'), { pointerId: 1, isPrimary: true, button: 0, buttons: 1 }), () => fireEvent.pointerUp(topic('a'), { pointerId: 1 }));
+  // A button let go outside the window is seen by the next move.
+  await waits(() => fireEvent.pointerDown(topic('a'), { pointerId: 1, isPrimary: true, button: 0, buttons: 1 }), () => fireEvent.pointerMove(topic('a'), { pointerId: 1, buttons: 0 }));
+  await waits(() => click('Relationship'), () => user.keyboard('{Escape}'));
+});
+
+test('a field in the panel holds up nothing while another window is in use', async () => {
+  const { user, server } = await setUp();
+  await user.click(topic('a'));
+  act(() => screen.getByRole('textbox', { name: 'Note' }).focus());
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+  server.put(path, bytesOf('a', 'theirs'));
+  await pause(3000);
+  expect(titles()).toEqual(['root', 'a', 'theirs']);
+});
+
+test('letters typed while a newer version came are kept in a copy', async () => {
+  const { user, server, onServer } = await setUp();
+  await user.click(topic('a'));
+  await user.keyboard('mine');
+  server.put(path, bytesOf('a', 'theirs'));
+  await pause();
+  expect(screen.getByRole('dialog', { name: 'This map was changed somewhere else' })).toBeVisible();
+  click('Save mine as a copy');
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Plan (my changes)' })).toBeVisible());
+  expect([onServer(), onServer('Work/Plan (my changes).xmind')]).toEqual([['a', 'theirs'], ['mine']]);
+});
+
+test('a branch shown alone stays, and the whole map returns when it is gone', async () => {
+  const server = fakeServer({ [path]: withIds({ one: [i('a', i('a0')), i('b', i('b0'))] }) });
+  const { user } = await setUp(fakeDrafts(), server);
+  await user.click(topic('b'));
+  click('Show branch only');
+  expect(titles()).toEqual(['b', 'b0']);
+  server.put(path, withIds({ one: [i('new'), i('a'), i('b', i('b0'), i('b1'))] }));
+  await pause(3000);
+  expect(titles()).toEqual(['b', 'b0', 'b1']);
+  expect(selected()).toEqual(['b']);
+  server.put(path, withIds({ one: [i('a')] }));
+  await pause(3000);
+  expect([titles(), selected()]).toEqual([['root one', 'a'], []]);
+});
+
+test('the sheet in view stays when others move, and the first one is shown when it is gone', async () => {
+  const server = fakeServer({ [path]: withIds({ one: [i('a')], two: [i('b')] }) });
+  const { user } = await setUp(fakeDrafts(), server);
+  await user.click(screen.getByRole('tab', { name: 'two' }));
+  server.put(path, withIds({ two: [i('b'), i('c')], one: [i('a')] }));
+  await pause(3000);
+  expect(titles()).toEqual(['root two', 'b', 'c']);
+  expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('two');
+  server.put(path, withIds({ one: [i('a')], three: [] }));
+  await pause(3000);
+  expect(titles()).toEqual(['root one', 'a']);
+});
+
+test('a topic that a newer version hides in a folded one is not selected any more', async () => {
+  const server = fakeServer({ [path]: withIds({ one: [i('a', i('a0'))] }) });
+  const { user } = await setUp(fakeDrafts(), server);
+  await user.click(topic('a0'));
+  server.put(path, withIds({ one: [{ ...i('a', i('a0')), branch: 'folded' }] }));
+  await pause(3000);
+  expect([titles(), selected()]).toEqual([['root one', 'a'], []]);
 });

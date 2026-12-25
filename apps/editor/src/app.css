@@ -303,6 +303,26 @@ button.primary:hover:enabled {
   white-space: pre-line;
 }
 
+/* Words that go away by themselves. They take no room, so that the map stays where it is. */
+.passing {
+  position: relative;
+  z-index: 1;
+  height: 0;
+}
+
+.passing span {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  padding: 5px 12px;
+  white-space: nowrap;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .one-line {
   max-width: 100%;
   overflow: hidden;

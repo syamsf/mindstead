@@ -1,4 +1,4 @@
-import { isWithin, keyOfId, layoutAt, type Moment, ownerOf, partOf, relationshipsOf, type Sheet, topicAt } from '@mindmap/core';
+import { findAgain, isWithin, layoutAt, type Moment, ownerOf, partOf, relationshipsOf, type Sheet, topicAt } from '@mindmap/core';
 
 /**
  * Which topic stays in the center after something changed, when only one branch is shown. `root` is its key
@@ -7,13 +7,25 @@ import { isWithin, keyOfId, layoutAt, type Moment, ownerOf, partOf, relationship
 export function rootAfter(before: Moment, after: Moment, root: string): string {
   if (root === 'r' || showsAnotherSheet(before, after)) return 'r';
   const [old, sheet] = [sheetOf(before), sheetOf(after)];
-  const next = findAgain(old, sheet, root);
+  const next = findAgain(old, sheet, root) ?? 'r';
   // Edits share every part they do not touch.
   const isUnseen = old.rootTopic !== sheet.rootTopic && next === root && topicAt(old, root) === topicAt(sheet, next);
   if (isUnseen) return 'r';
   const { selection } = after;
   const isElsewhere = selection.length > 0 && !selection.some(key => isInBranch(sheet, key, next));
   return isElsewhere ? 'r' : next;
+}
+
+/** The same when the whole map came from somewhere else. That is never a reason to show more than before. */
+export function rootAfterArrival(before: Moment, after: Moment, root: string): string {
+  const [old, sheet] = [sheetOf(before), sheetOf(after)];
+  return root === 'r' || isOther(before, after) ? 'r' : (findAgain(old, sheet, root) ?? 'r');
+}
+
+/** Whether another sheet is shown, wherever in the row it is now. */
+export function isOther(before: Moment, after: Moment): boolean {
+  const { id } = sheetOf(before);
+  return id !== sheetOf(after).id || (id === undefined && before.sheetIndex !== after.sheetIndex);
 }
 
 /** Whether a topic, or something around topics, is part of the branch at `root`. */
@@ -38,12 +50,3 @@ export function isLaidOutAnew(before: Moment, after: Moment, from: string, to: s
 }
 
 const sheetOf = ({ workbook, sheetIndex }: Moment) => workbook.sheets[sheetIndex]!;
-
-/** The new key of the topic that had this one. Without an id, it counts as the one in the same place. */
-function findAgain(before: Sheet, after: Sheet, key: string): string {
-  if (before === after) return key;
-  const id = topicAt(before, key)?.id;
-  const inPlace = topicAt(after, key);
-  if (id === undefined || inPlace?.id === id) return inPlace ? key : 'r';
-  return keyOfId(after, id) ?? 'r';
-}

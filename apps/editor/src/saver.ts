@@ -14,6 +14,10 @@ export type SaveState = 'saved' | 'saving' | 'offline' | 'refused' | 'signed-out
 export interface Saver {
   /** The map now looks like this. */
   change(workbook: Workbook): void;
+  /** What the map looks like now. */
+  current(): Workbook;
+  /** The server has this newer version by now, and changes go on from it. False, and nothing happens, if something here is not saved. */
+  rebase(workbook: Workbook, version: string): boolean;
   /** Something was entered that takes a moment before it becomes a `change`. Until this ends, not all is saved. */
   waitFor(work: Promise<unknown>): void;
   /** Tries now, for example after signing in. */
@@ -244,6 +248,15 @@ export function createSaver({ server, drafts, path, version, workbook, draft, on
         setState('saving');
         saveSoon();
       } // otherwise the next try is already planned
+    },
+
+    current: () => current,
+
+    rebase(next, newer) {
+      if (isFinished || running || pending.size > 0 || isDirty() || waitsForPerson()) return false;
+      current = saved = next;
+      base = newer;
+      return true;
     },
 
     waitFor(work) {

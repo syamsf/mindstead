@@ -2,7 +2,7 @@ import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { openXmind, saveXmind, type Sheet, type Topic, type Workbook } from '../src/index.ts';
 import { deleteTopics, moveTopics } from '../src/edit/arrange.ts';
-import { look, record, redo, startHistory, undo, withEdit, type History, type Moment } from '../src/edit/history.ts';
+import { arrive, look, record, redo, startHistory, undo, withEdit, type History, type Moment } from '../src/edit/history.ts';
 import { deleteSheet } from '../src/edit/sheets.ts';
 import { addChild, addSibling, setFolded, setTitle, type Edit } from '../src/edit/topics.ts';
 import { rawChildren, topicAt } from '../src/topic/path.ts';
@@ -126,4 +126,63 @@ test('steps with the same mark become one', () => {
   history = record(undo(history), titled('4'), 'pick 1');
   expect(history.steps).toHaveLength(2);
   expect(title(undo(history))).toBe('2');
+});
+
+/* ---------- a newer version from somewhere else ---------- */
+
+const withId = (id: string, ...attached: Topic[]): Topic => ({ id, title: id, ...(attached.length > 0 && { children: { attached } }) });
+const bookOf = (...sheets: Sheet[]): Workbook => ({ sheets, entries: {} });
+const chosenIn = (h: History) => h.present.selection.map(key => topicAt(sheetOf(h), key)?.title);
+
+test('a newer version keeps the same topics selected, wherever they are now', () => {
+  const start = look(startHistory(bookOf({ id: 's', rootTopic: withId('root', withId('a', withId('a0')), withId('b')) })), { selection: ['r.0.0', 'r.1'] });
+  const moved = arrive(start, bookOf({ id: 's', rootTopic: withId('root', withId('new'), withId('b', withId('a0'))) }));
+  expect(moved.present.selection).toEqual(['r.1.0', 'r.1']);
+  expect(chosenIn(moved)).toEqual(['a0', 'b']);
+  const gone = arrive(moved, bookOf({ id: 's', rootTopic: withId('root', withId('b')) }));
+  expect(gone.present.selection).toEqual(['r.0']);
+});
+
+test('topics without an id are found by their place', () => {
+  const start = look(startHistory(bookOf({ rootTopic: { title: 'root', children: { attached: [{ title: 'a' }, { title: 'b' }] } } })), { selection: ['r.0', 'r.1'] });
+  const after = arrive(start, bookOf({ rootTopic: { title: 'root', children: { attached: [{ title: 'other' }] } } }));
+  expect(after.present.selection).toEqual(['r.0']);
+});
+
+test('boundaries and relationships stay selected too', () => {
+  const sheet = (more: Topic[], relationships: unknown[]): Sheet => ({
+    id: 's',
+    rootTopic: { ...withId('root', ...more, withId('a'), withId('b')), boundaries: [...more.map((_, i) => ({ id: `other ${i}`, range: '(0,0)' })), { id: 'box', range: `(${more.length},${more.length})` }] },
+    relationships,
+  });
+  const line = { id: 'line', end1Id: 'a', end2Id: 'b' };
+  const before = startHistory(bookOf(sheet([], [line])));
+  const after = bookOf(sheet([withId('new')], [{ id: 'first', end1Id: 'b', end2Id: 'a' }, line]));
+  const keep = (key: string, next: Workbook) => arrive(look(before, { selection: [key] }), next).present.selection;
+  expect(keep('boundary:r:0', after)).toEqual(['boundary:r:1']);
+  expect(keep('relationship:0', after)).toEqual(['relationship:1']);
+  expect(keep('relationship:0', bookOf(sheet([], [])))).toEqual([]);
+  expect(keep('boundary:r:0', bookOf({ id: 's', rootTopic: withId('root') }))).toEqual([]);
+});
+
+test('a newer version shows the same sheet, or the first one if it is gone', () => {
+  const [one, two, three] = ['one', 'two', 'three'].map((id): Sheet => ({ id, rootTopic: withId(`root ${id}`) })) as [Sheet, Sheet, Sheet];
+  const start = look(startHistory(bookOf(one, two)), { sheetIndex: 1, selection: ['r'] });
+  expect(arrive(start, bookOf(two, three, one)).present).toMatchObject({ sheetIndex: 0, selection: ['r'] });
+  expect(arrive(start, bookOf(one, three)).present).toMatchObject({ sheetIndex: 0, selection: [] });
+  // Without ids, the position has to do.
+  const plain = look(startHistory(workbook), { sheetIndex: 1, selection: ['r'] });
+  expect(arrive(plain, bookOf({ rootTopic: { title: 'x' } }, { rootTopic: { title: 'y' } })).present).toMatchObject({ sheetIndex: 1, selection: ['r'] });
+  expect(arrive(plain, bookOf({ rootTopic: { title: 'x' } })).present).toMatchObject({ sheetIndex: 0, selection: [] });
+});
+
+test('a newer version is one step, on top of the earlier ones', () => {
+  const start = startHistory(workbook);
+  const mine = edit(look(start, { selection: ['r.0'] }), s => setTitle(s, 'r.0', 'mine'));
+  const theirs = bookOf({ rootTopic: { title: 'theirs' } }, { rootTopic: { title: 'two' } });
+  const after = arrive(mine, theirs);
+  expect(after.present.workbook).toBe(theirs);
+  expect(undo(after).present).toEqual(mine.present);
+  expect(undo(undo(after)).present.workbook).toBe(workbook);
+  expect(redo(undo(after)).present.workbook).toBe(theirs);
 });
