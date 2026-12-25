@@ -15,7 +15,9 @@ import {
   addSheet,
   addSibling,
   addSummary,
+  applyChanges,
   copyTopics,
+  createWorkbook,
   deleteTopics,
   duplicateSheet,
   moveTopics,
@@ -40,6 +42,7 @@ import {
   withEdit,
   type Edit,
   type LayoutName,
+  type NewTopic,
   type Moment,
   type Sheet,
   type Topic,
@@ -144,6 +147,26 @@ function themed(workbook: Workbook): Workbook {
   return { ...workbook, sheets };
 }
 
+/** What an agent can put into topics. */
+const BY_AGENT: NewTopic[] = [
+  { level: 1, title: 'Design', labels: ['urgent'], markers: ['priority-1', 'flag-red'], color: '#2F6FED', folded: true, ref: 'design' },
+  { level: 2, title: 'Review\nin two lines', note: 'Ask two people.\n\nFrom outside.', task: { start: '2027-03-01', due: '2027-03-05', progress: 40 }, link: 'https://example.com' },
+  { level: 3, title: 'Sketches', task: { done: true }, link: 'design' },
+  { level: 1, title: 'Build', task: { due: '2027-03-09' } },
+];
+
+/** After a list with every kind of change. */
+function changedByAgent(workbook: Workbook): Workbook {
+  return applyChanges(workbook, 0, [
+    { do: 'add', under: 'r.0', topics: BY_AGENT },
+    { do: 'set', topics: ['r.1'], title: 'Set', note: 'A note', labels: ['a', 'b'], markers: ['star-blue'], task: { progress: 10 }, link: 'design', color: '#00AA55' },
+    { do: 'move', topics: ['r.1.0'], under: 'design' },
+    { do: 'delete', topics: ['r.0.0'] },
+    { do: 'arrange', layout: 'org', theme: 'slate' },
+    { do: 'arrange', topic: 'r.0', layout: 'timeline' },
+  ]).workbook;
+}
+
 /** The first topic that a summary covers. */
 function summarizedKey(topic: Topic, key: string): string | null {
   const range = /^\((\d+),\d+\)$/.exec(String((topic.summaries as { range?: string }[] | undefined)?.[0]?.range));
@@ -189,6 +212,10 @@ for (const name of SAMPLES) {
     for (const error of errors) console.log(error);
   }
 
+  const agents = save('agent', changedByAgent(workbook)).filter(error => !known.has(kindOf(error)));
+  report(agents.length === 0, `${name}, changed by an agent: ${agents.length} new kinds of error`);
+  for (const error of agents) console.log(error);
+
   const groups = Object.entries({ branch: workbook, 'branch with groups': grouped(workbook) });
   for (const [what, from] of groups) {
     const branch = pieceWorkbook(from, { name: '', sheetIndex: 0, root: 'r.1', crop: null });
@@ -197,11 +224,13 @@ for (const name of SAMPLES) {
     for (const error of own) console.log(error);
   }
 }
-const made = join(folder, 'new.xmind');
-writeFileSync(made, saveXmind(newWorkbook('New map')));
-const errors = errorsIn(made);
-report(errors.length === 0, `new map: ${errors.length} errors`);
-for (const error of errors) console.log(error);
+for (const [what, workbook] of Object.entries({ 'new map': newWorkbook('New map'), 'map by an agent': createWorkbook({ title: 'New map', topics: BY_AGENT, layout: 'fishbone', theme: 'slate' }) })) {
+  const made = join(folder, `${what.replaceAll(' ', '-')}.xmind`);
+  writeFileSync(made, saveXmind(workbook));
+  const errors = errorsIn(made);
+  report(errors.length === 0, `${what}: ${errors.length} errors`);
+  for (const error of errors) console.log(error);
+}
 
 console.log(`The files are in ${folder}`);
 process.exit(failed ? 1 : 0);

@@ -50,3 +50,5 @@ export { AgentError } from './agent/error.ts';
 export { namesIn, type Names } from './agent/names.ts';
 export { counted, outlineOf, quoted, type OutlineOptions } from './agent/outline.ts';
 export { comparable, findText, type Found } from './agent/search.ts';
+export { applyChanges, createWorkbook, type Change, type Changed } from './agent/changes.ts';
+export type { AgentTask, Contents, NewTopic } from './agent/build.ts';

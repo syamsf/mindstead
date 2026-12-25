@@ -5,7 +5,7 @@ import { themeOf } from '../style/themes.ts';
 import { unified } from '../text/runs.ts';
 import { equationOf, imageOf, labelsOf, markersOf, plainNote, taskOf } from '../topic/content.ts';
 import { boundariesOf, keysIn, masterBoundariesOf, ownerOf, partOf, relationshipsOf, summariesOf } from '../topic/groups.ts';
-import { linkOf } from '../topic/links.ts';
+import { linkOf, placeOf } from '../topic/links.ts';
 import { childrenOf, isWithin, parentKey, rawChildren, topicAt } from '../topic/path.ts';
 import { layoutAt, ownClass } from '../topic/structure.ts';
 import { contentFlags, isFolded, titleOf } from '../topic/tree.ts';
@@ -194,8 +194,8 @@ function factsOf(workbook: Workbook, sheetIndex: number, names: Names, key: stri
 
   function linkText(): string {
     if (link!.kind !== 'topic') return plain(link!.address);
-    const place = names.placeOf(link!.id);
-    if (!place) return 'a topic that cannot be told';
+    const place = placeOf(workbook, link!.id);
+    if (!place) return 'a topic that is gone';
     return `[${names.nameOf(place.key, place.sheetIndex)}]${place.sheetIndex === sheetIndex ? '' : ` on sheet ${place.sheetIndex + 1}`}`;
   }
   return [
