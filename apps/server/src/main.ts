@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { join } from 'node:path';
 import { createApp } from './app.ts';
 import { readSettings, type Settings } from './settings.ts';
@@ -38,12 +38,22 @@ server.listen(port, () => {
   if (agentKey !== null) console.log(`AI agents can connect at /mcp. The time zone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`);
 });
 
+/** Browsers open connections ahead of time. Node does not count one as idle before a first request. */
+const connections = new Set<Socket>();
+server.on('connection', socket => {
+  connections.add(socket);
+  socket.once('close', () => connections.delete(socket));
+});
+
 let isStopping = false;
 function stop() {
   if (isStopping) return;
   isStopping = true;
   server.close(() => process.exit(0)); // once running saves are done
-  setInterval(() => server.closeIdleConnections(), 100);
+  setInterval(() => {
+    server.closeIdleConnections();
+    for (const socket of connections) if (socket.bytesRead === 0) socket.destroy();
+  }, 100);
   setTimeout(() => process.exit(0), LONGEST_STOP);
 }
 process.on('SIGTERM', stop);

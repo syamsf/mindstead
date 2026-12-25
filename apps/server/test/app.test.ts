@@ -289,6 +289,19 @@ test('finishes a running save before it stops', async () => {
   expect(readFileSync(join(root, 'Plan.xmind'))).toEqual(Buffer.from(bytes));
 });
 
+test('does not wait for a connection that nothing was sent over, as browsers open them', async () => {
+  const { child, exit, output } = run({ MINDMAP_PASSWORD: 'right', MINDMAP_MAPS: temporaryFolder() });
+  await expect.poll(output).toMatch(/port \d+/);
+  const unused = connect(Number(/port (\d+)/.exec(output())![1]));
+  onTestFinished(() => void unused.destroy());
+  await once(unused, 'connect');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const start = Date.now();
+  child.kill('SIGTERM');
+  expect(await exit).toBe(0);
+  expect(Date.now() - start).toBeLessThan(2000);
+}, 15_000);
+
 test('topics are found in all maps', async () => {
   const { root, call, signIn } = await setUp();
   const search = (text: string) => call('GET', `/api/search?text=${encodeURIComponent(text)}`);
