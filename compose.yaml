@@ -1,7 +1,9 @@
+# Everything you need to run Mindstead. Next to this file, make a folder called maps, and a file called .env with:
+#   MINDMAP_PASSWORD='your password'
+# Then run: docker compose up -d
 services:
-  mindmap:
-    build: .
-    image: mindmap
+  mindstead:
+    image: ghcr.io/syamsf/mindstead:latest
     restart: unless-stopped
     ports:
       - "${MINDMAP_PORT:-3000}:3000"
@@ -13,7 +15,7 @@ services:
     volumes:
       - ./maps:/maps
     # The maps belong to this user on the host. `id -u` and `id -g` show yours.
-    user: "1000:1000"
+    user: ${MINDMAP_USER:-1000:1000}
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges]

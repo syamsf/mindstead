@@ -30,7 +30,7 @@ try {
   step('builds');
 
   // The same restrictions as in compose.yaml. Its health check would only look every 30 seconds.
-  const restrictions = ['--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '1000:1000'];
+  const restrictions = ['--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', `${process.getuid!()}:${process.getgid!()}`];
   const settings = ['--env', `MINDMAP_PASSWORD=${password}`, '--volume', `${folder}:/maps`, '--publish', '127.0.0.1::3000'];
   docker('run', '--detach', '--name', name, '--health-interval', '1s', ...restrictions, ...settings, name);
   await untilHealthy();
@@ -48,8 +48,8 @@ try {
   const created = await fetch(`${address()}/api/map?path=Plan.xmind`, { method: 'POST', headers: { ...headers, cookie }, body: new Uint8Array(map) });
   assert.equal(created.status, 200);
   assert.deepEqual(new Uint8Array(readFileSync(join(folder, 'Plan.xmind'))), map);
-  assert.equal(statSync(join(folder, 'Plan.xmind')).uid, 1000);
-  step('saves a map that belongs to user 1000');
+  assert.equal(statSync(join(folder, 'Plan.xmind')).uid, process.getuid!());
+  step('saves a map that belongs to the user it runs as');
 
   docker('restart', name);
   await untilHealthy();
