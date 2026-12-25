@@ -6,7 +6,7 @@ import { isSameBytes } from '../xmind/resources.ts';
 import type { Sheet, Topic, Workbook } from '../xmind/types.ts';
 import { EQUATION_PROVIDER, imageOf, labelsOf, markersOf, resourceIn, TASK_PROVIDER } from './content.ts';
 import { listTopics, type ListedTopic, type Place } from './links.ts';
-import { listOf } from './path.ts';
+import { indexIn, listOf, type ChildList } from './path.ts';
 
 /* ---------- which topic is which ---------- */
 
@@ -22,15 +22,13 @@ export interface Matching {
   earlierSheet: (number | null)[];
 }
 
-/** Goes by the ids. What has none, or one that is there twice, is the same as what is in the same place. */
+/** Goes by the ids. What has none, or one that is there twice, is the same as what is beneath the same topic with the same title, or else in the same place. */
 export function matchTopics(old: Workbook, now: Workbook): Matching {
   const [before, after] = [listTopics(old), listTopics(now)];
   const later = before.map((): number | null => null);
   const earlier = after.map((): number | null => null);
   const { laterSheet, earlierSheet } = matchSheets(old.sheets, now.sheets);
-
-  const nameOf = (sheetIndex: number, key: string) => `${sheetIndex} ${key}`;
-  const inPlace = new Map(after.map(({ sheetIndex, key }, i) => [nameOf(sheetIndex, key), i]));
+  const [oldIds, nowIds] = [uniqueIds(before), uniqueIds(after)];
   function pair(i: number, j: number | undefined) {
     if (j === undefined || later[i] !== null || earlier[j] !== null) return;
     later[i] = j;
@@ -38,25 +36,116 @@ export function matchTopics(old: Workbook, now: Workbook): Matching {
   }
 
   // Every sheet has its central topic, whatever that is by now.
+  const centers = new Map(after.flatMap(({ key, sheetIndex }, j) => (key === 'r' ? [[sheetIndex, j] as const] : [])));
   for (const [i, { key, sheetIndex }] of before.entries()) {
     const sheet = laterSheet[sheetIndex]!;
-    if (key === 'r' && sheet !== null) pair(i, inPlace.get(nameOf(sheet, 'r')));
+    if (key === 'r' && sheet !== null) pair(i, centers.get(sheet));
   }
-  const [oldIds, nowIds] = [uniqueIds(before), uniqueIds(after)];
   const byId = new Map(after.flatMap(({ id }, i) => (id !== undefined && nowIds.has(id) ? [[id, i] as const] : [])));
   for (const [i, { id }] of before.entries()) if (id !== undefined && oldIds.has(id)) pair(i, byId.get(id));
-  for (const [i, { id, key, sheetIndex, above, title }] of before.entries()) {
-    if (id !== undefined && oldIds.has(id)) continue;
-    const sheet = above === null ? laterSheet[sheetIndex]! : null;
-    const parent = above === null ? null : later[above]!;
-    if (sheet === null && parent === null) continue;
-    const place = parent === null ? nameOf(sheet!, key) : nameOf(after[parent]!.sheetIndex, `${after[parent]!.key}${key.slice(key.lastIndexOf('.'))}`);
-    const j = inPlace.get(place);
-    // It may have got an id since, but then it should at least look the same.
-    if (j !== undefined && (!nowIds.has(after[j]!.id ?? '') || after[j]!.title === title)) pair(i, j);
+
+  // What no id tells apart. Topics in the same list with the same title come first, because a place changes with every topic added before it.
+  const unsure = new Set(before.flatMap(({ id }, i) => (later[i] === null && (id === undefined || !oldIds.has(id)) ? [i] : [])));
+  if (unsure.size > 0) {
+    /** How many of the unsure ones have each title. */
+    const missing = new Map<string, number>();
+    for (const i of unsure) missing.set(before[i]!.title, (missing.get(before[i]!.title) ?? 0) + 1);
+    const settle = (i: number, j: number) => {
+      pair(i, j);
+      unsure.delete(i);
+      missing.set(before[i]!.title, missing.get(before[i]!.title)! - 1);
+    };
+    const [oldLists, nowLists] = [listsOf(before), listsOf(after)];
+    /** What is still without a partner in an old list, and in the same list by now. */
+    function open({ above, sheetIndex, list, members }: TopicList) {
+      const olds = members.filter(i => unsure.has(i));
+      const partner = above === null ? laterSheet[sheetIndex]! : later[above]!;
+      const same = olds.length === 0 || partner === null ? undefined : nowLists.get(above === null ? nameOfList(null, partner, list) : nameOfList(partner, 0, list));
+      return { olds, news: same?.members.filter(j => earlier[j] === null) ?? [] };
+    }
+    function pairByTitle(list: TopicList) {
+      const { olds, news } = open(list);
+      const atPlace = new Map(news.map(j => [indexIn(after[j]!.key), j]));
+      for (const i of olds) {
+        const j = atPlace.get(indexIn(before[i]!.key));
+        if (j !== undefined && after[j]!.title === before[i]!.title) settle(i, j);
+      }
+      const byTitle = grouped(news.filter(j => earlier[j] === null), j => after[j]!.title);
+      for (const i of olds) {
+        const j = unsure.has(i) ? byTitle.get(before[i]!.title)?.shift() : undefined;
+        if (j !== undefined) settle(i, j);
+      }
+    }
+    function pairByPlace(list: TopicList) {
+      const { olds, news } = open(list);
+      const atPlace = new Map(news.map(j => [indexIn(after[j]!.key), j]));
+      for (const i of olds) {
+        const j = atPlace.get(indexIn(before[i]!.key));
+        if (j === undefined) continue;
+        const { id, title } = after[j]!;
+        // One with an id that was not there before is new, and one with a title that is missing somewhere was moved.
+        if ((id === undefined || !nowIds.has(id) || id === before[i]!.id) && !missing.get(title)) settle(i, j);
+      }
+    }
+
+    // What is beneath a topic always comes after it.
+    for (const list of oldLists.values()) pairByTitle(list);
+    for (const list of oldLists.values()) {
+      pairByTitle(list);
+      pairByPlace(list);
+    }
+    // The rest can be anywhere, if it looks as it did.
+    const elsewhere = grouped(earlier.flatMap((i, j) => (i === null && after[j]!.key !== 'r' ? [j] : [])), j => looksOf(after[j]!));
+    for (const list of oldLists.values()) {
+      pairByTitle(list);
+      for (const i of open(list).olds) {
+        const alike = elsewhere.get(looksOf(before[i]!)) ?? [];
+        while (alike.length > 0 && earlier[alike[0]!] !== null) alike.shift();
+        if (alike.length > 0) settle(i, alike.shift()!);
+      }
+    }
   }
   return { before, after, later, earlier, laterSheet, earlierSheet };
 }
+
+/** Topics beneath the same one, or the floating ones of a sheet, by where they are in what was listed. */
+interface TopicList {
+  above: number | null;
+  sheetIndex: number;
+  list: ChildList;
+  members: number[];
+}
+
+const nameOfList = (above: number | null, sheetIndex: number, list: ChildList) => (above === null ? `sheet ${sheetIndex}` : `${above} ${list}`);
+
+/** Every list but those of central topics, which have only one. */
+function listsOf(listed: ListedTopic[]): Map<string, TopicList> {
+  const lists = new Map<string, TopicList>();
+  for (const [i, { above, sheetIndex, key }] of listed.entries()) {
+    if (key === 'r') continue;
+    const list = listOf(key);
+    const name = nameOfList(above, sheetIndex, list);
+    const known = lists.get(name);
+    if (known) known.members.push(i);
+    else lists.set(name, { above, sheetIndex, list, members: [i] });
+  }
+  return lists;
+}
+
+function grouped(places: number[], nameOf: (place: number) => string): Map<string, number[]> {
+  const groups = new Map<string, number[]>();
+  for (const place of places) {
+    const name = nameOf(place);
+    const group = groups.get(name);
+    if (group) group.push(place);
+    else groups.set(name, [place]);
+  }
+  return groups;
+}
+
+/** Text that is the same for topics that look the same. Not their files and ids, which can get other names. */
+const looksOf = ({ title, topic }: ListedTopic) =>
+  JSON.stringify([title, topic.notes, topic.labels, topic.markers, extension(topic, TASK_PROVIDER), ...LOOK.map(field => topic[field])], (field, value: unknown) => (field === 'id' ? undefined : value));
 
 function matchSheets(before: Sheet[], after: Sheet[]) {
   const laterSheet = before.map((): number | null => null);

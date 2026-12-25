@@ -115,6 +115,19 @@ test('without ids of their own, topics are compared by position', () => {
   expect(compareWorkbooks(twice, book(sheet(t('root', t('a'), t('a')))))).toMatchObject({ changes: [{ kind: 'deleted', title: 'b' }] });
 });
 
+test('without ids of their own, what is among the same topics with the same title is the same', () => {
+  const plain = (...titles: string[]) => book({ rootTopic: { title: 'root', children: { attached: titles.map(title => ({ title })) } } });
+  const named = (before: Workbook, after: Workbook) => compareWorkbooks(before, after).changes.map(change => [change.kind, change.kind === 'changed' ? change.oldTitle : change.title]);
+  expect(named(plain('a', 'b', 'c'), plain('new', 'a', 'b'))).toEqual([['added', 'new'], ['deleted', 'c']]);
+  expect(named(plain('a', 'b', 'c'), plain('b', 'c'))).toEqual([['deleted', 'a']]);
+  expect(named(plain('a', 'x', 'a'), plain('b', 'x', 'a'))).toEqual([['changed', 'a']]);
+  expect(named(plain('a', 'b'), plain('b', 'a'))).toEqual([]);
+  // The same id twice, of which one is gone.
+  const twice = (...titles: string[]) => book(sheet(t('root', ...titles.map(title => ({ id: 'same', title })))));
+  expect(named(twice('a', 'b', 'c'), twice('b', 'c'))).toEqual([['deleted', 'a']]);
+  expect(named(twice('a', 'b'), twice('b'))).toEqual([['deleted', 'a']]);
+});
+
 test('callouts and summaries count as topics', () => {
   const before = sheet({ ...t('root', t('a'), t('b')), summaries: [{ id: 'sum', range: '(0,1)', topicId: 'id s' }] });
   before.rootTopic.children!.summary = [t('s')];
@@ -138,8 +151,14 @@ test('survives odd files', () => {
 
 test('5,000 topics take less than half a second', () => {
   const large = (change: string) => ({ sheets: [sheet(t('root', ...Array.from({ length: 50 }, (_, i) => t(`${i}`, ...Array.from({ length: 100 }, (_, n) => ({ ...t(`${i} ${n}`), labels: [change] }))))))], entries: {} });
+  const plain = (label: string) => book({ rootTopic: { title: 'root', children: { attached: Array.from({ length: 5000 }, () => ({ title: 'x', labels: [label] })) } } });
+  const [some, others] = [plain('x'), plain('y')];
   const [before, after] = [large('x'), large('y')];
   const start = performance.now();
   expect(compareWorkbooks(before, after).changes).toHaveLength(5000);
   expect(performance.now() - start).toBeLessThan(500);
+  const next = performance.now();
+  expect(compareWorkbooks(some, others).changes).toHaveLength(5000);
+  expect(compareWorkbooks(some, book({ rootTopic: { title: 'root' } })).changes).toHaveLength(5000);
+  expect(performance.now() - next).toBeLessThan(500);
 });

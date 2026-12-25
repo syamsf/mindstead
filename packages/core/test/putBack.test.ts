@@ -168,3 +168,38 @@ test('whatever was deleted and moved, everything can be put back, and nothing is
       expect(collectIds(now.sheets).size).toBeLessThanOrEqual(collectIds(before.sheets).size);
     }
 });
+
+test.each(['none', 'the same'])('the same with ids: %s', ids => {
+  let seed = 5;
+  const random = (below: number) => (seed = (seed * 16_807) % 2_147_483_647) % below;
+  const id = ids === 'none' ? {} : { id: 'same' };
+  /** Titles from a few letters, so that some are there several times. */
+  const make = (depth: number): Topic => {
+    const some = (most: number) => Array.from({ length: depth === 0 ? 0 : random(most) }, () => make(depth - 1));
+    return { ...id, title: 'abcdefghij'[random(10)]!, children: { attached: some(5), callout: some(2) } };
+  };
+  const counts = (workbook: Workbook) => {
+    const count = new Map<string, number>();
+    for (const { title } of listTopics(workbook)) count.set(title, (count.get(title) ?? 0) + 1);
+    return count;
+  };
+  for (let round = 0; round < 300; round++) {
+    const before = book({ ...make(3), title: 'root', children: { attached: [make(3), make(3), make(2)], detached: [make(1)] } });
+    let now = before;
+    for (let i = 0; i < 3; i++) {
+      const sheet = now.sheets[0]!;
+      const keys = listTopics(now).map(({ key }) => key);
+      const [one, other] = [keys[random(keys.length)]!, keys[random(keys.length)]!];
+      const edit = random(3) > 0 ? deleteTopics(sheet, [one]) : moveTopics(sheet, [one], { parent: other, index: 0, joins: 'previous' });
+      if (edit) now = deepFreeze({ ...now, sheets: [edit.sheet] });
+    }
+    const wanted = counts(before);
+    // Topics cannot be told apart for certain, but each press on "Put back" has to lead closer to the end.
+    let left = listTopics(before).length;
+    for (let gone = deleted(before, now); gone.length > 0; gone = deleted(before, now)) {
+      expect(left--).toBeGreaterThan(0);
+      now = putBack(now, before, (gone[0] as { place: { sheetIndex: number; key: string } }).place)!.workbook;
+    }
+    expect(counts(now)).toEqual(wanted);
+  }
+});
