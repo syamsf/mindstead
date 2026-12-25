@@ -3,6 +3,9 @@ import { useLayoutEffect, useSyncExternalStore } from 'react';
 const PHONE_WIDTH = 700;
 /** No tablet is as narrow as this, whichever way it is held. */
 const PHONE_SIDE = 500;
+/** From these widths on, the header has room for all buttons, and for all that add or undo something. */
+const ALL_BUTTONS = 1280;
+const ALL_TOOLS = 950;
 /** Less than this can be missing for other reasons than a keyboard. */
 const KEYBOARD = 80;
 
@@ -11,6 +14,10 @@ function isPhone(): boolean {
   if (window.innerWidth < PHONE_WIDTH) return true;
   return Math.min(window.screen.width, window.screen.height) < PHONE_SIDE && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 }
+
+/** Which of the header's buttons are in its menu instead, because there is no room for them. */
+export type Tucked = 'none' | 'some' | 'most';
+const tucked = (): Tucked => (window.innerWidth >= ALL_BUTTONS ? 'none' : window.innerWidth >= ALL_TOOLS ? 'some' : 'most');
 
 /** What can be seen of the page, without counting that someone zoomed in to read something. */
 function visibleHeight(): number {
@@ -28,9 +35,9 @@ function watch(onChange: () => void): () => void {
   };
 }
 
-/** Whether the page is arranged for a phone, and how much of its height the keyboard leaves. */
-export function useScreen(): { isPhone: boolean; height: number } {
-  return { isPhone: useSyncExternalStore(watch, isPhone), height: useSyncExternalStore(watch, visibleHeight) };
+/** Whether the page is arranged for a phone, how much of its height the keyboard leaves, and what the header of a computer has room for. */
+export function useScreen(): { isPhone: boolean; height: number; tucked: Tucked } {
+  return { isPhone: useSyncExternalStore(watch, isPhone), height: useSyncExternalStore(watch, visibleHeight), tucked: useSyncExternalStore(watch, tucked) };
 }
 
 /** Tells the style sheet the same. Used once, for the whole page. */

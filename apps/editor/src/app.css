@@ -961,6 +961,30 @@ input[type='color'][data-empty='true']::-moz-color-swatch {
   pointer-events: none;
 }
 
+/* ---------- review ---------- */
+
+.review {
+  gap: 8px;
+  min-height: 48px;
+}
+
+.review [role='status'] {
+  min-width: 90px;
+  padding-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.review .answers {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  justify-content: center;
+}
+
+.review .answers button {
+  border: 1px solid #c3cad0;
+}
+
 /* ---------- home ---------- */
 
 .home {
@@ -1526,6 +1550,30 @@ dialog fieldset {
 
   .find button {
     padding: 0;
+  }
+
+  .review {
+    padding: 2px 8px;
+  }
+
+  @media (max-width: 499px) {
+    .review {
+      flex-wrap: wrap;
+      padding-bottom: 6px;
+    }
+
+    .review [role='status'] {
+      flex: 1;
+    }
+
+    .review .answers {
+      flex-basis: 100%;
+      order: 1;
+    }
+
+    .review .answers button {
+      flex: 1;
+    }
   }
 
   .phone-bar {

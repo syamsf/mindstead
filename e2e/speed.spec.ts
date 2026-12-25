@@ -96,6 +96,17 @@ for (const [layout, structure] of Object.entries(LAYOUTS)) test(`with 1,000 topi
   for (const time of Object.values(times)) expect(time).toBeLessThanOrEqual(100);
 });
 
+test('in a review of 1,000 topics, every key shows its result within 100 ms', async ({ page }) => {
+  await open(page, await everything(page));
+  await expect(page.getByRole('tree')).toBeVisible();
+  await page.getByRole('button', { name: 'Review' }).click();
+  await expect(page.getByText(`1 of ${COUNT - 1}`)).toBeVisible();
+  const time = await timeOf(page, Array.from({ length: 14 }, (_, i) => (i % 2 === 0 ? 'Space' : 'Enter')));
+  await expect(page.getByText(`8 of ${COUNT - 1}`)).toBeVisible();
+  console.log({ review: time });
+  expect(time).toBeLessThanOrEqual(100);
+});
+
 test('a PDF of 1,000 topics takes less than 10 seconds', async ({ page }) => {
   await open(page, await everything(page));
   await page.getByRole('button', { name: 'Export' }).click();

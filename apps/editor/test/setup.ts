@@ -17,3 +17,6 @@ HTMLDialogElement.prototype.close = function () {
 // jsdom cannot show pictures, so any address will do.
 URL.createObjectURL = () => 'blob:test';
 URL.revokeObjectURL = () => {};
+
+// As wide as a usual window on a computer, so that the header shows all its buttons.
+window.innerWidth = 1280;

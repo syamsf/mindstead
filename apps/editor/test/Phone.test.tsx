@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  resize(1024, 768);
+  resize(1280, 800);
 });
 
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('Topic text');
@@ -66,7 +66,7 @@ test('with nothing selected, the buttons act on the center, which cannot be dele
 test('the menu has what the bar of the desktop has', async () => {
   await openMap(t('Root', t('One', t('Two')), t('Three')));
   await userEvent.click(screen.getByRole('button', { name: 'More' }));
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Undo', 'Redo', 'Show branch only', 'Find', 'Highlight', 'Fit', 'Export', 'Download']);
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Undo', 'Redo', 'Show branch only', 'Find', 'Review', 'Highlight', 'Fit', 'Export', 'Download']);
   expect(screen.getByRole('menuitem', { name: 'Undo' })).toBeDisabled();
   expect(screen.getByRole('menuitem', { name: 'Show branch only' })).toBeDisabled();
   await userEvent.keyboard('{Escape}');
@@ -114,6 +114,27 @@ test('a wider window has the page of the desktop, and nothing being typed gets l
   await userEvent.keyboard('{Enter}');
   expect(titles()).toEqual(['Root', 'One more']);
   await waitFor(() => expect(openXmind(server.maps.get('map.xmind')!.bytes).sheets[0]!.rootTopic.children!.attached![0]!.title).toBe('One more'));
+});
+
+test('what has no room in the header of a narrower window is in its menu', async () => {
+  await openMap(t('Root', t('One', t('Two'))));
+  const items = () => screen.getAllByRole('menuitem').map(item => item.textContent);
+  const more = () => userEvent.click(screen.getByRole('button', { name: 'More' }));
+  resize(1280, 800);
+  expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Download' })).toBeVisible();
+  resize(1024, 768);
+  expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+  await more();
+  expect(items()).toEqual(['Show branch only', 'Review', 'Highlight', 'Download']);
+  await userEvent.keyboard('{Escape}');
+  resize(820, 768);
+  expect(screen.queryByRole('button', { name: 'Boundary' })).toBeNull();
+  click('One');
+  await more();
+  expect(items()).toEqual(['Relationship', 'Boundary', 'Summary', 'Show branch only', 'Review', 'Highlight', 'Download']);
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Boundary' }));
+  expect(document.querySelector('[data-part^="boundary:"]')).not.toBeNull();
 });
 
 test('a phone on its side is still a phone, and a low window on a computer is not', () => {

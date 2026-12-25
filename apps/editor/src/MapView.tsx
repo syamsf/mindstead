@@ -15,6 +15,8 @@ interface Props {
   viewport: Viewport;
   /** Whether a title is being typed, when Space is an ordinary character. */
   isTyping: boolean;
+  /** The map can only be moved, and what is pressed is only told to `onSelect`. */
+  isFixed: boolean;
   onViewport: (update: (v: Viewport) => Viewport) => void;
   onSelect: (keys: string[]) => void;
   onMove: (keys: string[], to: Place) => void;

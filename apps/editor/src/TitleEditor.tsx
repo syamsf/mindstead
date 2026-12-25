@@ -19,6 +19,8 @@ interface Props {
   onCancel: () => void;
   /** Key presses while no title is being typed. */
   onCommand: (command: Command) => void;
+  /** While nothing can be changed, all keys are for others. */
+  isOff?: boolean;
   /** How large its text is at least, whatever its topic has. Smaller text makes iPhones zoom the page. */
   leastSize?: number;
   /** Copy, cut and paste while no title is being typed. */
@@ -36,7 +38,7 @@ export const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?
  * invisible until the first letter arrives. Because that letter goes into a field that
  * was already there, input methods work and nothing typed quickly is lost.
  */
-export function TitleEditor({ ref, titled, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard, leastSize = 0 }: Props) {
+export function TitleEditor({ ref, titled, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard, isOff = false, leastSize = 0 }: Props) {
   const isTyping = draft !== null;
   const clipboard = isTyping ? undefined : onClipboard;
 
@@ -44,6 +46,7 @@ export function TitleEditor({ ref, titled, viewport, measure, background, draft,
   const isStartedByMethod = useRef(false);
 
   function onKeyDown(event: KeyboardEvent) {
+    if (isOff) return;
     // 229 marks keys an input method is using, also where isComposing is already false.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (isTyping) {

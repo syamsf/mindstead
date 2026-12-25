@@ -82,6 +82,11 @@ for (const size of SIZES) {
     await page.keyboard.type('a');
     await look('finding topics');
     await page.getByRole('button', { name: 'Close' }).tap();
+    await pick(page, 'Review');
+    await look('review');
+    await page.getByRole('button', { name: 'Show' }).tap();
+    await look('review of a topic that is shown');
+    await page.getByRole('button', { name: 'End review' }).tap();
     await press(page, 'Options');
     for (const head of await page.locator('.panel h2 button[aria-expanded="false"]').all()) await head.tap();
     await look('options of a topic');
@@ -256,4 +261,36 @@ test('finding topics with taps, on the home page and in the map', async ({ page,
   expect(await selected(page)).toEqual(['leaf 10']);
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect(find).toHaveCount(0);
+});
+
+test('a review with taps only', async ({ page }) => {
+  const branches = Array.from({ length: 6 }, (_, i) => t(`branch ${i}`, t(`leaf ${i}`), t(`other ${i}`)));
+  await openMap(page, { ...t('root', ...branches), structureClass: 'org.xmind.ui.logic.right' });
+  await pick(page, 'Review');
+  const next = page.locator('.outlined');
+  const review = page.locator('.review');
+  const barHeight = async () => (await review.boundingBox())!.height;
+  const first = await barHeight();
+  for (let i = 0; i < 18; i++) {
+    await expect(review.getByRole('status')).toHaveText(`${i + 1} of 18`);
+    await expect.poll(() => isInView(page, next)).toBe(true);
+    await review.getByRole('button', { name: 'Show' }).tap();
+    await expect(review.getByRole('button', { name: 'Missed it' })).toBeVisible();
+    expect(await barHeight()).toBe(first);
+    await review.getByRole('button', { name: i === 4 ? 'Missed it' : 'Knew it' }).tap();
+    // The map would jump with every answer if the bar grew and shrank.
+    expect(await barHeight()).toBe(first);
+  }
+  await expect(review.getByRole('status')).toHaveText('17 of 18 known');
+  expect(await barHeight()).toBe(first);
+  await expect(topic(page, 'leaf 5')).toHaveCount(1);
+  expect(await troubles(page)).toEqual([]);
+  await review.getByRole('button', { name: 'Start again' }).tap();
+  // A covered one can be tapped, and nothing else on the map answers.
+  const { x, y, width, height } = (await page.locator('[data-key="r.2"]').boundingBox())!;
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await expect(page.locator('[data-key="r.2"] .outlined')).toHaveCount(1);
+  await review.getByRole('button', { name: 'End review' }).tap();
+  await expect(topic(page, 'branch 2')).toHaveCount(1);
+  await expect(page.locator('.save-state')).toHaveText('Saved');
 });

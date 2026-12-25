@@ -8,6 +8,7 @@ export { applyUpdate, updateOf } from './xmind/update.ts';
 export type { Extension, Sheet, StyleRef, Topic, TopicChildren, Workbook } from './xmind/types.ts';
 export { buildScene, groupTitleBox, type Rect, type Scene, type SceneEdge, type SceneGroup, type SceneNode, type SceneRelationship } from './scene/build.ts';
 export { drawBack, drawBadge, drawBrackets, drawCollapse, drawEdge, drawFront, drawOutline, drawScene, drawTabs, drawTopic, flagBox, missingImage, type Drawn } from './scene/draw.ts';
+export { coverScene } from './scene/cover.ts';
 export { sceneSize, sceneSvg, type AddressOf, type SvgOptions } from './scene/svg.ts';
 export { thumbnailSvg } from './scene/thumbnail.ts';
 export { hasOtherShape, ownBackground, sheetBackground, type GroupStyle, type LineShape, type RelationshipStyle, type Shape, type TopicStyle } from './style/resolve.ts';
@@ -18,7 +19,7 @@ export { allTopics, detached, titleOf, type ContentFlag, type TopicKind } from '
 export { relationshipTitleBox } from './scene/relationship.ts';
 export { boundariesOf, findAgain, ownerOf, partOf, relationshipsOf, summariesOf, type Part } from './topic/groups.ts';
 export { canMove, childrenOf, isTopicKey, isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
-export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
+export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, unfoldAll, type Edit } from './edit/topics.ts';
 export { attachFiles, attachmentOf, removeImage, setImage, setImageWidth, type Attachment, type FileEdit, type NewFile } from './edit/images.ts';
 export { numbersOf, plainNote, setNote, showNote, withSoundLevels, writeNote, type Block, type Marks, type Span } from './edit/notes.ts';
 export { equationOf, removeEquation, setEquation } from './edit/equation.ts';

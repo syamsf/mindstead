@@ -44,6 +44,8 @@ interface Options {
   selection: string[];
   viewport: Viewport;
   isTyping: boolean;
+  /** The map can only be moved, and what is pressed is only told to `onSelect`. */
+  isFixed: boolean;
   onViewport: (update: (v: Viewport) => Viewport) => void;
   onSelect: (keys: string[]) => void;
   onMove: (keys: string[], to: Place) => void;
@@ -58,7 +60,7 @@ interface Options {
 }
 
 /** Selecting, moving the map and dragging topics, with a mouse, a pen or a finger. */
-export function usePointer({ view, scene, selection, viewport, isTyping, relatingFrom, ...on }: Options) {
+export function usePointer({ view, scene, selection, viewport, isTyping, isFixed, relatingFrom, ...on }: Options) {
   const gesture = useRef<Gesture | null>(null);
   const [picture, setPicture] = useState<DragPicture | null>(null);
   const [isSpaceHeld, setIsSpaceHeld] = useState(false);
@@ -94,6 +96,8 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
     } else if (button) {
       isPlainTap.current = false;
       button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    } else if (isFixed) {
+      if (key !== null) on.onSelect([key]);
     } else if (meaning.kind === 'again' && isPlainTap.current) {
       open(key ?? part, meaning.at);
     } else {
@@ -118,7 +122,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
   /** A finger that rests on a topic takes it along from then on. */
   function pickUp(at: Point): boolean {
     const { key, pointerId = -1 } = touched.current;
-    if (key === null || key === scene.root || !canMove(key) || relatingFrom !== null) return false;
+    if (key === null || key === scene.root || !canMove(key) || relatingFrom !== null || isFixed) return false;
     const next = selection.includes(key) ? selection : [key];
     const keys = outermost(next.filter(other => other !== scene.root && canMove(other)));
     gesture.current = {
@@ -180,6 +184,9 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
     gesture.current = next;
     if (isSpaceHeld || event.button === 1) {
       next.kind = 'pan';
+    } else if (isFixed) {
+      next.kind = 'pan';
+      if (key !== null) next.clickSelection = [key];
     } else if (relatingFrom !== null) {
       return on.onRelate(key);
     } else if (part !== null) {
@@ -290,7 +297,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
   }
 
   function onDoubleClick(event: MouseEvent) {
-    if (isSpaceHeld || isButton(event.target)) return;
+    if (isSpaceHeld || isFixed || isButton(event.target)) return;
     open(topicKeyOf(event.target) ?? partKeyOf(event.target), position(event));
   }
 
@@ -306,7 +313,7 @@ export function usePointer({ view, scene, selection, viewport, isTyping, relatin
       event.preventDefault();
       event.stopPropagation(); // no other key does anything in the middle of a drag
       if (event.key === 'Escape') cancel();
-    } else if (event.key === ' ' && !isTyping && event.target instanceof HTMLTextAreaElement) {
+    } else if (event.key === ' ' && !isTyping && !isFixed && event.target instanceof HTMLTextAreaElement) {
       setIsSpaceHeld(true);
     }
   });

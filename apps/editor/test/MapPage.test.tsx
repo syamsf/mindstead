@@ -555,3 +555,24 @@ test('a newer version comes in while the find field has the focus', async () => 
   expect(field).toHaveFocus();
   expect(screen.getByText('1 found')).toBeVisible();
 });
+
+test('a newer version waits until a review has ended', async () => {
+  const { user, server } = await setUp();
+  click('Review');
+  server.put(path, bytesOf('a', 'theirs'));
+  await pause(3000);
+  expect(titles()).toHaveLength(2);
+  expect(screen.getByText('1 of 1')).toBeVisible();
+  await user.keyboard('{Escape}');
+  await pause(5000);
+  expect(titles()).toEqual(['root', 'a', 'theirs']);
+});
+
+test('going to a topic by its address ends a review', async () => {
+  const server = fakeServer({ [path]: withIds({ one: [i('a'), i('b')] }) });
+  startWith(server, { page: 'map', path });
+  await screen.findByRole('tree');
+  click('Review');
+  act(() => navigate({ page: 'map', path, topic: { name: 'id b' } }));
+  expect([titles(), selected()]).toEqual([['root one', 'a', 'b'], ['b']]);
+});

@@ -1,3 +1,4 @@
+import { listTopics } from '../topic/links.ts';
 import { canMove, indexIn, isWithin, parentKey, rawChildren, replaceTopic, topicAt } from '../topic/path.ts';
 import { attached, titleOf } from '../topic/tree.ts';
 import { unified } from '../text/runs.ts';
@@ -71,6 +72,12 @@ export function setFolded(sheet: Sheet, keys: string[], folded: boolean): Edit |
   if (next === sheet) return null;
   const isHidden = (key: string) => keys.some(other => other !== key && other !== 'r' && isWithin(key, other));
   return { sheet: next, selection: folded ? keys.filter(key => !isHidden(key)) : keys };
+}
+
+/** The sheet with everything at and beneath `key` expanded. */
+export function unfoldAll(sheet: Sheet, key: string): Sheet {
+  const folded = listTopics({ sheets: [sheet], entries: {} }).filter(each => isWithin(each.key, key) && each.topic.branch === 'folded');
+  return setFolded(sheet, folded.map(each => each.key), false)?.sheet ?? sheet;
 }
 
 /** Puts `topics` under `key` at `index`, expanding it, and selects them. */
