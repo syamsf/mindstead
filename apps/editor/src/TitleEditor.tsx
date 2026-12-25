@@ -1,8 +1,10 @@
 import { groupTitleBox, measureTopic, relationshipTitleBox, type MeasureText, type Rect, type SceneGroup, type SceneNode, type SceneRelationship, type TopicSize } from '@mindmap/core';
-import { useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type Ref } from 'react';
 import { commandFor, IS_MAC, type Command } from './keyboard.ts';
 import type { Viewport } from './viewport.ts';
 
+/** Start the next line, go back to the one before, or move this one in or out. */
+export type LineStep = 'next' | 'back' | 'in' | 'out';
 export type Titled = SceneNode | SceneGroup | SceneRelationship;
 
 interface Props {
@@ -21,6 +23,8 @@ interface Props {
   onCancel: () => void;
   /** Key presses while no title is being typed. */
   onCommand: (command: Command) => void;
+  /** Given where titles are lines of a list. Enter then goes on to the next one, and Backspace in an empty one goes back. */
+  onLine?: (step: LineStep) => void;
   /** While nothing can be changed, all keys are for others. */
   isOff?: boolean;
   /** How large its text is at least, whatever its topic has. Smaller text makes iPhones zoom the page. */
@@ -40,19 +44,53 @@ export const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?
  * invisible until the first letter arrives. Because that letter goes into a field that
  * was already there, input methods work and nothing typed quickly is lost.
  */
-export function TitleEditor({ ref, titled, viewport, place, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard, isOff = false, leastSize = 0 }: Props) {
+export function TitleEditor({ ref, titled, viewport, place, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onLine, onClipboard, isOff = false, leastSize = 0 }: Props) {
   const isTyping = draft !== null;
   const clipboard = isTyping ? undefined : onClipboard;
+  const own = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => own.current!);
 
   /** Whether an input method started this title, so that giving up on it is giving up on the title. */
   const isStartedByMethod = useRef(false);
 
+  /** Phones can say Shift is down when they only mean to write a capital letter next. A real key is pressed first. */
+  const isShiftHeld = useRef(false);
+  /** Whether the key being pressed adds a line to the title. */
+  const isLineBreak = useRef(false);
+
+  // On phones, keys can arrive as nothing but what they are about to do to the text. React has no event for that.
+  const onBeforeInput = useEffectEvent((event: InputEvent) => {
+    if (!onLine || !isTyping || event.isComposing) return;
+    const isEnter = event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph';
+    const step = isEnter && !isLineBreak.current ? 'next' : event.inputType === 'deleteContentBackward' && own.current!.value === '' ? 'back' : null;
+    if (!step) return;
+    event.preventDefault();
+    onLine(step);
+  });
+  useEffect(() => {
+    const field = own.current!;
+    const listener = (event: InputEvent) => onBeforeInput(event);
+    field.addEventListener('beforeinput', listener);
+    return () => field.removeEventListener('beforeinput', listener);
+  }, []);
+
   function onKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Shift') isShiftHeld.current = true;
+    isLineBreak.current = event.key === 'Enter' && event.shiftKey && isShiftHeld.current;
     if (isOff) return;
     // 229 marks keys an input method is using, also where isComposing is already false.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (onLine && event.key === 'Tab') {
+      event.preventDefault();
+      return onLine(event.shiftKey ? 'out' : 'in');
+    }
     if (isTyping) {
-      const isDone = event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey);
+      const step = !onLine ? null : event.key === 'Enter' && !isLineBreak.current ? 'next' : event.key === 'Backspace' && own.current!.value === '' ? 'back' : null;
+      if (step) {
+        event.preventDefault();
+        return onLine!(step);
+      }
+      const isDone = event.key === 'Tab' || (event.key === 'Enter' && !isLineBreak.current);
       if (!isDone && event.key !== 'Escape') return;
       event.preventDefault();
       if (isDone) onCommit();
@@ -67,17 +105,18 @@ export function TitleEditor({ ref, titled, viewport, place, measure, background,
 
   return (
     <textarea
-      ref={ref}
+      ref={own}
       className="title-field"
       data-typing={isTyping}
       aria-label="Topic text"
       rows={1}
       autoComplete="off"
-      enterKeyHint="done"
+      enterKeyHint={onLine ? 'enter' : 'done'}
       inputMode={HIDES_KEYBOARD ? (isTyping ? 'text' : 'none') : undefined}
       readOnly={!titled}
       style={place ?? (titled ? fieldStyle(titled, viewport, measure, background, draft, leastSize) : undefined)}
       onKeyDown={onKeyDown}
+      onKeyUp={event => event.key === 'Shift' && (isShiftHeld.current = false)}
       onCopy={clipboard}
       onCut={clipboard}
       onPaste={clipboard}

@@ -22,3 +22,24 @@ export function moveOut(sheet: Sheet, key: string, root = 'r'): Edit | null {
   if (above === null || target === null) return null;
   return moveTopics(sheet, [key], { parent: target, index: indexIn(above) + 1, joins: 'previous' });
 }
+
+export interface Ways {
+  in: boolean;
+  out: boolean;
+  up: boolean;
+  down: boolean;
+}
+
+/** Which ways a topic can go while the branch at `root` is shown, without moving anything. */
+export function waysOf(sheet: Sheet, key: string, root = 'r'): Ways {
+  const above = parentKey(key);
+  if (key === root || above === null || !canMove(key) || !topicAt(sheet, key)) return { in: false, out: false, up: false, down: false };
+  const siblings = rawChildren(topicAt(sheet, above)!);
+  const isAfterOne = siblings.slice(0, indexIn(key)).some(isObject);
+  return {
+    in: isAfterOne,
+    out: above !== root && canMove(above) && parentKey(above) !== null,
+    up: isAfterOne,
+    down: siblings.slice(indexIn(key) + 1).some(isObject),
+  };
+}

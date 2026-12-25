@@ -108,6 +108,26 @@ test('in a review of 1,000 topics, every key shows its result within 100 ms', as
   expect(time).toBeLessThanOrEqual(100);
 });
 
+test('in an outline of 1,000 topics, every key shows its result within 100 ms', async ({ page }) => {
+  await open(page, await everything(page));
+  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await expect(page.locator('.outline [data-key]')).toHaveCount(COUNT);
+  await page.locator('.outline [data-key="r.4"] .line-title').click();
+  const times: Record<string, number> = {};
+  times.arrows = await timeOf(page, Array.from({ length: 7 }, (_, i) => (i % 2 === 0 ? 'ArrowDown' : 'ArrowUp')));
+  await page.keyboard.press('Enter');
+  times.typing = await timeOf(page, [...'letters']);
+  const next: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    next.push(await timeOf(page, ['Enter']));
+    await page.keyboard.type('x'); // an empty one would go away
+  }
+  times.next = next.toSorted((a, b) => a - b)[3]!;
+  times.in = await timeOf(page, Array.from({ length: 7 }, (_, i) => (i % 2 === 0 ? 'Tab' : 'Shift+Tab')));
+  console.log('outline', times);
+  for (const time of Object.values(times)) expect(time).toBeLessThanOrEqual(100);
+});
+
 test('a PDF of 1,000 topics takes less than 10 seconds', async ({ page }) => {
   await open(page, await everything(page));
   await page.getByRole('button', { name: 'Export' }).click();

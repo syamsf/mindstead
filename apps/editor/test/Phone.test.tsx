@@ -174,3 +174,42 @@ test('the home page keeps uploading, new folders and signing out in its menu', a
   await userEvent.click(screen.getByRole('button', { name: 'More' }));
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Upload', 'New folder', 'Sign out']);
 });
+
+test('while typing in the outline, the buttons move the line', async () => {
+  await openMap(t('Root', t('One', t('Deep')), t('Two')));
+  await userEvent.click(screen.getByRole('button', { name: 'Outline' }));
+  const outline = () => [...document.querySelectorAll('.outline [data-key]')].map(line => `${line.getAttribute('aria-level')} ${line.querySelector('.line-title')!.textContent}`);
+  const names = () => bar().getAllByRole('button').map(button => button.textContent);
+  const usable = () => bar().getAllByRole<HTMLButtonElement>('button').filter(button => !button.disabled).map(button => button.textContent);
+  await userEvent.click(document.querySelectorAll('.line-title')[3]!);
+  expect(names()).toEqual(['Edit', '+Topic', '+Sub', 'Delete', 'Options']);
+  await press('+Topic');
+  expect(names()).toEqual(['Out', 'In', 'Up', 'Down', 'Done']);
+  expect(usable()).toEqual(['In', 'Up', 'Done']);
+  await userEvent.keyboard('new');
+  await press('In');
+  expect(outline()).toEqual(['1 Root', '2 One', '3 Deep', '2 Two', '3 new']);
+  expect(usable()).toEqual(['Out', 'Done']);
+  await press('Out');
+  await press('Up');
+  expect(outline()).toEqual(['1 Root', '2 One', '3 Deep', '2 new', '2 Two']);
+  await press('Down');
+  expect([isTyping(), field().value]).toEqual([true, 'new']);
+  await press('Done');
+  expect(isTyping()).toBe(false);
+  expect(outline()).toEqual(['1 Root', '2 One', '3 Deep', '2 Two', '2 new']);
+  await press('+Sub');
+  await press('Done');
+  expect(outline()).toHaveLength(5);
+});
+
+test('in the outline, the buttons stay when the keyboard leaves little room', async () => {
+  await openMap(t('Root', t('One')));
+  await userEvent.click(screen.getByRole('button', { name: 'Outline' }));
+  await press('+Topic');
+  resize(390, 250);
+  expect(screen.queryByRole('banner')).toBeNull();
+  expect(screen.queryByRole('tablist')).toBeNull();
+  await press('Done');
+  expect(screen.getByRole('tablist')).toBeVisible();
+});

@@ -10,7 +10,8 @@ const user = userEvent.setup();
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const click = (name: string) => user.click(button(name));
 const lines = () => [...document.querySelectorAll<HTMLElement>('.outline [data-key]')];
-const nameOf = (line: Element) => line.querySelector('.line-title')!.textContent;
+/** An empty line that is being typed holds a character without width, for its height. */
+const nameOf = (line: Element) => line.querySelector('.line-title')!.textContent!.replace('\u200b', '');
 /** Every line, with two spaces for each level. */
 const outline = () => lines().map(line => '  '.repeat(Number(line.getAttribute('aria-level')) - 1) + nameOf(line));
 const line = (title: string) => lines().find(each => nameOf(each) === title)!;
@@ -200,4 +201,226 @@ test('files go to the line they are dropped on', async () => {
   fireEvent.drop(line('b'), { dataTransfer });
   expect(await screen.findByRole('button', { name: 'Save the file list.txt' })).toBeVisible();
   expect(outline().at(-1)).toBe('    list.txt');
+});
+
+const isTyping = () => field().dataset.typing === 'true';
+const undo = () => button('Undo');
+/** jsdom has no input methods, so this is what a phone's keyboard sends. */
+const beforeInput = (inputType: string, isComposing = false) => {
+  const event = new InputEvent('beforeinput', { inputType, isComposing, bubbles: true, cancelable: true });
+  act(() => void field().dispatchEvent(event));
+  return event.defaultPrevented;
+};
+
+test('twenty topics in a row, each with Enter', async () => {
+  const server = await openOutline(t('root', t('a')));
+  await user.click(line('a'));
+  const own = field();
+  let left = 0;
+  own.addEventListener('blur', () => left++);
+  await user.keyboard('{Enter}');
+  const added = Array.from({ length: 20 }, (_, i) => `topic ${i + 1}`);
+  await user.keyboard(added.join('{Enter}'));
+  expect([field(), document.activeElement, left]).toEqual([own, own, 0]);
+  expect(isTyping()).toBe(true);
+  await user.keyboard('{Enter}{Enter}');
+  expect(isTyping()).toBe(false);
+  expect(outline()).toEqual(['root', ...['a', ...added].map(name => `  ${name}`)]);
+  await waitFor(() => expect(saved(server)[0]!.rootTopic.children!.attached!.map(each => each.title)).toEqual(['a', ...added]), { timeout: 3000 });
+});
+
+test.each([
+  ['Enter', () => user.keyboard('{Enter}'), ['b']],
+  ['Escape', () => user.keyboard('{Escape}'), ['b']],
+  ['another field', async () => act(() => field().blur()), ['b']],
+  ['a press on another line', () => user.click(line('a')), ['a']],
+  ['a press on the header', () => user.click(screen.getByRole('heading', { name: 'map' })), ['b']],
+])('an empty new topic goes away with %s, and leaves nothing to undo', async (_, end, selected) => {
+  const server = await openOutline();
+  await user.click(line('b'));
+  await user.keyboard('{Enter}');
+  expect(isTyping()).toBe(true);
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '  b', '  ']);
+  await end();
+  expect(isTyping()).toBe(false);
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '  b']);
+  expect(chosen()).toEqual(selected);
+  expect(undo()).toBeDisabled();
+  expect(document.querySelector('.save-state')).toHaveTextContent('Saved');
+  expect(server.calls.filter(call => call.startsWith('save'))).toEqual([]);
+});
+
+test('Escape takes a new topic away with what was typed, and undo still has what came before', async () => {
+  await openOutline();
+  await user.click(line('b'));
+  await user.keyboard('x{Enter}{Enter}');
+  expect(outline().at(-1)).toBe('  x');
+  await user.keyboard('{Enter}half{Escape}');
+  expect(outline().at(-1)).toBe('  x');
+  await user.keyboard('{Control>}z{/Control}');
+  expect(outline().at(-1)).toBe('  b');
+});
+
+test('Backspace in an empty new topic goes back to the end of the line above', async () => {
+  await openOutline();
+  await user.click(line('a'));
+  await user.keyboard('{Enter}{Backspace}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '  b']);
+  expect([isTyping(), field().value, field().selectionStart, field().selectionEnd, chosen()]).toEqual([true, 'a2', 2, 2, ['a2']]);
+  await user.keyboard('!{Escape}');
+  expect(undo()).toBeDisabled();
+});
+
+test('Backspace after adding to a collapsed topic goes back to that topic', async () => {
+  await openOutline(t('root', { ...t('a', t('a1')), branch: 'folded' }));
+  await user.click(line('a'));
+  await click('Subtopic');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    ']);
+  await user.keyboard('{Backspace}');
+  expect(outline()).toEqual(['root', '  a']);
+  expect([isTyping(), field().value]).toEqual([true, 'a']);
+});
+
+test('a new topic and its title are one step', async () => {
+  await openOutline();
+  await user.click(line('b'));
+  await user.keyboard('{Enter}new{Enter}{Enter}');
+  expect(outline().at(-1)).toBe('  new');
+  await user.keyboard('{Control>}z{/Control}');
+  expect(outline().at(-1)).toBe('  b');
+  expect(undo()).toBeDisabled();
+  await user.keyboard('{Control>}y{/Control}');
+  expect(outline().at(-1)).toBe('  new');
+});
+
+test('an old title can be emptied', async () => {
+  await openOutline();
+  await user.dblClick(line('b'));
+  await user.keyboard('{Backspace}{Backspace}{Backspace}');
+  expect([isTyping(), field().value]).toEqual([true, '']);
+  await user.keyboard('{Enter}{Enter}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '  ']);
+});
+
+test('Enter from the keyboard of a phone starts the next topic, and is no part of a title', async () => {
+  await openOutline();
+  await user.dblClick(line('b'));
+  fireEvent.keyDown(field(), { key: 'Unidentified', keyCode: 229 });
+  expect(beforeInput('insertLineBreak', true)).toBe(false); // the input method is still busy with a word
+  expect(field().value).toBe('b');
+  expect(beforeInput('insertLineBreak')).toBe(true);
+  expect(outline().at(-1)).toBe('  ');
+  await user.keyboard('c');
+  expect(beforeInput('insertParagraph')).toBe(true);
+  expect(outline().slice(-2)).toEqual(['  c', '  ']);
+  expect(beforeInput('deleteContentBackward')).toBe(true);
+  expect([outline().at(-1), field().value]).toEqual(['  c', 'c']);
+  expect(beforeInput('deleteContentBackward')).toBe(false);
+});
+
+test('Shift+Enter adds a line to the title', async () => {
+  await openOutline();
+  await user.dblClick(line('b'));
+  await user.keyboard('{Shift>}{Enter}{/Shift}second');
+  expect(field().value).toBe('b\nsecond');
+  await user.keyboard('{Shift>}');
+  fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true });
+  expect(beforeInput('insertLineBreak')).toBe(false);
+  await user.keyboard('{/Shift}');
+  fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true }); // iPhones say so at the start of a sentence
+  expect(outline().at(-1)).toBe('  ');
+});
+
+test('in and out while typing, with what was typed so far', async () => {
+  const server = await openOutline();
+  await user.click(line('a'));
+  await user.keyboard('{Enter}ne{Tab}w');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '    new', '  b']);
+  expect([isTyping(), field().value]).toEqual([true, 'new']);
+  await user.keyboard('{Tab}er{Shift>}{Tab}{/Shift}{Enter}{Enter}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '    newer', '  b']);
+  await waitFor(() => expect(saved(server)[0]!.rootTopic.children!.attached![0]!.children!.attached!.map(each => each.title)).toEqual(['a1', 'a2', 'newer']), { timeout: 3000 });
+  await user.keyboard('{Control>}z{/Control}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '  b']);
+  expect(undo()).toBeDisabled();
+});
+
+test('an empty new topic that was moved goes away as well', async () => {
+  await openOutline();
+  await user.click(line('a'));
+  await user.keyboard('{Enter}{Tab}{Escape}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '  b']);
+  expect(undo()).toBeDisabled();
+});
+
+test('Tab moves the selected line, and giving up on a title does not take the move back', async () => {
+  await openOutline();
+  await user.click(line('b'));
+  await user.keyboard('{Tab}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '    b']);
+  await user.keyboard('{F2}x{Shift>}{Tab}{/Shift}{Escape}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '  b']);
+  expect(chosen()).toEqual(['b']);
+});
+
+test('the buttons for a topic start typing too', async () => {
+  await openOutline();
+  await user.click(line('a1'));
+  await click('Topic');
+  await user.keyboard('x');
+  await click('Subtopic');
+  await user.keyboard('y{Enter}{Enter}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    x', '      y', '    a2', '  b']);
+});
+
+test('a picture that arrives meanwhile stays, and the empty topic goes', async () => {
+  await openOutline();
+  const file = new File(['hello'], 'list.txt');
+  let finish = () => {};
+  file.arrayBuffer = () => new Promise(resolve => void (finish = () => resolve(new TextEncoder().encode('hello').buffer as ArrayBuffer)));
+  fireEvent.drop(line('a'), { dataTransfer: { types: ['Files'], files: [file] } });
+  await user.click(line('b'));
+  await user.keyboard('{Enter}');
+  await act(async () => finish());
+  await waitFor(() => expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '    list.txt', '  b', '  ']));
+  expect([isTyping(), nameOf(line('')), chosen()]).toEqual([true, '', ['']]);
+  await user.keyboard('{Escape}');
+  expect(outline()).toEqual(['root', '  a', '    a1', '    a2', '    list.txt', '  b']);
+});
+
+test('on the map, a picture that arrives does not take over the title being typed', async () => {
+  await openMap(MAP);
+  const file = new File(['hello'], 'list.txt');
+  let finish = () => {};
+  file.arrayBuffer = () => new Promise(resolve => void (finish = () => resolve(new TextEncoder().encode('hello').buffer as ArrayBuffer)));
+  fireEvent.drop(topic('a'), { dataTransfer: { types: ['Files'], files: [file] } });
+  fireEvent.pointerDown(topic('b'), { isPrimary: true, button: 0, buttons: 1, pointerId: 1 });
+  fireEvent.pointerUp(topic('b'), { isPrimary: true, button: 0, pointerId: 1 });
+  await user.keyboard('{F2}ee');
+  await act(async () => finish());
+  await waitFor(() => expect(titles()).toContain('list.txt'));
+  await user.keyboard('{Enter}');
+  expect(titles()).toEqual(expect.arrayContaining(['bee', 'list.txt']));
+});
+
+test('a version from elsewhere waits until the title is finished', async () => {
+  const server = await openOutline();
+  await user.click(line('b'));
+  await user.keyboard('{Enter}');
+  server.put('map.xmind', buildXmind([{ title: 'S', rootTopic: t('root', t('other')) }]));
+  act(() => void window.dispatchEvent(new Event('focus')));
+  await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+  expect(isTyping()).toBe(true);
+  expect(outline()).toHaveLength(6);
+});
+
+test('a line that is still being typed is saved, but an empty new one is not', async () => {
+  const server = await openOutline();
+  await user.click(line('b'));
+  await user.keyboard('{Enter}');
+  await act(() => new Promise(resolve => setTimeout(resolve, 1300)));
+  expect(server.calls.filter(call => call.startsWith('save'))).toEqual([]);
+  await user.keyboard('half');
+  await waitFor(() => expect(saved(server)[0]!.rootTopic.children!.attached!.map(each => each.title)).toEqual(['a', 'b', 'half']), { timeout: 3000 });
+  expect(isTyping()).toBe(true);
 });

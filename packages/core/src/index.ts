@@ -38,7 +38,7 @@ export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGro
 export { FADED, highlight, traitsOn, type Highlight, type Trait } from './scene/highlight.ts';
 export { drawCheck, drawMarker } from './scene/icons.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';
-export { moveIn, moveOut } from './edit/nest.ts';
+export { moveIn, moveOut, waysOf, type Ways } from './edit/nest.ts';
 export { copyTopics, pasteTopics, readTopics, topicsToText, type Clip } from './edit/clip.ts';
 export { addSheet, deleteSheet, duplicateSheet, moveSheet, renameSheet, sheetTitle } from './edit/sheets.ts';
 export { cropScene, fileNames, piecesOf, zipFiles, type Piece, type What } from './export/pieces.ts';

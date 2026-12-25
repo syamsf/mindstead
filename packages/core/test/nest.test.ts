@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { moveIn, moveOut, topicAt, type Edit, type Sheet, type Topic } from '../src/index.ts';
+import { moveIn, moveOut, shiftTopic, topicAt, waysOf, type Edit, type Sheet, type Topic } from '../src/index.ts';
 import { rawChildren } from '../src/topic/path.ts';
 import { deepFreeze } from './helpers.ts';
 
@@ -51,4 +51,14 @@ test('out: not from the top, nor out of what is shown alone', () => {
 test('in and out again gives the same order', () => {
   const there = moveIn(sheet, 'r.2')!;
   expect(outline(moveOut(there.sheet, there.selection[0]!)!.sheet.rootTopic)).toBe(outline(sheet.rootTopic));
+});
+
+test('says beforehand which ways a topic can go', () => {
+  const odd = { rootTopic: { title: 'r', children: { attached: [null, t('a'), 'text', t('b', t('c'))] } } } as unknown as Sheet;
+  const goes = (edit: Edit | null) => edit !== null;
+  for (const [each, root] of [[sheet, 'r'], [sheet, 'r.0'], [sheet, 'r.0.1'], [odd, 'r']] as const)
+    for (const key of ['r', 'r.0', 'r.1', 'r.2', 'r.3', 'r.3.0', 'r.0.0', 'r.0.1', 'r.0.2', 'r.0.1.0', 'r.1.0', 'r.s0', 'r.s0.0', 'f0', 'f0.0', 'f0.1', 'f1', 'r.9']) {
+      const expected = { in: goes(moveIn(each, key)), out: goes(moveOut(each, key, root)), up: goes(shiftTopic(each, key, -1)), down: goes(shiftTopic(each, key, 1)) };
+      expect(waysOf(each, key, root), `${key} in ${root}`).toEqual(key === root ? { in: false, out: false, up: false, down: false } : expected);
+    }
 });

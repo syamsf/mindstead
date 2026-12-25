@@ -1,6 +1,9 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { openMap, t, troubles, type T } from './helpers.ts';
-import { test } from './server.ts';
+import { openXmind, type Topic } from '../packages/core/src/index.ts';
+import { built, openMap, t, troubles, type T } from './helpers.ts';
+import { signIn, test } from './server.ts';
 
 const lines = (page: Page) => page.locator('.outline [data-key]');
 const line = (page: Page, title: string) => lines(page).filter({ has: page.getByText(title, { exact: true }) });
@@ -74,3 +77,56 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
     });
   });
 }
+
+test.describe('typing on a phone', () => {
+  test.use({ viewport: { width: 390, height: 700 }, screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const field = (page: Page) => page.locator('.title-field');
+  const press = (page: Page, name: string) => page.locator('.phone-bar').getByRole('button', { name, exact: true }).tap();
+  const levels = (topic: Topic, depth = 0): string[] => [' '.repeat(depth) + topic.title, ...(topic.children?.attached ?? []).flatMap(each => levels(each, depth + 1))];
+
+  test('a list is written line by line, and saved', async ({ page, own }) => {
+    const file = join(own.folder, 'List.xmind');
+    writeFileSync(file, built([{ title: 'Sheet', rootTopic: t('Shopping') }]).buffer);
+    await signIn(page, own);
+    await page.goto(`${own.url}/map/List`);
+    await outline(page).tap();
+    await press(page, '+Topic');
+    await expect(field(page)).toBeFocused();
+    expect(await field(page).evaluate(each => [getComputedStyle(each).fontSize, (each as HTMLTextAreaElement).inputMode])).toEqual(['16px', 'text']);
+    // The keyboard goes away when the field loses the focus, even for a moment.
+    await field(page).evaluate(each => {
+      each.addEventListener('blur', () => (each.dataset.left = 'yes'));
+    });
+    for (const [i, name] of ['Fruit', 'Apples', 'Pears', 'Bread', 'Milk'].entries()) {
+      if (i > 0) await page.keyboard.press('Enter');
+      await page.keyboard.type(name);
+      if (i === 1) await press(page, 'In');
+      if (i === 3) await press(page, 'Out');
+    }
+    await expect(field(page)).toBeFocused();
+    expect(await field(page).getAttribute('data-left')).toBeNull();
+    await press(page, 'Done');
+    await expect(field(page)).toHaveAttribute('data-typing', 'false');
+    expect(await field(page).evaluate(each => (each as HTMLTextAreaElement).inputMode)).toBe('none');
+    const wanted = ['Shopping', ' Fruit', '  Apples', '  Pears', ' Bread', ' Milk'];
+    expect(await names(page)).toEqual(wanted.map(each => each.trim()));
+    await expect.poll(() => levels(openXmind(new Uint8Array(readFileSync(file))).sheets[0]!.rootTopic)).toEqual(wanted);
+  });
+
+  for (const height of [300, 240])
+    test(`the line being typed stays above the buttons in a height of ${height}`, async ({ page }) => {
+      await openMap(page, t('root', ...Array.from({ length: 30 }, (_, i) => t(`topic ${i}`))));
+      await outline(page).tap();
+      await line(page, 'topic 12').locator('.line-title').tap();
+      await press(page, '+Topic');
+      await page.setViewportSize({ width: 390, height });
+      for (let i = 0; i < 4; i++) await page.keyboard.type(`more ${i}\n`);
+      await page.keyboard.type('a title that is long enough to need several lines on such a narrow screen, even now');
+      const [box, bar] = [(await field(page).boundingBox())!, (await page.locator('.phone-bar').boundingBox())!];
+      const frame = (await page.locator('.outline').boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(frame.y - 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
+      expect(bar.y + bar.height).toBeLessThanOrEqual(height);
+      expect(await troubles(page)).toEqual([]);
+    });
+});

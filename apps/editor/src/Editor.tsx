@@ -1,5 +1,7 @@
 import {
+  addChild,
   addFloating,
+  addSibling,
   allTopics,
   arrive,
   attachmentOf,
@@ -10,13 +12,17 @@ import {
   findIn,
   highlight,
   imageType,
+  keyOfId,
   linkOf,
   linkToTopic,
   listTopics,
   look,
+  moveIn,
+  moveOut,
   moveTopics,
   namesIn,
   outlineRows,
+  parentKey,
   partOf,
   pasteTopics,
   placeOf,
@@ -39,6 +45,7 @@ import {
   undo,
   unfoldAll,
   unfoldTo,
+  waysOf,
   withEdit,
   withoutUnused,
   type ContentFlag,
@@ -51,6 +58,7 @@ import {
   type Sheet,
   type Topic,
   type Trait,
+  type Ways,
   type Workbook,
 } from '@mindmap/core';
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
@@ -71,7 +79,7 @@ import { MapView } from './MapView.tsx';
 import { outlineStep } from './outlineKeys.ts';
 import { OutlineView, type OutlineHandle, type Pick } from './OutlineView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
-import { HIDES_KEYBOARD, titleArea, TitleEditor } from './TitleEditor.tsx';
+import { HIDES_KEYBOARD, titleArea, TitleEditor, type LineStep } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
 import { foldSection } from './panel/Section.tsx';
 import type { Pictures } from './pictures.ts';
@@ -100,6 +108,11 @@ const PHONE_MARGIN = 14;
 const FAR = 0.5;
 const NONE: ReadonlySet<string> = new Set();
 const NOTHING: string[] = [];
+/** What does something else in the outline than on the map, or, like a boundary, nothing at all. */
+const LINE_COMMANDS: ReadonlySet<Command> = new Set(['after', 'before', 'child', 'shiftUp', 'shiftDown', 'boundary', 'relate']);
+/** Adding a topic, moving it while it gets its title, and that title are one step to undo. */
+const markOf = (id: string) => `new ${id}`;
+const isBlank = (title: string | null) => title !== null && title.trim() === '';
 
 export interface EditorHandle {
   /** Whether something is being done that a change of the whole map would disturb. */
@@ -164,6 +177,10 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   /** A review needs the places of the map, so it is never in the outline. */
   const isOutline = view === 'outline' && !isReviewing;
   const outline = useRef<OutlineHandle>(null);
+  /** The topic just added to the outline, until its first title is finished. If that stays empty, the topic was never there. */
+  const fresh = useRef<{ id: string; before: History; after: History } | null>(null);
+  const isTyping = useRef(false);
+  useLayoutEffect(() => void (isTyping.current = draft !== null));
   const noteField = useRef<{ focus: () => void }>(null);
   const highlightSection = useRef<HTMLDivElement>(null);
 
@@ -317,6 +334,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   const typed = titled && draft === titleAt(sheet, titled.key) ? null : draft;
   useLayoutEffect(() => void (lastTitle.current = typed !== null && titled ? { key: titled.key, title: typed } : null));
   useEffect(() => {
+    if (fresh.current && isBlank(draft) && isLatest(fresh.current)) return onChange(fresh.current.before.present.workbook);
     const renamed = typed !== null && titled && setTitleAt(sheet, titled.key, typed);
     onChange(renamed ? withEdit(present, renamed).workbook : present.workbook);
   }, [present.workbook, typed]);
@@ -403,21 +421,23 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
    */
   function showKeyboard(isShown: boolean) {
     if (!HIDES_KEYBOARD) return;
+    const inputMode = isShown ? 'text' : 'none';
+    if (document.activeElement === field.current && field.current!.inputMode === inputMode) return;
     isRefocusing.current = true;
-    field.current!.inputMode = isShown ? 'text' : 'none';
+    field.current!.inputMode = inputMode;
     field.current!.blur();
     focusMap();
     isRefocusing.current = false;
   }
 
   /** Applies an edit to the sheet being shown, as one step to undo. */
-  function edit(change: (sheet: Sheet, scene: Scene, moment: Moment) => Edit | null) {
+  function edit(change: (sheet: Sheet, scene: Scene, moment: Moment) => Edit | null, merge?: string) {
     if (isReviewing) return;
     const moment = latest.current.present;
     const current = moment.workbook.sheets[moment.sheetIndex]!;
     const result = change(current, sceneOf(current, latestRoot.current), moment);
     if (!result) return;
-    update(step(withEdit(moment, result)), true);
+    update(step(withEdit(moment, result), merge), true);
   }
 
   /**
@@ -475,11 +495,64 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     if (step && 'select' in step) select([step.select], true);
     if (step && 'fold' in step) edit(current => setFolded(current, [step.fold], step.isFolded));
     if (step !== undefined) return true;
-    if (command === 'shiftUp' || command === 'shiftDown') {
-      if (key !== undefined && key !== root) edit(current => shiftTopic(current, key, command === 'shiftUp' ? -1 : 1));
-      return true;
-    }
-    return command === 'boundary' || command === 'relate'; // these are only on the map
+    if (command === 'after' || command === 'before' || command === 'child') addLine(command);
+    else if (command === 'shiftUp') moveLine('up');
+    else if (command === 'shiftDown') moveLine('down');
+    return LINE_COMMANDS.has(command);
+  }
+
+  /** Whether nothing was done since the new topic was added. */
+  const isLatest = ({ after }: NonNullable<typeof fresh.current>) => latest.current.steps === after.steps && latest.current.done === after.done;
+
+  /** Adds a line without a title, which is typed next. The keyboard of a phone stays open for it. */
+  function addLine(command: 'after' | 'before' | 'child') {
+    endTitle(true, true);
+    const before = latest.current;
+    const { present: moment } = before;
+    const current = moment.workbook.sheets[moment.sheetIndex]!;
+    const key = moment.selection.at(-1) ?? latestRoot.current;
+    const added = command === 'child' || key === latestRoot.current ? addChild(current, key) : addSibling(current, key, command);
+    if (!added) return showKeyboard(false); // next to a summary, for example, nothing can be
+    const [place] = added.selection as [string];
+    const { id } = topicAt(added.sheet, place)!;
+    update(step(withEdit(moment, setTitleAt(added.sheet, place, '')!), markOf(id!)), true);
+    fresh.current = { id: id!, before, after: latest.current };
+    startTitle(place);
+  }
+
+  /** Moves the line. What is being typed in it goes along. */
+  function moveLine(way: keyof Ways) {
+    const key = latest.current.present.selection.at(-1);
+    if (key === undefined || key === latestRoot.current) return;
+    const added = fresh.current;
+    const isOneStep = added !== null && isLatest(added);
+    edit(current => {
+      if (way === 'in') return moveIn(current, key);
+      if (way === 'out') return moveOut(current, key, latestRoot.current);
+      return shiftTopic(current, key, way === 'up' ? -1 : 1);
+    }, added ? markOf(added.id) : undefined);
+    if (isOneStep) added.after = latest.current;
+  }
+
+  function onLine(step: LineStep) {
+    if (step === 'in' || step === 'out') return moveLine(step);
+    if (step === 'next') return fresh.current && isBlank(field.current!.value) ? endTitle(true) : addLine('after');
+    if (!fresh.current) return; // a title that was there before can be emptied
+    let above = rows[rows.findIndex(row => row.key === latest.current.present.selection.at(-1)) - 1]?.key ?? latestRoot.current;
+    endTitle(false, true);
+    const { workbook: now, sheetIndex } = latest.current.present;
+    const lines = new Set(outlineRows(now.sheets[sheetIndex]!, latestRoot.current).map(row => row.key));
+    while (!lines.has(above)) above = parentKey(above) ?? latestRoot.current; // what was only expanded for the new topic is collapsed again
+    startTitle(above);
+  }
+
+  /** Leaves no trace of a new topic that got no title. */
+  function takeBack(added: NonNullable<typeof fresh.current>) {
+    if (isLatest(added)) return update(added.before, true);
+    edit(current => {
+      const key = keyOfId(current, added.id);
+      return key === null ? null : deleteTopics(current, [key]);
+    });
   }
 
   function showView(next: View) {
@@ -492,18 +565,21 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     rememberView(next);
   }
 
-  /** Ends the title being typed. That can take a topic away, so the one at `key` may have another key afterwards, which this gives. */
-  function settle(key: string): string {
+  /** Ends the title being typed. That can take a topic away, so the one at `key` may have another key afterwards, which this gives. Null if it is gone itself. */
+  function settle(key: string): string | null {
     if (draft === null) return key;
+    const isAdded = fresh.current !== null && key === latest.current.present.selection.at(-1);
     const sheetNow = () => latest.current.present.workbook.sheets[latest.current.present.sheetIndex]!;
     const meant = topicAt(sheetNow(), key);
     endTitle(true);
     if (topicAt(sheetNow(), key) === meant) return key;
-    return outlineRows(sheetNow(), latestRoot.current).find(row => row.topic === meant)?.key ?? key;
+    // What a new topic was beneath is another object now, but at the same place.
+    return outlineRows(sheetNow(), latestRoot.current).find(row => row.topic === meant)?.key ?? (isAdded && isBlank(draft) ? null : key);
   }
 
   function pickLine(pressed: string, { isAdding, isTouch, isDouble }: Pick) {
-    const key = settle(pressed);
+    if (draft !== null && pressed === latest.current.present.selection.at(-1)) return focusMap(); // beside the title being typed
+    const key = settle(pressed)!;
     const { selection: keys } = latest.current.present;
     focusMap();
     if (isDouble || (isTouch && keys.length === 1 && keys[0] === key)) startTitle(key);
@@ -523,15 +599,19 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     setDraft(title);
   }
 
-  function endTitle(isKept: boolean) {
+  /** With `isGoingOn`, another title is typed right after this one. */
+  function endTitle(isKept: boolean, isGoingOn = false) {
     if (draft === null || isRefocusing.current) return;
     // Something else that has the focus by now keeps it.
-    if (document.activeElement === field.current) showKeyboard(false);
+    if (!isGoingOn && document.activeElement === field.current) showKeyboard(false);
     const title = field.current!.value;
     field.current!.value = '';
     setDraft(null);
+    const added = fresh.current;
+    fresh.current = null;
+    if (added && (!isKept || isBlank(title))) return takeBack(added);
     const key = latest.current.present.selection.at(-1);
-    if (isKept && key !== undefined) edit(current => setTitleAt(current, key, title));
+    if (isKept && key !== undefined) edit(current => setTitleAt(current, key, title), added ? markOf(added.id) : undefined);
   }
 
   function onClipboard(event: ClipboardEvent) {
@@ -590,7 +670,8 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     const result = place && addTo(moment.workbook, place.sheetIndex, place.spot, added);
     if (!place && added.length > 0) problems.push('The topic was deleted before its files could be added.');
     if (result) {
-      const isInView = place!.sheetIndex === moment.sheetIndex;
+      // What is being typed stays with its topic, which is the selected one.
+      const isInView = place!.sheetIndex === moment.sheetIndex && !isTyping.current;
       update(step({ ...moment, workbook: result.workbook, selection: isInView ? result.selection : moment.selection }), isInView);
     }
     setProblem(problems.length > 0 ? problems.join('\n') : null);
@@ -753,9 +834,11 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     setDropKey(null);
     const files = [...event.dataTransfer.files];
     if (files.length === 0 || isReviewing) return;
+    const under = topicUnder(event.target);
+    const key = under === null ? null : settle(under);
     endTitle(true);
     const { left, top } = canvas.current!.getBoundingClientRect();
-    void addFiles(files, spotOn(topicUnder(event.target)) ?? emptySpot({ x: event.clientX - left, y: event.clientY - top }));
+    void addFiles(files, spotOn(key) ?? emptySpot({ x: event.clientX - left, y: event.clientY - top }));
     focusMap();
   }
   /** The field for a title that is being typed lies over its topic. */
@@ -788,10 +871,12 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     now.current = {
       fold(pressed, isFolded) {
         const key = settle(pressed);
+        if (key === null) return;
         edit(current => setFolded(current, [key], isFolded));
       },
       tick(pressed) {
         const key = settle(pressed);
+        if (key === null) return;
         editInPlace(
           current => setTask(current, [key], task => (task?.kind === 'check' ? { ...task, isDone: !task.isDone } : task)),
           latest.current.present.sheetIndex,
@@ -799,6 +884,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       },
       flag(pressed, which) {
         const key = settle(pressed);
+        if (key === null) return;
         if (which === 'attachment') saveFile(key);
         if (which === 'link') follow(key);
         if (which === 'note') openNote(key);
@@ -842,6 +928,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
 
   /** Adds a topic whose title can be typed at once. */
   function addAndType(command: 'after' | 'child') {
+    if (isOutline) return addLine(command);
     endTitle(true);
     const before = latest.current;
     run(command);
@@ -863,6 +950,8 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   };
   const viewSwitch = <ViewSwitch view={view} onView={showView} />;
   const isTight = isPhone && draft !== null && screenHeight < TIGHT;
+  const isTypingLine = isOutline && draft !== null && last !== undefined;
+  const ways = isPhone && isTypingLine ? waysOf(sheet, last, root) : null;
 
   const header = isReviewing ? (
     <header className="bar">
@@ -986,6 +1075,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       onCommit={() => endTitle(true)}
       onCancel={() => endTitle(false)}
       onCommand={run}
+      onLine={isOutline ? onLine : undefined}
       onClipboard={onClipboard}
       isOff={isReviewing}
       leastSize={isPhone || HIDES_KEYBOARD ? PHONE_TEXT : 0}
@@ -1009,8 +1099,23 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     <ReviewBar review={reviewing.review} onChange={review => review !== reviewing.review && goOn({ ...reviewing, review })} onFit={fitToScreen} onClose={closeReview} />
   ) : isPhone ? (
     <footer>
-      {tabs}
+      {!isTight && tabs}
       <PhoneBar
+        typing={
+          ways
+            ? {
+                onOut: () => moveLine('out'),
+                onIn: () => moveLine('in'),
+                onUp: () => moveLine('up'),
+                onDown: () => moveLine('down'),
+                onDone: () => endTitle(true),
+                canOut: ways.out,
+                canIn: ways.in,
+                canUp: ways.up,
+                canDown: ways.down,
+              }
+            : undefined
+        }
         onAdd={addAndType}
         onEdit={() => {
           endTitle(true);
@@ -1190,7 +1295,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
             </Panel>
           )}
         </div>
-        {!isTight && (isReviewing || !(isPhone && isPanelOpen)) && footer}
+        {(!isTight || isTypingLine) && (isReviewing || !(isPhone && isPanelOpen)) && footer}
       </div>
       {linking && (
         <TopicPicker
