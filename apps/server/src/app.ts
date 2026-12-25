@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, extname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { createAgentHandler } from './agent.ts';
+import { readBody, Refusal } from './http.ts';
 import { createSessions, SESSION_DAYS } from './session.ts';
 import { StoreError, type Store, type StoreErrorCode } from './store.ts';
 
@@ -17,30 +19,21 @@ const PICTURE_POLICY = "default-src 'none'; style-src 'unsafe-inline'";
 
 const STATUS: Record<StoreErrorCode, number> = { 'bad-path': 400, 'too-long': 400, 'not-a-map': 400, missing: 404, exists: 409, conflict: 412 };
 
-/** An answer other than success, with a word for it that the page understands. */
-class Refusal extends Error {
-  readonly status: number;
-  readonly code: string;
-
-  constructor(status: number, code: string) {
-    super(code);
-    this.status = status;
-    this.code = code;
-  }
-}
-
 interface Options {
   store: Store;
   password: string;
-  /** The folder with the built editor. Without it, only `/api/` is answered and the rest is passed on. */
+  /** With this key, AI agents can connect at `/mcp`. */
+  agentKey?: string | null;
+  /** The folder with the built editor. Without it, only what is not the editor is answered, and the rest is passed on. */
   assets?: string;
   now?: () => Date;
 }
 
 export type Handler = (req: IncomingMessage, res: ServerResponse, next?: () => void) => void;
 
-export function createApp({ store, password, assets, now = () => new Date() }: Options): Handler {
+export function createApp({ store, password, agentKey, assets, now = () => new Date() }: Options): Handler {
   const sessions = createSessions(password, now);
+  const answerAgent = agentKey ? createAgentHandler({ store, key: agentKey }) : null;
   const files = assets === undefined ? null : loadAssets(assets);
 
   async function answer(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -143,16 +136,20 @@ export function createApp({ store, password, assets, now = () => new Date() }: O
   return (req, res, next) => {
     const url = parseUrl(req.url);
     const isApi = url !== null && url.pathname.startsWith('/api/');
-    if (!isApi && !files && next) return next();
+    const isAgent = url?.pathname === '/mcp';
+    // Agents look here for a way to sign in. They would take the page of the editor for one.
+    const isElsewhere = url !== null && url.pathname.startsWith('/.well-known/');
+    if (!isApi && !isAgent && !isElsewhere && !files && next) return next();
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     void (async () => {
       try {
         if (!url) throw new Refusal(400, 'bad-request');
-        if (!isApi && files) return serveApp(req, res, url.pathname);
+        if (isElsewhere || (isAgent && !answerAgent)) throw new Refusal(404, 'unknown');
+        if (!isApi && !isAgent && files) return serveApp(req, res, url.pathname);
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Mindmap', '1'); // shows that the answer is ours, and not from a proxy
-        await answer(req, res, url);
+        await (isAgent ? answerAgent!(req, res) : answer(req, res, url));
       } catch (error) {
         refuse(req, res, error);
       }
@@ -187,19 +184,6 @@ function parseUrl(url = '/'): URL | null {
 function cookieIn(req: IncomingMessage): string {
   const cookies = (req.headers.cookie ?? '').split(';').map(cookie => cookie.trim());
   return cookies.find(cookie => cookie.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? '';
-}
-
-/** Throws if the connection ends before everything has arrived. */
-async function readBody(req: IncomingMessage, limit: number): Promise<Uint8Array> {
-  if (Number(req.headers['content-length'] ?? 0) > limit) throw new Refusal(413, 'too-large');
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > limit) throw new Refusal(413, 'too-large');
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
 }
 
 /** Reads a JSON object in which each of these fields is a text. */

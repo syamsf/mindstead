@@ -51,7 +51,7 @@ export function createSessions(password: string, now: () => Date): Sessions {
 }
 
 /** Compares without giving away, through the time it takes, how much was right. */
-function isSame(a: string, b: string): boolean {
+export function isSame(a: string, b: string): boolean {
   const digest = (text: string) => createHash('sha256').update(text).digest();
   return timingSafeEqual(digest(a), digest(b));
 }

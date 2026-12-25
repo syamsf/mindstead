@@ -5,14 +5,14 @@ import { defineConfig, type Plugin } from 'vite';
 import { createApp } from '../server/src/app.ts';
 import { openStore } from '../server/src/store.ts';
 
-/** Answers `/api/` during development, with maps from the folder `dev-maps`. The password is "dev". */
+/** Answers `/api/` and `/mcp` during development, with maps from the folder `dev-maps`. The password is "dev". */
 function mapServer(): Plugin {
   return {
     name: 'map-server',
     async configureServer(vite) {
       const maps = process.env.MINDMAP_MAPS ?? join(import.meta.dirname, '../../dev-maps');
       mkdirSync(maps, { recursive: true });
-      vite.middlewares.use(createApp({ store: await openStore(maps), password: process.env.MINDMAP_PASSWORD ?? 'dev' }));
+      vite.middlewares.use(createApp({ store: await openStore(maps), password: process.env.MINDMAP_PASSWORD ?? 'dev', agentKey: 'dev-agent-key-for-this-computer' }));
     },
   };
 }
