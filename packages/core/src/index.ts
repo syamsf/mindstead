@@ -30,6 +30,7 @@ export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
 export { dayAt, dayCount, labelsOf, markersOf, taskOf, type Day, type Task } from './topic/content.ts';
 export { cleanAddress, linkOf, listTopics, placeOf, type Link, type ListedTopic } from './topic/links.ts';
+export { findIn, simplified, textsOf, wordsOf, type Found, type TopicText } from './topic/search.ts';
 export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGroup } from './topic/markers.ts';
 export { FADED, highlight, traitsOn, type Highlight, type Trait } from './scene/highlight.ts';
 export { drawMarker } from './scene/icons.ts';
@@ -49,6 +50,5 @@ export { bytesIn, MAX_NAME_BYTES, nameWith } from './xmind/names.ts';
 export { AgentError } from './agent/error.ts';
 export { namesIn, type Names } from './agent/names.ts';
 export { counted, outlineOf, quoted, type OutlineOptions } from './agent/outline.ts';
-export { comparable, findText, type Found } from './agent/search.ts';
 export { applyChanges, createWorkbook, type Change, type Changed } from './agent/changes.ts';
 export type { AgentTask, Contents, NewTopic } from './agent/build.ts';

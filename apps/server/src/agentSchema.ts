@@ -61,7 +61,7 @@ export const TOOLS = {
   },
   search_maps: {
     title: 'Search maps',
-    description: 'Finds a text in the names of maps and in the titles, notes and labels of their topics. Capitals do not matter. Gives up to 50 places.',
+    description: 'Finds words in the names of maps and in the titles, labels and notes of their topics. All words have to be in the same one, in any order. Capitals and accents do not matter. Gives up to 50 places, titles first.',
     annotations: reading,
     inputSchema: z.strictObject({ text: z.string(), folder: z.string().optional().describe('Only in this folder and its subfolders') }),
   },

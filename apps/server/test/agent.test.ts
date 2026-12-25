@@ -190,6 +190,10 @@ test('searching', async () => {
   expect((await call('read_map', { path: 'Work/Hay', topic: 'c' })).text).toMatch(/sheet: 2 of 2 "Sheet 2"   other sheets: 1 "Sheet 1"/);
   expect((await call('search_maps', { text: 'nowhere to be found' })).text).toMatch(/^Nothing found/);
 
+  writeFileSync(join(root, 'Trip to Berlin.xmind'), buildXmind([{ rootTopic: { id: 't', title: 'x', children: { attached: [{ id: 'u', title: 'Herr M\u00fcller' }] } } }]));
+  expect((await call('search_maps', { text: 'berlin trip' })).text).toMatch(/^"Trip to Berlin\.xmind", the name of the map$/m);
+  expect((await call('search_maps', { text: 'muller' })).text).toMatch(/: \[u\] "Herr M\u00fcller", beneath "x"$/m);
+
   const many = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, title: 'many of these' }));
   writeFileSync(join(root, 'Work/Many.xmind'), buildXmind([{ rootTopic: { title: 'x', children: { attached: many } } }]));
   const found = (await call('search_maps', { text: 'many of' })).text;

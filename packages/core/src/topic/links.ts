@@ -65,22 +65,26 @@ export interface ListedTopic extends Place {
   title: string;
   /** The title of the topic above, if there is one. */
   parent: string | null;
+  /** Where that one is in the list. */
+  above: number | null;
+  topic: Topic;
 }
 
 /** Every topic on every sheet, each followed by what is beneath it. */
 export function listTopics({ sheets }: Workbook): ListedTopic[] {
-  return sheets.flatMap(({ rootTopic }, sheetIndex) => {
-    const listed: ListedTopic[] = [];
+  const listed: ListedTopic[] = [];
+  for (const [sheetIndex, { rootTopic }] of sheets.entries()) {
     /** Those still to be listed, the next one last. */
-    const open: { topic: unknown; key: string; parent: string | null }[] = rawChildren(rootTopic, 'detached').map((topic, i) => ({ topic, key: `f${i}`, parent: null })).reverse();
-    open.push({ topic: rootTopic, key: 'r', parent: null });
+    const open: { topic: unknown; key: string; above: number | null }[] = rawChildren(rootTopic, 'detached').map((topic, i) => ({ topic, key: `f${i}`, above: null })).reverse();
+    open.push({ topic: rootTopic, key: 'r', above: null });
     while (open.length > 0) {
-      const { topic, key, parent } = open.pop()!;
+      const { topic, key, above } = open.pop()!;
       if (!isObject(topic)) continue;
-      const title = titleOf(topic);
-      listed.push({ sheetIndex, key, id: typeof topic.id === 'string' ? topic.id : undefined, title, parent });
-      for (const { step, topic: child } of childrenOf(topic).toReversed()) open.push({ topic: child, key: `${key}.${step}`, parent: title });
+      const parent = above === null ? null : listed[above]!.title;
+      listed.push({ sheetIndex, key, id: typeof topic.id === 'string' ? topic.id : undefined, title: titleOf(topic), parent, above, topic });
+      const at = listed.length - 1;
+      for (const { step, topic: child } of childrenOf(topic).toReversed()) open.push({ topic: child, key: `${key}.${step}`, above: at });
     }
-    return listed;
-  });
+  }
+  return listed;
 }

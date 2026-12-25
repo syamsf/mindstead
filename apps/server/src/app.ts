@@ -4,11 +4,13 @@ import { basename, extname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createAgentHandler } from './agent.ts';
 import { readBody, Refusal } from './http.ts';
+import { createLibrary } from './library.ts';
 import { createSessions, SESSION_DAYS } from './session.ts';
 import { StoreError, type Store, type StoreErrorCode } from './store.ts';
 
 const MAX_MAP_BYTES = 1024 ** 3;
 const MAX_JSON_BYTES = 10_000;
+const MOST_FOUND = 50;
 const COOKIE = 'mindmap_session';
 const FOR_GOOD = 'max-age=31536000, immutable';
 
@@ -33,7 +35,8 @@ export type Handler = (req: IncomingMessage, res: ServerResponse, next?: () => v
 
 export function createApp({ store, password, agentKey, assets, now = () => new Date() }: Options): Handler {
   const sessions = createSessions(password, now);
-  const answerAgent = agentKey ? createAgentHandler({ store, key: agentKey }) : null;
+  const library = createLibrary(store);
+  const answerAgent = agentKey ? createAgentHandler({ store, library, key: agentKey }) : null;
   const files = assets === undefined ? null : loadAssets(assets);
 
   async function answer(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -72,6 +75,10 @@ export function createApp({ store, password, agentKey, assets, now = () => new D
     switch (route) {
       case 'GET /api/maps':
         return json(res, await store.list());
+      case 'GET /api/search': {
+        const { found, skipped } = await library.search(url.searchParams.get('text') ?? '');
+        return json(res, { found: found.slice(0, MOST_FOUND), hasMore: found.length > MOST_FOUND, skipped });
+      }
       case 'GET /api/map':
       case 'HEAD /api/map': {
         // Open maps ask for the version every few seconds.

@@ -1,4 +1,4 @@
-import { listTopics, sheetTitle, type ListedTopic, type Workbook } from '@mindmap/core';
+import { listTopics, sheetTitle, simplified, wordsOf, type ListedTopic, type Workbook } from '@mindmap/core';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Dialog } from './Dialog.tsx';
 
@@ -13,8 +13,6 @@ interface Props {
   onCancel: () => void;
 }
 
-const simplified = (text: string) => text.normalize('NFC').toLowerCase();
-
 /** Finds a topic on any sheet by its text. */
 export function TopicPicker({ workbook, isOffered, onChoose, onCancel }: Props) {
   const listId = useId();
@@ -23,7 +21,7 @@ export function TopicPicker({ workbook, isOffered, onChoose, onCancel }: Props) 
   const [text, setText] = useState('');
   const [at, setAt] = useState(0);
   const all = useMemo(() => listTopics(workbook).filter(isOffered).map(topic => ({ topic, found: simplified(topic.title) })), [workbook]);
-  const words = simplified(text).split(/\s+/).filter(Boolean);
+  const words = wordsOf(text);
   const matching = all.filter(({ found }) => words.every(word => found.includes(word)));
   const shown = matching.slice(0, MOST).map(({ topic }) => topic);
 

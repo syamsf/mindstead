@@ -131,6 +131,9 @@ test('a topic to link to is found by its text, on any sheet', async () => {
   await user.clear(search);
   await user.type(search, 'GRÖß');
   expect(options()).toHaveLength(2);
+  await user.clear(search);
+  await user.type(search, 'e groß'); // neither accents nor the order make a difference
+  expect(options()).toHaveLength(2);
   expect(list().getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
   await user.keyboard('{ArrowDown}{Enter}');
   expect(screen.queryByRole('dialog')).toBeNull();

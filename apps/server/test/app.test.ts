@@ -6,7 +6,7 @@ import { connect, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 import { openXmind, updateOf } from '@mindmap/core';
-import { fixture } from '../../../packages/core/test/helpers.ts';
+import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
 import { createApp } from '../src/app.ts';
 import { openStore } from '../src/store.ts';
 import { mapOf, temporaryFolder } from './helpers.ts';
@@ -284,4 +284,19 @@ test('finishes a running save before it stops', async () => {
   response.resume();
   expect(await exit).toBe(0);
   expect(readFileSync(join(root, 'Plan.xmind'))).toEqual(Buffer.from(bytes));
+});
+
+test('topics are found in all maps', async () => {
+  const { root, call, signIn } = await setUp();
+  const search = (text: string) => call('GET', `/api/search?text=${encodeURIComponent(text)}`);
+  expect((await search('one')).status).toBe(401);
+  await signIn();
+  const attached = Array.from({ length: 60 }, (_, i) => ({ id: `m${i}`, title: `M\u00fcller & #${i}` }));
+  writeFileSync(join(root, 'Many.xmind'), buildXmind([{ rootTopic: { title: 'root', children: { attached } } }]));
+  writeFileSync(join(root, 'Broken.xmind'), 'PK nothing');
+  const one = await (await search('muller & #59')).json();
+  expect(one).toEqual({ found: [expect.objectContaining({ path: 'Many.xmind', name: 'm59', above: ['root'] })], hasMore: false, skipped: ['Broken.xmind'] });
+  const many = (await (await search('MULLER')).json()) as { found: unknown[]; hasMore: boolean };
+  expect([many.found.length, many.hasMore]).toEqual([50, true]);
+  for (const text of ['', ' ']) expect(await (await search(text)).json()).toMatchObject({ found: [], hasMore: false });
 });

@@ -5,10 +5,8 @@ import type { ReadableStream } from 'node:stream/web';
 import {
   AgentError,
   applyChanges,
-  comparable,
   counted,
   createWorkbook,
-  findText,
   namesIn,
   openSheets,
   openXmind,
@@ -16,6 +14,8 @@ import {
   quoted,
   saveXmind,
   sheetTitle,
+  simplified,
+  wordsOf,
   XmindError,
   type Sheet,
   type XmindErrorCode,
@@ -24,6 +24,7 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import { INSTRUCTIONS, TOOLS } from './agentSchema.ts';
 import { readBody } from './http.ts';
+import type { Library } from './library.ts';
 import { isMapName } from './names.ts';
 import { isSame } from './session.ts';
 import { StoreError, type MapInfo, type Store } from './store.ts';
@@ -36,8 +37,8 @@ type Input<Name extends keyof typeof TOOLS> = z.infer<(typeof TOOLS)[Name]['inpu
 type Answer = { content: { type: 'text'; text: string }[]; isError?: true };
 
 /** Answers `/mcp`, through which AI agents work with the maps. Each request stands alone. */
-export function createAgentHandler({ store, key }: { store: Store; key: string }): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  const tools = createTools(store);
+export function createAgentHandler({ store, library, key }: { store: Store; library: Library; key: string }): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  const tools = createTools(store, library);
   const handler = createMcpHandler(
     () => {
       const server = new McpServer({ name: 'mindmap', version: '1.0.0' }, { instructions: INSTRUCTIONS });
@@ -124,7 +125,7 @@ async function withMap<T>(path: string, act: () => T | Promise<T>): Promise<T> {
 
 /* ---------- the tools ---------- */
 
-function createTools(store: Store) {
+function createTools(store: Store, library: Library) {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   /** What is in a folder, or everywhere, newest first. */
@@ -162,25 +163,18 @@ function createTools(store: Store) {
     },
 
     async search({ text, folder }: Input<'search_maps'>): Promise<string> {
-      const wanted = comparable(text.trim());
-      if (wanted === '') throw new AgentError('There has to be a text to look for.');
+      const words = wordsOf(text);
+      if (words.length === 0) throw new AgentError('There has to be a text to look for.');
       const { maps } = await listed(folder);
-      const [found, skipped] = [[] as string[], [] as string[]];
-      for (const { path } of maps) if (comparable(path.slice(path.lastIndexOf('/') + 1).replace(/\.xmind$/i, '')).includes(wanted)) found.push(`${quoted(path)}, the name of the map`);
-      for (const { path } of maps) {
-        if (found.length > MOST_FOUND) break;
-        try {
-          const sheets = openSheets((await store.read(path)).bytes);
-          for (const { sheetIndex, name, title, above, where } of findText({ sheets, entries: {} }, text)) {
-            const beneath = above.length === 0 ? '' : `, beneath ${above.length > 4 ? '… > ' : ''}${above.slice(-4).map(shortened).join(' > ')}`;
-            found.push(`${quoted(path)}, sheet ${sheetIndex + 1}: [${name}] ${shortened(title)}${where === 'title' ? '' : ` in its ${where}`}${beneath}`);
-          }
-        } catch (error) {
-          if (error instanceof StoreError && error.code === 'missing') continue; // gone since it was listed
-          if (!(error instanceof XmindError)) console.error(`/mcp search_maps ${path}`, error);
-          skipped.push(quoted(path));
-        }
-      }
+      const nameOf = (path: string) => simplified(path.slice(path.lastIndexOf('/') + 1).replace(/\.xmind$/i, ''));
+      const names = maps.filter(({ path }) => words.every(word => nameOf(path).includes(word))).map(({ path }) => `${quoted(path)}, the name of the map`);
+      const here = new Set(maps.map(({ path }) => path));
+      const { found: topics, skipped: unread } = await library.search(text, path => here.has(path));
+      const places = topics.slice(0, MOST_FOUND + 1).map(({ path, sheet, name, title, above, where }) => {
+        const beneath = above.length === 0 ? '' : `, beneath ${above.length > 4 ? '… > ' : ''}${above.slice(-4).map(shortened).join(' > ')}`;
+        return `${quoted(path)}, sheet ${sheet}: [${name}] ${shortened(title)}${where === 'title' ? '' : ` in its ${where}`}${beneath}`;
+      });
+      const [found, skipped] = [[...names, ...places], unread.map(quoted)];
       return [
         ...(found.length === 0 ? ['Nothing found.'] : withinLimit(found.slice(0, MOST_FOUND), 'places')),
         ...(found.length > MOST_FOUND ? ['There are more places. Look for a longer text, or in one folder.'] : []),

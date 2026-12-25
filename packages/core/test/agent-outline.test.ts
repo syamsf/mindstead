@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { afterEach, expect, test } from 'vitest';
-import { findText, namesIn, openXmind, outlineOf, setTask, setTheme, type Sheet, type Topic, type Workbook } from '../src/index.ts';
+import { namesIn, openXmind, outlineOf, setTask, setTheme, type Sheet, type Topic, type Workbook } from '../src/index.ts';
 import { listTopics } from '../src/topic/links.ts';
 import { topicAt } from '../src/topic/path.ts';
 import { everything, fixture } from './helpers.ts';
@@ -170,16 +170,4 @@ test('days are those of the time zone', () => {
     expect(topicAt(sheet, 'r')!.extensions![0]!.content).toMatchObject({ start: new Date(2027, 2, 14).getTime() });
     expect(outline(bookOf(sheet), { timeZone })).toContain('{task: 2027-03-14 to 2027-11-07}');
   }
-});
-
-test('finding a text', () => {
-  const root = t('root', 'Über uns', {}, t('a', 'nothing', { notes: { plain: { content: 'mehr u\u0308ber\nuns' } } }, t('b', 'x', { labels: ['ÜBERALL'] })), t('c', 'über über', { labels: ['über'] }));
-  const workbook = bookOf({ rootTopic: t('first', 'x') }, { rootTopic: root });
-  expect(findText(workbook, ' über ')).toEqual([
-    { sheetIndex: 1, name: 'root', title: 'Über uns', above: [], where: 'title' },
-    { sheetIndex: 1, name: 'a', title: 'nothing', above: ['Über uns'], where: 'note' },
-    { sheetIndex: 1, name: 'b', title: 'x', above: ['Über uns', 'nothing'], where: 'label' },
-    { sheetIndex: 1, name: 'c', title: 'über über', above: ['Über uns'], where: 'title' },
-  ]);
-  expect(findText(workbook, '  ')).toEqual([]);
 });

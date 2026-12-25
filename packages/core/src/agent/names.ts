@@ -1,4 +1,4 @@
-import { listTopics, type Place } from '../topic/links.ts';
+import { listTopics, type ListedTopic, type Place } from '../topic/links.ts';
 import { isTopicKey, topicAt } from '../topic/path.ts';
 import type { Workbook } from '../xmind/types.ts';
 
@@ -15,15 +15,11 @@ const UNSOUND = /[[\]\p{C}\u2028\u2029]/u;
 
 /** `sheetIndex` is the sheet that positions such as 'r.0' belong to. Ids are found on every sheet. */
 export function namesIn(workbook: Workbook, sheetIndex: number): Names {
-  /** Null for an id that is there more than once. */
-  const places = new Map<string, Place | null>();
-  for (const { id, key, sheetIndex } of listTopics(workbook)) {
-    if (id !== undefined && isSound(id)) places.set(id, places.has(id) ? null : { sheetIndex, key });
-  }
+  const places = uniqueIds(listTopics(workbook));
   return {
     nameOf(key, on = sheetIndex) {
       const id: unknown = topicAt(workbook.sheets[on]!, key)?.id;
-      return typeof id === 'string' && places.get(id) ? id : key;
+      return typeof id === 'string' && places.has(id) ? id : key;
     },
     placeOf(name) {
       if (!isTopicKey(name)) return places.get(name) ?? null;
@@ -31,6 +27,19 @@ export function namesIn(workbook: Workbook, sheetIndex: number): Names {
       return sheet && topicAt(sheet, name) ? { sheetIndex, key: name } : null;
     },
   };
+}
+
+/** Where the topics are whose id can stand for them. The others are named by position. */
+export function uniqueIds(listed: ListedTopic[]): Map<string, Place> {
+  const places = new Map<string, Place>();
+  const repeated = new Set<string>();
+  for (const { id, key, sheetIndex } of listed) {
+    if (id === undefined || !isSound(id)) continue;
+    if (places.has(id)) repeated.add(id);
+    places.set(id, { sheetIndex, key });
+  }
+  for (const id of repeated) places.delete(id);
+  return places;
 }
 
 function isSound(id: string): boolean {
