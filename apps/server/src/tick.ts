@@ -16,7 +16,7 @@ export interface Tick {
 }
 
 /** Changes the version of the map that is there now, if the task is still what it was. */
-export async function tick(store: Store, { path, version, sheet, name, title, from, to }: Tick): Promise<{ before: string; version: string }> {
+export async function tick(store: Pick<Store, 'amend'>, { path, version, sheet, name, title, from, to }: Tick): Promise<{ before: string; version: string }> {
   const { version: after, result: before } = await store.amend(path, (bytes, current) => {
     // A position says nothing about a map that has changed.
     if (isTopicKey(name) && version !== current) throw new StoreError('conflict');

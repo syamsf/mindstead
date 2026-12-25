@@ -79,3 +79,16 @@ test('a search is sent as it was typed, and its answer has to make sense', async
   answer(200, {});
   expect(await problem(server.search('x'))).toBe('refused');
 });
+
+test('a tick says which task is meant, and what it was', async () => {
+  const task = { path: 'Plan.xmind', version: 'v1', sheet: 2, sheetTitle: 'S', name: 'a', title: 'A', above: ['x'], task: { due: 5, progress: 0.4 } };
+  answer(200, { before: 'v2', version: 'v3' });
+  expect(await server.tick(task, { due: 5, progress: 1 })).toEqual({ before: 'v2', version: 'v3' });
+  const [address, request] = vi.mocked(fetch).mock.lastCall!;
+  expect([address, request!.method]).toEqual(['/api/task', 'POST']);
+  expect(JSON.parse(String(request!.body))).toEqual({ path: 'Plan.xmind', version: 'v1', sheet: 2, name: 'a', title: 'A', from: { due: 5, progress: 0.4 }, to: { due: 5, progress: 1 } });
+  answer(200, { tasks: [task], skipped: [] });
+  expect(await server.tasks()).toEqual({ tasks: [task], skipped: [] });
+  answer(200, {});
+  expect([await problem(server.tasks()), await problem(server.tick(task, {}))]).toEqual(['refused', 'refused']);
+});

@@ -1036,6 +1036,110 @@ input[type='color'][data-empty='true']::-moz-color-swatch {
   font-weight: 600;
 }
 
+.pages {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-right: 12px;
+}
+
+.pages a {
+  padding: 6px 8px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 6px;
+}
+
+.pages a:hover {
+  background: var(--hover);
+}
+
+.pages a + .title {
+  margin-left: 8px;
+}
+
+.due {
+  max-width: 860px;
+  margin-bottom: 24px;
+}
+
+.due ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.due .heading {
+  margin-bottom: 6px;
+}
+
+.due .heading button {
+  margin-left: -10px;
+  font: inherit;
+}
+
+.due .heading button::before {
+  display: inline-block;
+  width: 1em;
+  content: '▸';
+}
+
+.due .heading button[aria-expanded='true']::before {
+  content: '▾';
+}
+
+.task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.task .tick {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 36px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.task a {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 0;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task a:hover {
+  text-decoration: underline;
+}
+
+.task time {
+  flex: none;
+  width: 84px;
+}
+
+[data-group='late'] .task:not(.done) time {
+  color: #b3261e;
+}
+
+.task .where {
+  flex: 0 1 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task.done a {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
 .trail {
   display: flex;
   flex-wrap: wrap;
@@ -1536,6 +1640,56 @@ dialog fieldset {
 
   .search + .grow {
     display: none;
+  }
+
+  /* Held upright, the search has a row of its own. */
+  @media (max-width: 499px) {
+    .bar:has(> .search) {
+      flex-wrap: wrap;
+      padding-bottom: 6px;
+    }
+
+    .search {
+      flex-basis: 100%;
+      order: 1;
+      margin: 0 4px;
+    }
+
+    .search + .grow {
+      display: block;
+    }
+  }
+
+  .task {
+    display: grid;
+    grid-template-columns: var(--finger) auto auto minmax(0, 1fr);
+    gap: 0;
+    padding-bottom: 8px;
+  }
+
+  .task .tick {
+    grid-row: 1 / span 2;
+    width: var(--finger);
+    height: var(--finger);
+  }
+
+  .task a {
+    grid-column: 2 / -1;
+    padding: 11px 0 2px;
+    white-space: normal;
+  }
+
+  .task .quiet {
+    margin-right: 10px;
+  }
+
+  .task time {
+    width: auto;
+  }
+
+  .task .where {
+    grid-column: 4;
+    margin: 0;
   }
 
   .trail a,

@@ -1,6 +1,7 @@
 import { applyUpdate } from '@mindmap/core';
 import { createLibrary } from '../../server/src/library.ts';
 import { StoreError } from '../../server/src/store.ts';
+import { tick, tickFrom } from '../../server/src/tick.ts';
 import { folderOf, inFolder, nameOf } from '../src/route.ts';
 import { ServerError, type Problem, type Server } from '../src/server.ts';
 
@@ -111,6 +112,27 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
       await request(`search ${text}`);
       const { found, skipped } = await library.search(text);
       return { found: found.slice(0, 50), hasMore: found.length > 50, skipped };
+    },
+    async tasks() {
+      await request('tasks');
+      return library.tasks();
+    },
+    async tick({ path, version, sheet, name, title, task }, to) {
+      await request(`tick ${title}`);
+      await fake.beforeSave();
+      const store = {
+        amend: async <T>(_: string, edit: (bytes: Uint8Array, version: string) => { bytes: Uint8Array; result: T }) => {
+          const { bytes, result } = edit(find(path).bytes, find(path).version);
+          fake.put(path, bytes);
+          return { version: find(path).version, result };
+        },
+      };
+      const answer = await tick(store, tickFrom({ path, version, sheet, name, title, from: task, to })).catch((error: unknown) => {
+        throw error instanceof StoreError ? new ServerError(error.code === 'conflict' ? 'conflict' : 'refused', { reason: error.code }) : error;
+      });
+      if (!fake.losesNextAnswer) return answer;
+      fake.losesNextAnswer = false;
+      throw new ServerError('offline');
     },
     async open(path) {
       await request(`open ${path}`);

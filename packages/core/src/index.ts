@@ -28,7 +28,7 @@ export { setBackground, setLayout } from './edit/layout.ts';
 export { layoutAt, type LayoutName } from './topic/structure.ts';
 export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
-export { dayAt, dayCount, labelsOf, markersOf, taskContentOf, taskIn, taskOf, type Day, type Task, type TaskContent } from './topic/content.ts';
+export { dayAt, dayCount, labelsOf, markersOf, shiftDay, startOf, taskContentOf, taskIn, taskOf, type Day, type Task, type TaskContent } from './topic/content.ts';
 export { cleanAddress, linkOf, listTopics, placeOf, type Link, type ListedTopic } from './topic/links.ts';
 export { findIn, simplified, textsOf, wordsOf, type Found, type TopicText } from './topic/search.ts';
 export { changeTask, doneTask, openTasks, type OpenTask } from './topic/tasks.ts';

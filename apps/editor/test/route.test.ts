@@ -8,6 +8,7 @@ test.each(NAMES)('every address leads back to %s', name => {
   routes.push({ page: 'home', folder: name }, { page: 'home', folder: `Work/${name}` }, { page: 'home', folder: '' });
   routes.push({ page: 'home', folder: '', find: name }, { page: 'home', folder: 'Work', find: ` ${name} x` });
   routes.push({ page: 'map', path: `${name}.xmind`, topic: { name } }, { page: 'map', path: 'x.xmind', topic: { name: 'r.0.s1', sheet: 12 } });
+  routes.push({ page: 'due' });
   for (const route of routes) {
     const { pathname, search, hash } = new URL(addressOf(route), 'http://localhost');
     expect(hash).toBe('');
@@ -19,13 +20,14 @@ test.each(NAMES)('every address leads back to %s', name => {
 test('addresses are short', () => {
   expect(addressOf({ page: 'map', path: 'Work/Plan.xmind' })).toBe('/map/Work/Plan');
   expect(addressOf({ page: 'home', folder: 'Work' })).toBe('/folder/Work');
+  expect(addressOf({ page: 'due' })).toBe('/due');
   expect(addressOf({ page: 'home', folder: '', find: 'berlin' })).toBe('/?find=berlin');
   expect(addressOf(topicRoute('Garden.xmind', '77c0', 2))).toBe('/map/Garden?topic=77c0');
   expect(addressOf(topicRoute('Garden.xmind', 'r.0.1', 2))).toBe('/map/Garden?topic=r.0.1&sheet=2');
 });
 
 test('anything else is the home page', () => {
-  for (const address of ['/', '', '/map', '/map/', '/other/x', '/map/%', '/folder//']) {
+  for (const address of ['/', '', '/map', '/map/', '/other/x', '/due/x', '/map/%', '/folder//']) {
     expect(routeOf(address)).toEqual({ page: 'home', folder: '' });
   }
 });

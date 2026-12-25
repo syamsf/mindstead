@@ -130,7 +130,7 @@ export function endOf(day: Day): number {
   return new Date(startOf(day)).setHours(23, 59, 59, 0);
 }
 
-function shiftDay(day: Day, days: number): Day | null {
+export function shiftDay(day: Day, days: number): Day | null {
   const date = new Date(utcOf(day) + days * DAY_MS);
   return dayFrom(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }

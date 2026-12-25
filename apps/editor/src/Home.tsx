@@ -2,13 +2,14 @@ import { newWorkbook, openXmind, saveXmind, simplified, wordsOf } from '@mindmap
 import { Fragment, useEffect, useEffectEvent, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { FormDialog, NameField } from './Dialog.tsx';
 import type { Drafts } from './drafts.ts';
+import { countDue, useToday } from './due.ts';
 import { explain, readFile } from './files.ts';
 import { FoundTopics, isLongEnough, useTopicSearch } from './FoundTopics.tsx';
 import { Leftovers } from './Leftovers.tsx';
 import { AppLink, MapCard } from './MapCard.tsx';
 import { Menu, type MenuItem } from './Menu.tsx';
 import { folderOf, inFolder, nameOf, navigate } from './route.ts';
-import { downloadUrl, ServerError, type Library, type MapInfo, type Server } from './server.ts';
+import { downloadUrl, ServerError, type DueTask, type Library, type MapInfo, type Server } from './server.ts';
 import { useScreen } from './useScreen.ts';
 
 interface Props {
@@ -38,6 +39,8 @@ export function Home({ server, drafts, folder, find, onSignedOut }: Props) {
   const [asked, setAsked] = useState(find.trim());
   /** Goes up when the page comes back into view. */
   const [round, setRound] = useState(0);
+  const [tasks, setTasks] = useState<DueTask[]>([]);
+  const today = useToday();
   const [question, setQuestion] = useState<Question | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastLoad = useRef(0);
@@ -104,6 +107,17 @@ export function Home({ server, drafts, folder, find, onSignedOut }: Props) {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
+
+  useEffect(() => {
+    let isWanted = true;
+    // Without them, the link still leads to the page that says what is wrong.
+    server.tasks().then(
+      loaded => isWanted && setTasks(loaded.tasks),
+      () => isWanted && setTasks([]),
+    );
+    return () => void (isWanted = false);
+  }, [server, round]);
+  const dueNow = countDue(tasks, today);
 
   /** For actions without a dialog. */
   async function run(name: string, action: () => Promise<unknown>) {
@@ -172,7 +186,10 @@ export function Home({ server, drafts, folder, find, onSignedOut }: Props) {
   return (
     <div className="app" onDragOver={event => event.preventDefault()} onDrop={onDrop} onClickCapture={writeAddress}>
       <header className="bar">
-        <h1 className="title">Maps</h1>
+        <nav className="pages" aria-label="Pages">
+          <h1 className="title">Maps</h1>
+          <AppLink to={{ page: 'due' }}>{dueNow > 0 ? `Due (${dueNow})` : 'Due'}</AppLink>
+        </nav>
         <input
           type="search"
           className="search"

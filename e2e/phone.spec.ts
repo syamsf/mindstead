@@ -94,6 +94,23 @@ for (const size of SIZES) {
     await page.keyboard.press('Enter');
     await expect(page.locator('.folder')).toHaveCount(1);
     await look('home page');
+    await page.getByRole('searchbox').tap();
+    await page.keyboard.type('quite long');
+    await expect(page.getByRole('list', { name: 'Topics' })).toBeVisible();
+    await look('results of a search');
+    expect((await page.getByRole('searchbox').boundingBox())!.width).toBeGreaterThan(100);
+    await page.getByRole('searchbox').fill('');
+    const day = 86_400_000;
+    const task = (title: string, content: object) => ({ ...t(title), extensions: [{ provider: 'org.xmind.ui.task', content }] });
+    const tasks = [task('A task with quite a long title that does not fit on a line', { due: Date.now() - 9 * day, progress: 0.4 }), task('Today', { due: Date.now() }), task('Some day', { status: 'todo' })];
+    writeFileSync(join(own.folder, 'Folder', 'Tasks of a project.xmind'), built([{ title: 'Sheet', rootTopic: t('Center', ...tasks) }]).buffer);
+    await page.goto(own.url);
+    await page.getByRole('link', { name: 'Due (2)' }).tap();
+    await page.getByRole('button', { name: 'Without a date (1)' }).tap();
+    await expect(page.locator('.task')).toHaveCount(3);
+    await look('what is due');
+    await page.getByRole('link', { name: 'Maps' }).tap();
+    await expect(page.locator('.card')).toHaveCount(1);
     for (const name of ['Rename', 'Move', 'Delete']) {
       await page.locator('.card .menu-button').tap();
       await page.getByRole('menuitem', { name }).tap();

@@ -34,7 +34,7 @@ export const test = base.extend<{ own: OwnServer }>({
       },
       async start(password = own.password) {
         own.password = password;
-        const env = { PATH: process.env.PATH, MINDMAP_PASSWORD: password, MINDMAP_MAPS: folder, MINDMAP_AGENT_KEY: AGENT_KEY, PORT: port };
+        const env = { PATH: process.env.PATH, MINDMAP_PASSWORD: password, MINDMAP_MAPS: folder, MINDMAP_AGENT_KEY: AGENT_KEY, PORT: port, TZ: 'UTC' };
         child = spawn(process.execPath, ['apps/server/src/main.ts'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
         const [line] = (await once(child.stdout!, 'data')) as [Buffer];
         port = /port (\d+)/.exec(String(line))![1]!;

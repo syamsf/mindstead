@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Drafts } from './drafts.ts';
+import { DuePage } from './DuePage.tsx';
 import { Home } from './Home.tsx';
 import { MapPage, type Fonts } from './MapPage.tsx';
 import { useRoute } from './route.ts';
@@ -21,5 +22,6 @@ export function App({ server, drafts, ...fonts }: Props) {
 
   if (isSignedOut) return <SignInPage server={server} onSignIn={() => setIsSignedOut(false)} />;
   if (route.page === 'map') return <MapPage key={route.path} server={server} drafts={drafts} path={route.path} topic={route.topic} onSignedOut={onSignedOut} {...fonts} />;
+  if (route.page === 'due') return <DuePage server={server} onSignedOut={onSignedOut} />;
   return <Home server={server} drafts={drafts} folder={route.folder} find={route.find ?? ''} onSignedOut={onSignedOut} />;
 }

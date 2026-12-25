@@ -1,3 +1,5 @@
+import type { TaskContent } from '@mindmap/core';
+
 /** The kinds of trouble that call for different reactions. */
 export type Problem =
   | 'offline'
@@ -66,6 +68,12 @@ export interface Search {
   skipped: string[];
 }
 
+/** A task that is not done, in this version of its map. */
+export interface DueTask extends InMap {
+  version: string;
+  task: TaskContent;
+}
+
 /** Every function throws a ServerError when it does not work. */
 export interface Server {
   signIn(password: string): Promise<void>;
@@ -73,6 +81,10 @@ export interface Server {
   list(): Promise<Library>;
   /** Finds topics in all maps, see `findIn`. */
   search(text: string): Promise<Search>;
+  /** The tasks of all maps that are not done, and the maps that could not be read. */
+  tasks(): Promise<{ tasks: DueTask[]; skipped: string[] }>;
+  /** Says how far a task is, if it is still as given. The map may have changed otherwise. Gives its versions before and after. */
+  tick(task: DueTask, to: TaskContent): Promise<{ before: string; version: string }>;
   open(path: string): Promise<{ bytes: Uint8Array; version: string }>;
   versionOf(path: string): Promise<string>;
   /** Replaces the map if it is still at version `base`. Gives the new version. */
@@ -211,6 +223,14 @@ export const server: Server = {
   async search(text) {
     const response = await send('GET', `/api/search?${new URLSearchParams({ text })}`);
     return read(response.json() as Promise<Search>, value => Array.isArray(value?.found) && Array.isArray(value.skipped));
+  },
+  async tasks() {
+    const response = await send('GET', '/api/tasks');
+    return read(response.json() as ReturnType<Server['tasks']>, value => Array.isArray(value?.tasks) && Array.isArray(value.skipped));
+  },
+  async tick({ path, version, sheet, name, title, task: from }, to) {
+    const response = await send('POST', '/api/task', { path, version, sheet, name, title, from, to });
+    return read(response.json() as ReturnType<Server['tick']>, value => isText(value?.before) && isText(value.version));
   },
   async open(path) {
     const patience = createPatience();

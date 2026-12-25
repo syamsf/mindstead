@@ -4,6 +4,7 @@ import { openXmind } from '@mindmap/core';
 import { expect, test, vi } from 'vitest';
 import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
 import { describeTime } from '../src/MapCard.tsx';
+import { ServerError } from '../src/server.ts';
 import { fakeServer, type FakeServer } from './fakeServer.ts';
 import { fileOf, start, startWith, t } from './helpers.tsx';
 
@@ -34,7 +35,7 @@ test('shows the maps and folders here, last changed first', async () => {
   expect(location.pathname).toBe('/folder/Work');
   await user.click(screen.getByRole('link', { name: 'Deep' }));
   expect(cards()).toEqual(['Far']);
-  await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Maps' }));
+  await user.click(within(screen.getByRole('navigation', { name: 'Folders above' })).getByRole('link', { name: 'Maps' }));
   expect(cards()).toEqual(['New', 'Old']);
 });
 
@@ -286,4 +287,28 @@ test('a search is done again when the page comes back into view', async () => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   fireEvent(document, new Event('visibilitychange'));
   expect(await screen.findByText('Nothing found for \u201cberlin\u201d.')).toBeVisible();
+});
+
+test('the link to what is due says how much it is', async () => {
+  const task = (content: object) => ({ ...t('x'), extensions: [{ provider: 'org.xmind.ui.task', content }] });
+  const day = 86_400_000;
+  const due = (...days: number[]) => buildXmind([{ rootTopic: t('root', task({ status: 'todo' }), ...days.map(n => task({ due: Date.now() + n * day }))) }]);
+  const server = start({ 'Plan.xmind': due(-3, 0, 5), 'Work/Other.xmind': due(-40) });
+  expect(await screen.findByRole('link', { name: 'Due (3)' })).toHaveAttribute('href', '/due');
+  server.put('Plan.xmind', due(5));
+  fireEvent(document, new Event('visibilitychange'));
+  expect(await screen.findByRole('link', { name: 'Due (1)' })).toBeVisible();
+  server.maps.delete('Work/Other.xmind');
+  fireEvent(document, new Event('visibilitychange'));
+  await user.click(await screen.findByRole('link', { name: 'Due' }));
+  expect(location.pathname).toBe('/due');
+});
+
+test('that the tasks cannot be loaded is no reason for a message', async () => {
+  const server = fakeServer({ 'Plan.xmind': map });
+  server.tasks = () => Promise.reject(new ServerError('refused'));
+  startWith(server);
+  expect(await screen.findByRole('link', { name: /^Plan/ })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Due' })).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
