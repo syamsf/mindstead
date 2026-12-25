@@ -92,10 +92,7 @@ export function createApp({ store, password, agentKey, assets, now = () => new D
         const map = req.method === 'GET' ? await store.read(path) : null;
         const { version, size } = map ? { version: map.version, size: map.bytes.length } : await store.versionOf(path);
         res.setHeader('X-Map-Version', version);
-        res.setHeader('Content-Type', 'application/octet-stream');
-        res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeName(basename(path))}`);
-        res.setHeader('Content-Length', size);
-        return void res.end(map?.bytes);
+        return file(res, basename(path), size, map?.bytes);
       }
       case 'PUT /api/map':
       case 'PATCH /api/map': {
@@ -118,6 +115,21 @@ export function createApp({ store, password, agentKey, assets, now = () => new D
         const { from, to } = await readJson(req, 'from', 'to');
         await store.move(from, to);
         return done(res);
+      }
+      case 'GET /api/versions':
+        return json(res, { versions: await store.versions(path) });
+      case 'GET /api/version': {
+        const name = url.searchParams.get('name') ?? '';
+        const bytes = await store.readVersion(path, name);
+        return file(res, `${basename(path, extname(path))} ${basename(name)}`, bytes.length, bytes);
+      }
+      case 'POST /api/restore': {
+        const { path: map, name, version } = await readJson(req, 'path', 'name', 'version');
+        return json(res, { version: await store.restore(map, name, version) });
+      }
+      case 'POST /api/version-copy': {
+        const { path: map, name, to } = await readJson(req, 'path', 'name', 'to');
+        return json(res, { path: await store.copyVersion(map, name, to) });
       }
       case 'GET /api/thumbnail': {
         const picture = await store.thumbnail(path, () => !res.destroyed);
@@ -188,6 +200,14 @@ function done(res: ServerResponse): void {
 function json(res: ServerResponse, value: unknown): void {
   res.setHeader('Content-Type', 'application/json');
   res.end(JSON.stringify(value));
+}
+
+/** A file to save. Without `bytes`, only what there is to know about it. */
+function file(res: ServerResponse, name: string, size: number, bytes?: Uint8Array): void {
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeName(name)}`);
+  res.setHeader('Content-Length', size);
+  res.end(bytes);
 }
 
 function parseUrl(url = '/'): URL | null {

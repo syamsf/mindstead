@@ -3,6 +3,7 @@ import { chmod, copyFile, link, lstat, mkdir, open, readdir, readFile, rename, r
 import type { Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { applyUpdate, isXmind, XmindError } from '@mindmap/core';
+import { outdated, type Kept } from './keeping.ts';
 import { copyName, isMapName, isNewName, isPath, isTooLong, numbered } from './names.ts';
 import { createPainter } from './pictures.ts';
 
@@ -23,6 +24,17 @@ export interface MapInfo {
   /** Milliseconds since 1970. */
   modified: number;
   size: number;
+}
+
+/** An earlier version of a map. */
+export interface VersionInfo {
+  /** '<time>.xmind' or 'agents/<time>.xmind' */
+  name: string;
+  /** When it was replaced, in milliseconds since 1970. */
+  time: number;
+  size: number;
+  /** Whether it was replaced by an agent. */
+  isByAgent: boolean;
 }
 
 /** Everything the app does with files. Paths are described in names.ts. */
@@ -50,6 +62,13 @@ export interface Store {
   move(from: string, to: string): Promise<void>;
   /** Moves a map or a folder to the trash. */
   trash(path: string): Promise<void>;
+  /** The earlier versions of a map, newest first. */
+  versions(path: string): Promise<VersionInfo[]>;
+  readVersion(path: string, name: string): Promise<Uint8Array>;
+  /** Makes a map that is still at version `base` what it was. There is a copy of the map from before each time. Gives the new version. */
+  restore(path: string, name: string, base: string): Promise<string>;
+  /** Adds an earlier version as a map of its own, with a number if the name is taken. Gives its path. */
+  copyVersion(path: string, name: string, to: string): Promise<string>;
   /** Draws a small picture, unless `isWanted` says no once its turn has come. That gives null. */
   thumbnail(path: string, isWanted?: () => boolean): Promise<string | null>;
 }
@@ -57,7 +76,6 @@ export interface Store {
 /** Holds the trash and the earlier versions. */
 const HIDDEN = '.mindmap';
 const TEMPORARY = /^\.[0-9a-f]{16}\.mindmap-tmp$/;
-const VERSIONS_KEPT = 10;
 const HOUR = 3_600_000;
 /** Of those made before changes by agents, in a folder of their own. */
 const AGENT_VERSIONS_KEPT = 20;
@@ -81,14 +99,23 @@ export async function openStore(root: string, now: () => Date = () => new Date()
   /** The place on disk, if there is something there that is not behind a link. */
   async function find(path: string): Promise<{ place: string; stats: Stats }> {
     if (!isPath(path)) throw new StoreError('bad-path');
-    let place = root;
-    let stats: Stats | undefined;
-    for (const part of path.split('/')) {
-      place = join(place, part);
-      stats = await statOf(place);
-      if (!stats || stats.isSymbolicLink()) throw new StoreError('missing');
-    }
-    return { place, stats: stats! };
+    return within(root, path);
+  }
+
+  /** The place of an earlier version. Its name has to be one that the app gives. */
+  async function findVersion(path: string, name: string): Promise<string> {
+    await findMap(path);
+    const time = name.startsWith(`${AGENT_FOLDER}/`) ? name.slice(AGENT_FOLDER.length + 1) : name;
+    if (timeIn(time) === null) throw new StoreError('bad-path');
+    const { place, stats } = await within(join(root, HIDDEN, 'versions'), `${path}/${name}`);
+    if (!stats.isFile()) throw new StoreError('missing');
+    return place;
+  }
+
+  async function readMapVersion(path: string, name: string): Promise<Uint8Array> {
+    const bytes = await readFile(await findVersion(path, name)).catch(missingIfGone);
+    if (!isXmind(bytes)) throw new StoreError('not-a-map');
+    return bytes;
   }
 
   async function findMap(path: string): Promise<{ place: string; stats: Stats }> {
@@ -136,26 +163,25 @@ export async function openStore(root: string, now: () => Date = () => new Date()
 
   /** Unless there is one from the last hour. */
   async function keepVersion(path: string, place: string): Promise<void> {
-    const folder = versionsOf(path);
-    await mkdir(folder, { recursive: true });
-    const kept = (await readdir(folder)).filter(isMapName).sort();
-    const age = now().getTime() - timeIn(kept.at(-1));
-    if (age >= 0 && age < HOUR) return;
-    await copyTo(folder, `${timeName(now())}.xmind`, place, kept, VERSIONS_KEPT);
+    const age = now().getTime() - ((await keptIn(versionsOf(path))).at(-1)?.time ?? 0);
+    if (age < 0 || age >= HOUR) await keepAnyway(path, place);
+  }
+
+  async function keepAnyway(path: string, place: string): Promise<void> {
+    await copyTo(versionsOf(path), place, kept => outdated(kept, now().getTime()));
   }
 
   async function keepForAgent(path: string, place: string): Promise<void> {
-    const folder = join(versionsOf(path), AGENT_FOLDER);
-    await mkdir(folder, { recursive: true });
-    const kept = (await readdir(folder)).filter(isMapName).sort();
-    let time = now().getTime();
-    const name = () => `${timeName(new Date(time))}.xmind`;
-    while (kept.includes(name())) time++; // so the names stay in order
-    await copyTo(folder, name(), place, kept, AGENT_VERSIONS_KEPT);
+    await copyTo(join(versionsOf(path), AGENT_FOLDER), place, kept => kept.slice(0, -AGENT_VERSIONS_KEPT).map(({ name }) => name));
   }
 
-  /** Copies a file into a folder that has the files `kept`, and removes the oldest of them if there are too many. */
-  async function copyTo(folder: string, name: string, place: string, kept: string[], most: number): Promise<void> {
+  /** Copies a map into a folder of earlier versions, and removes those that are too many by then, given the oldest first. */
+  async function copyTo(folder: string, place: string, tooMany: (kept: Kept[]) => string[]): Promise<void> {
+    await mkdir(folder, { recursive: true });
+    const before = new Set((await keptIn(folder)).map(({ time }) => time));
+    let time = now().getTime();
+    while (before.has(time)) time++; // so the names stay in order
+    const name = `${timeName(new Date(time))}.xmind`;
     const temporary = join(folder, temporaryName());
     try {
       await copyFile(place, temporary);
@@ -164,7 +190,8 @@ export async function openStore(root: string, now: () => Date = () => new Date()
       await unlink(temporary).catch(() => {});
       throw error;
     }
-    for (const old of kept.slice(0, Math.max(0, kept.length + 1 - most))) await unlink(join(folder, old));
+    // The copy is there, so trouble here is no reason not to save the map.
+    for (const old of tooMany(await keptIn(folder))) await unlink(join(folder, old)).catch(console.error);
   }
 
   /** Puts `bytes` in the place of a map that is still at version `base`. */
@@ -296,6 +323,31 @@ export async function openStore(root: string, now: () => Date = () => new Date()
         await mergeInto(versionsOf(path), join(folder, '.versions', path)).catch(console.error);
       }),
 
+    async versions(path) {
+      await findMap(path);
+      const folders = join(root, HIDDEN, 'versions');
+      const listed = (folder: string) =>
+        within(folders, folder).then(({ place }) => keptIn(place)).catch((error: unknown) => {
+          if (error instanceof StoreError) return []; // no version yet
+          throw error;
+        });
+      const [own, byAgents] = [await listed(path), await listed(`${path}/${AGENT_FOLDER}`)];
+      return [
+        ...own.map(kept => ({ ...kept, isByAgent: false })),
+        ...byAgents.map(kept => ({ ...kept, name: `${AGENT_FOLDER}/${kept.name}`, isByAgent: true })),
+      ].sort((a, b) => b.time - a.time);
+    },
+
+    readVersion: async (path, name) => new Uint8Array(await readFile(await findVersion(path, name)).catch(missingIfGone)),
+
+    restore: (path, name, base) =>
+      oneAtATime(async () => {
+        const found = await findMap(path);
+        return replace(path, found, await readMapVersion(path, name), base, keepAnyway);
+      }),
+
+    copyVersion: (path, name, to) => oneAtATime(async () => (await add(to, await readMapVersion(path, name))).path),
+
     thumbnail: (path, isWanted = () => true) =>
       onePictureAtATime(async () => {
         if (!isWanted()) return null;
@@ -336,9 +388,22 @@ const stampOf = ({ dev, ino, size, mtimeMs, ctimeMs }: Stats) => [dev, ino, size
 
 /** Colons are not allowed in file names everywhere. */
 const timeName = (time: Date) => time.toISOString().replaceAll(':', '-');
-function timeIn(name: string | undefined): number {
-  const time = /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)/.exec(name ?? '');
-  return time ? Date.parse(`${time[1]}:${time[2]}:${time[3]}`) : 0;
+/** The time in the name of an earlier version. Null if the app does not give such names. */
+function timeIn(name: string): number | null {
+  const parts = /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)\.xmind$/.exec(name);
+  const time = parts ? Date.parse(`${parts[1]}:${parts[2]}:${parts[3]}`) : NaN;
+  return `${Number.isNaN(time) ? '' : timeName(new Date(time))}.xmind` === name ? time : null;
+}
+
+/** The earlier versions in a folder, oldest first. Other files in it are left alone. */
+async function keptIn(folder: string): Promise<Kept[]> {
+  const kept: Kept[] = [];
+  for (const entry of await entriesOf(folder)) {
+    const time = entry.isFile() ? timeIn(entry.name) : null;
+    const stats = time === null ? undefined : await statOf(join(folder, entry.name));
+    if (stats) kept.push({ name: entry.name, time: time!, size: stats.size });
+  }
+  return kept.sort((a, b) => a.time - b.time);
 }
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
@@ -351,6 +416,18 @@ function ignore(...codes: string[]): (error: unknown) => undefined {
 
 function missingIfGone(error: unknown): never {
   throw codeOf(error) === 'ENOENT' ? new StoreError('missing') : error;
+}
+
+/** The place of something in a folder, if it is there and not behind a link. */
+async function within(folder: string, path: string): Promise<{ place: string; stats: Stats }> {
+  let place = folder;
+  let stats: Stats | undefined;
+  for (const part of path.split('/')) {
+    place = join(place, part);
+    stats = await statOf(place);
+    if (!stats || stats.isSymbolicLink()) throw new StoreError('missing');
+  }
+  return { place, stats: stats! };
 }
 
 async function statOf(place: string): Promise<Stats | undefined> {

@@ -131,17 +131,16 @@ test('keeps an earlier version at most once an hour', async () => {
   expect(copies[0]).toBe('2026-12-23T10-00-00.000Z.xmind');
 });
 
-test('keeps the newest 10 earlier versions', async () => {
+test('keeps one for each hour of a day, and then one for each day', async () => {
   const { store, clock, filesIn, titleIn } = await setUp({ 'Plan.xmind': mapOf('0') });
   let { version } = await store.read('Plan.xmind');
-  for (let i = 1; i <= 15; i++) {
+  for (let i = 1; i <= 50; i++) {
     clock.now = new Date(clock.now.getTime() + 3_600_000);
     version = await store.save('Plan.xmind', mapOf(String(i)), version);
   }
+  // The copy made at 12:00 on 25 December is version 49, and the last one on the 23rd is version 12.
   const copies = filesIn('.mindmap/versions/Plan.xmind');
-  expect(copies.map(name => titleIn(`.mindmap/versions/Plan.xmind/${name}`))).toEqual(
-    Array.from({ length: 10 }, (_, i) => String(i + 5)),
-  );
+  expect(copies.map(name => titleIn(`.mindmap/versions/Plan.xmind/${name}`))).toEqual(['12', ...Array.from({ length: 24 }, (_, i) => String(i + 26))]);
 });
 
 test('a taken name gets a number', async () => {
@@ -485,4 +484,135 @@ test('a change by the owner goes on from whatever is there', async () => {
   await expect(store.amend('Plan.xmind', () => ({ bytes: new Uint8Array([1]), result: 0 }))).rejects.toEqual(code('not-a-map'));
   await expect(store.amend('Gone.xmind', add('x'))).rejects.toEqual(code('missing'));
   expect([(await store.read('Plan.xmind')).version, leftovers()]).toEqual([version, []]);
+});
+
+const VERSIONS = '.mindmap/versions/Plan.xmind';
+
+test('lists the earlier versions, newest first', async () => {
+  const { root, store, clock } = await setUp({ 'Plan.xmind': mapOf('0') });
+  let { version } = await store.read('Plan.xmind');
+  expect(await store.versions('Plan.xmind')).toEqual([]);
+  version = await store.save('Plan.xmind', mapOf('1'), version);
+  clock.now = new Date('2026-12-23T10:05:00Z');
+  ({ version } = await store.change('Plan.xmind', version, to('2')));
+  clock.now = new Date('2026-12-23T12:00:00Z');
+  await store.save('Plan.xmind', mapOf('3'), version);
+  for (const name of ['mine.xmind', '2026-12-23T10-00-00.000Z copy.xmind', '2026-99-23T10-00-00.000Z.xmind', '2026-12-23T10-00-00.000Z.txt']) writeFileSync(join(root, VERSIONS, name), 'x');
+  mkdirSync(join(root, VERSIONS, '2026-12-20T10-00-00.000Z.xmind'));
+  symlinkSync(join(root, 'Plan.xmind'), join(root, VERSIONS, '2026-12-21T10-00-00.000Z.xmind'));
+  const listed = await store.versions('Plan.xmind');
+  expect(listed).toEqual([
+    { name: '2026-12-23T12-00-00.000Z.xmind', time: Date.parse('2026-12-23T12:00:00Z'), size: mapOf('2').length, isByAgent: false },
+    { name: 'agents/2026-12-23T10-05-00.000Z.xmind', time: Date.parse('2026-12-23T10:05:00Z'), size: mapOf('1').length, isByAgent: true },
+    { name: '2026-12-23T10-00-00.000Z.xmind', time: Date.parse('2026-12-23T10:00:00Z'), size: mapOf('0').length, isByAgent: false },
+  ]);
+  expect(await store.readVersion('Plan.xmind', listed[1]!.name)).toEqual(mapOf('1'));
+  await store.move('Plan.xmind', 'New.xmind');
+  expect(await store.versions('New.xmind')).toEqual(listed);
+  expect(await store.readVersion('New.xmind', listed[2]!.name)).toEqual(mapOf('0'));
+  await expect(store.versions('Plan.xmind')).rejects.toEqual(code('missing'));
+});
+
+test('never deletes earlier versions that it did not name', async () => {
+  const { root, store, clock, filesIn } = await setUp({ 'Plan.xmind': mapOf('0'), [`${VERSIONS}/2020 mine.xmind`]: mapOf('x'), [`${VERSIONS}/agents/2020 mine.xmind`]: mapOf('x') });
+  let { version } = await store.read('Plan.xmind');
+  for (let i = 1; i <= 40; i++) {
+    clock.now = new Date(clock.now.getTime() + 86_400_000);
+    ({ version } = await store.change('Plan.xmind', await store.save('Plan.xmind', mapOf(`${i}`), version), to(`${i} by an agent`)));
+  }
+  expect(filesIn(VERSIONS)).toContain('2020 mine.xmind');
+  expect(filesIn(COPIES)).toContain('2020 mine.xmind');
+  expect(filesIn(COPIES)).toHaveLength(21);
+  expect(readdirSync(join(root, VERSIONS)).length).toBeLessThan(36);
+});
+
+test('restores a version, and keeps what was there', async () => {
+  const { store, clock, titleIn, leftovers } = await setUp({ 'Plan.xmind': mapOf('old') });
+  const first = (await store.read('Plan.xmind')).version;
+  const second = await store.save('Plan.xmind', mapOf('new'), first);
+  clock.now = new Date(clock.now.getTime() + 60_000);
+  const { name } = (await store.versions('Plan.xmind'))[0]!;
+  await expect(store.restore('Plan.xmind', name, first)).rejects.toEqual(code('conflict'));
+  expect(await store.versions('Plan.xmind')).toHaveLength(1);
+  const restored = await store.restore('Plan.xmind', name, second);
+  expect(restored).toBe((await store.read('Plan.xmind')).version);
+  expect(titleIn('Plan.xmind')).toBe('old');
+  const kept = await store.versions('Plan.xmind');
+  expect(kept.map(each => titleIn(`${VERSIONS}/${each.name}`))).toEqual(['new', 'old']);
+  // In the same millisecond, back again and once more.
+  const back = await store.restore('Plan.xmind', kept[0]!.name, restored);
+  await store.restore('Plan.xmind', kept[1]!.name, back);
+  expect((await store.versions('Plan.xmind')).map(each => titleIn(`${VERSIONS}/${each.name}`))).toEqual(['new', 'old', 'new', 'old']);
+  expect(leftovers()).toEqual([]);
+});
+
+test('restores the version of an agent, but nothing that is not a map', async () => {
+  const { root, store } = await setUp({ 'Plan.xmind': mapOf('mine') });
+  let { version } = await store.change('Plan.xmind', (await store.read('Plan.xmind')).version, to('by an agent'));
+  const { name } = (await store.versions('Plan.xmind'))[0]!;
+  version = await store.restore('Plan.xmind', name, version);
+  expect((await store.read('Plan.xmind')).bytes).toEqual(mapOf('mine'));
+  writeFileSync(join(root, VERSIONS, name), 'cut off');
+  await expect(store.restore('Plan.xmind', name, version)).rejects.toEqual(code('not-a-map'));
+  await expect(store.copyVersion('Plan.xmind', name, 'New.xmind')).rejects.toEqual(code('not-a-map'));
+  expect((await store.read('Plan.xmind')).version).toBe(version);
+});
+
+test('makes a version a map of its own', async () => {
+  const { store, titleIn } = await setUp({ 'Plan.xmind': mapOf('old'), 'Old plan.xmind': mapOf('x') });
+  await store.save('Plan.xmind', mapOf('new'), (await store.read('Plan.xmind')).version);
+  const { name } = (await store.versions('Plan.xmind'))[0]!;
+  expect(await store.copyVersion('Plan.xmind', name, 'Old plan.xmind')).toBe('Old plan 2.xmind');
+  expect([titleIn('Old plan 2.xmind'), titleIn('Plan.xmind')]).toEqual(['old', 'new']);
+  await expect(store.copyVersion('Plan.xmind', name, '../x.xmind')).rejects.toEqual(code('bad-path'));
+});
+
+test('the name of a version leads to nothing else', async () => {
+  const { root, store } = await setUp({ 'Plan.xmind': mapOf('a'), 'Other.xmind': mapOf('secret'), 'Work/Plan.xmind': mapOf('b') });
+  const { version } = await store.read('Plan.xmind');
+  await store.save('Plan.xmind', mapOf('c'), version);
+  await store.save('Other.xmind', mapOf('d'), (await store.read('Other.xmind')).version);
+  const now = '2026-12-23T10-00-00.000Z.xmind';
+  symlinkSync(join(root, 'Other.xmind'), join(root, VERSIONS, '2026-12-21T10-00-00.000Z.xmind'));
+  symlinkSync(join(root, '.mindmap/versions/Other.xmind'), join(root, VERSIONS, 'agents'));
+  symlinkSync(join(root, '.mindmap/versions/Other.xmind'), join(root, '.mindmap/versions/Work'));
+  const wrong = [`../Other.xmind/${now}`, '../../../Other.xmind', '/etc/passwd', `agents/../${now}`, `./${now}`, `agents//${now}`, `other/${now}`, 'agents', '', '.', `${now}/`, `${now}\n`, 'Plan.xmind'];
+  const gone = ['2026-12-21T10-00-00.000Z.xmind', '2026-12-22T10-00-00.000Z.xmind', `agents/${now}`];
+  const at = (await store.read('Plan.xmind')).version;
+  for (const [names, expected] of [[wrong, 'bad-path'], [gone, 'missing']] as const)
+    for (const name of names) {
+      await expect(store.readVersion('Plan.xmind', name), name).rejects.toEqual(code(expected));
+      await expect(store.restore('Plan.xmind', name, at), name).rejects.toEqual(code(expected));
+      await expect(store.copyVersion('Plan.xmind', name, 'New.xmind'), name).rejects.toEqual(code(expected));
+    }
+  await expect(store.versions('../Plan.xmind')).rejects.toEqual(code('bad-path'));
+  await expect(store.versions('Work')).rejects.toEqual(code('bad-path'));
+  await expect(store.readVersion('.mindmap/versions/Plan.xmind', now)).rejects.toEqual(code('bad-path'));
+  expect((await store.versions('Plan.xmind')).map(each => each.name)).toEqual([now]);
+  expect(await store.versions('Work/Plan.xmind')).toEqual([]);
+});
+
+test('a version that cannot be deleted does not keep a map from being saved', async () => {
+  const { root, store, clock } = await setUp({ 'Plan.xmind': mapOf('0') });
+  let { version } = await store.read('Plan.xmind');
+  for (let i = 1; i <= 40; i++) {
+    clock.now = new Date(clock.now.getTime() + 3_600_000);
+    if (i === 24) vi.spyOn(console, 'error').mockImplementation(() => {});
+    if (i === 24) {
+      const { unlink } = fs;
+      vi.spyOn(fs, 'unlink').mockImplementation(async place => {
+        if (String(place).includes('versions') && !String(place).endsWith('.mindmap-tmp')) throw Object.assign(new Error('No'), { code: 'EACCES' });
+        return unlink(place);
+      });
+      syncBuiltinESMExports();
+      onTestFinished(() => {
+        vi.restoreAllMocks();
+        syncBuiltinESMExports();
+      });
+    }
+    version = await store.save('Plan.xmind', mapOf(String(i)), version);
+  }
+  expect((await store.read('Plan.xmind')).bytes).toEqual(mapOf('40'));
+  expect(readdirSync(join(root, VERSIONS))).toHaveLength(40);
+  expect(console.error).toHaveBeenCalled();
 });

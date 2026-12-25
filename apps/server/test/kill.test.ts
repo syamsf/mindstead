@@ -34,8 +34,9 @@ test('a server killed at any moment leaves a complete map', { timeout: 60_000 },
     interrupted += left;
     const now = readFileSync(join(root, 'Plan.xmind'));
     expect(versions.some(bytes => now.equals(bytes))).toBe(true);
-    await openStore(root);
+    const store = await openStore(root);
     expect(readdirSync(root).sort()).toEqual(['.mindmap', 'Plan.xmind']);
+    for (const { size } of await store.versions('Plan.xmind')) expect(versions.map(bytes => bytes.length)).toContain(size);
   }
   expect(interrupted).toBeGreaterThan(0); // otherwise this showed nothing
 });

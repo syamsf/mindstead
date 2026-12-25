@@ -57,12 +57,14 @@ const CHANGES: [string, string, object | null][] = [
   ['POST', '/api/folder', { path: 'Work' }],
   ['POST', '/api/move', { from: 'Plan.xmind', to: 'x.xmind' }],
   ['POST', '/api/task', { path: 'Plan.xmind' }],
+  ['POST', '/api/restore', { path: 'Plan.xmind', name: 'x', version: 'x' }],
+  ['POST', '/api/version-copy', { path: 'Plan.xmind', name: 'x', to: 'x.xmind' }],
 ];
 
 test('nothing is answered without the password', async () => {
   const { call, signIn, setCookie, getCookie, clock, root, start } = await setUp();
   const refused = async () => {
-    for (const [method, path, body] of [...CHANGES, ['GET', '/api/maps', null], ['GET', at('Plan.xmind'), null], ['HEAD', at('Plan.xmind'), null], ['GET', '/api/thumbnail?path=Plan.xmind', null], ['GET', '/api/tasks', null], ['GET', '/api/x', null]] as const) {
+    for (const [method, path, body] of [...CHANGES, ['GET', '/api/maps', null], ['GET', at('Plan.xmind'), null], ['HEAD', at('Plan.xmind'), null], ['GET', '/api/thumbnail?path=Plan.xmind', null], ['GET', '/api/tasks', null], ['GET', '/api/versions?path=Plan.xmind', null], ['GET', '/api/version?path=Plan.xmind&name=x', null], ['GET', '/api/x', null]] as const) {
       expect((await call(method, path, body)).status, `${method} ${path}`).toBe(401);
     }
   };
@@ -433,4 +435,39 @@ test('only ticking is possible', async () => {
   put([{ ...OFFER, title }]);
   expect((await tick((await listed())[0]!))[0]).toBe(200);
   expect((await tick(offer!, { title: 'x'.repeat(1_000_000) }))[0]).toBe(413);
+});
+
+test('lists earlier versions, and gives them back', async () => {
+  const { call, signIn, clock } = await setUp();
+  await signIn();
+  clock.now = new Date('2026-12-23T10:00:00Z');
+  const base = (await call('GET', at('Plan.xmind'))).headers.get('x-map-version')!;
+  const { version } = (await (await call('PUT', at('Plan.xmind'), blob('two'), { 'X-Map-Version': base })).json()) as { version: string };
+  const name = '2026-12-23T10-00-00.000Z.xmind';
+  const listed = await call('GET', '/api/versions?path=Plan.xmind');
+  expect(await listed.json()).toEqual({ versions: [{ name, time: clock.now.getTime(), size: mapOf('one').length, isByAgent: false }] });
+
+  const read = await call('GET', `/api/version?path=Plan.xmind&name=${name}`);
+  expect(new Uint8Array(await read.arrayBuffer())).toEqual(mapOf('one'));
+  expect(read.headers.get('content-type')).toBe('application/octet-stream');
+  expect(read.headers.get('content-disposition')).toBe(`attachment; filename*=UTF-8''Plan%20${name}`);
+  expect(read.headers.get('cache-control')).toBe('no-store');
+
+  const copy = await call('POST', '/api/version-copy', { path: 'Plan.xmind', name, to: 'Plan.xmind' });
+  expect(await copy.json()).toEqual({ path: 'Plan 2.xmind' });
+
+  const answers = async (response: Response) => [response.status, await response.json()];
+  expect(await answers(await call('POST', '/api/restore', { path: 'Plan.xmind', name, version: base }))).toEqual([412, { code: 'conflict' }]);
+  expect(await answers(await call('POST', '/api/restore', { path: 'Plan.xmind', name }))).toEqual([400, { code: 'bad-request' }]);
+  expect(await answers(await call('POST', '/api/restore', { path: 'Plan.xmind', name, version }))).toEqual([200, { version: base }]);
+  expect(new Uint8Array(await (await call('GET', at('Plan.xmind'))).arrayBuffer())).toEqual(mapOf('one'));
+
+  const gone = name.replace('2026', '2025');
+  for (const [method, path, body] of [
+    ['GET', '/api/versions?path=No.xmind', null],
+    ['GET', `/api/version?path=Plan.xmind&name=${gone}`, null],
+    ['POST', '/api/restore', { path: 'Plan.xmind', name: gone, version: base }],
+    ['POST', '/api/version-copy', { path: 'Plan.xmind', name: gone, to: 'x.xmind' }],
+  ] as const) expect((await call(method, path, body)).status, path).toBe(404);
+  expect((await call('GET', '/api/version?path=Plan.xmind&name=../../x.xmind')).status).toBe(400);
 });
