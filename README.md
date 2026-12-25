@@ -4,7 +4,17 @@ A self-hosted mind map editor that works with `.xmind` files. It is made for one
 
 Mindstead is an independent project. It is not made, supported or approved by XMind, whose name belongs to its owner.
 
-It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
+It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder. [Run it on your server](#run-it-on-your-server) takes a few minutes.
+
+![A map of a community garden in the editor, with branches in different colors, tasks with dates, and the panel for styles at the side](.github/images/map.png)
+
+On a phone, the map as an outline, what is due in all maps, and what changed since an earlier version:
+
+<p>
+  <img src=".github/images/outline.png" width="32%" alt="The same map as an indented list on a phone">
+  <img src=".github/images/due.png" width="32%" alt="Tasks from two maps under Late, Today and Next 7 days">
+  <img src=".github/images/history.png" width="32%" alt="Topics that were added, changed and deleted since an earlier version, with a button to put one back">
+</p>
 
 What it does:
 
@@ -159,40 +169,52 @@ Click a covered topic to go on from there. A review changes nothing in the map, 
 
 ## Run it on your server
 
-Needs Docker with Compose.
+Needs Docker with Compose, on a computer with an Intel, AMD or 64-bit ARM processor, such as a Raspberry Pi with a 64-bit system. The app comes as a finished image, so there is nothing to build.
 
-1. Get this project onto the server, and go into its folder:
+1. Make a folder for the app with a folder for the maps in it, and get [`compose.yaml`](compose.yaml):
 
    ```sh
-   git clone https://github.com/syamsf/mindstead.git
+   mkdir -p mindstead/maps
    cd mindstead
+   curl -fO https://raw.githubusercontent.com/syamsf/mindstead/master/compose.yaml
    ```
 
-2. Write your password into a file called `.env`. The quotes allow characters such as `$` and `#`:
+2. Write your password into a file called `.env` next to it. The quotes allow characters such as `$` and `#`:
 
    ```sh
    MINDMAP_PASSWORD='your password'
    ```
 
-3. Make the folder for the maps, and start:
+3. Start it:
 
    ```sh
-   mkdir maps
-   docker compose up -d --build
+   docker compose up -d
    ```
 
 4. Open `http://your-server:3000`. Existing `.xmind` files can be uploaded there, or copied into `maps/`.
 
-The container runs as user 1000, who has to own `maps/`. If `id -u` shows another number for you, change `user:` in `compose.yaml`. If the page does not open, `docker compose logs` says why.
+The container runs as user 1000, who has to own `maps/`. If `id -u` shows another number for you, set `MINDMAP_USER`. If the page does not open, `docker compose logs` says why.
 
 | Setting in `.env` | Meaning |
 |---|---|
 | `MINDMAP_PASSWORD` | Required. Changing it signs out every device |
 | `MINDMAP_PORT` | The port on the server, 3000 if not set |
+| `MINDMAP_USER` | The user and group who own `maps/`, `1000:1000` if not set. `id -u` and `id -g` show yours |
 | `MINDMAP_AGENT_KEY` | Lets AI agents connect, see below. Without it, none can |
 | `MINDMAP_TIME_ZONE` | Needed with a key for agents, such as `Europe/Berlin` |
 
-To update, get the new version of this project and run `docker compose up -d --build` again. Open tabs keep their changes meanwhile.
+To update, run this in the same folder. Open tabs keep their changes meanwhile:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+GitHub builds the image from this code after every change, once the tests have passed. To build it yourself instead, run this in a copy of this project, and then `docker compose up -d` there:
+
+```sh
+docker build -t ghcr.io/syamsf/mindstead:latest .
+```
 
 ### Connect an AI agent
 
@@ -301,6 +323,7 @@ npm run typecheck
 npm run check:container    # builds the image and tries it; needs Docker
 npm run check:browsers     # the browser tests in Firefox and WebKit; needs Docker, and downloads about 2 GB the first time
 node scripts/make-icons.ts    # makes the app's icons again after a change to apps/editor/public/icon.svg; needs Google Chrome
+node scripts/make-screenshots.ts    # makes the pictures in this file again, after `npm run build`; needs Google Chrome
 npm run validate    # XMind's own validator; needs the `xmind` command and an XMind account
 ```
 
