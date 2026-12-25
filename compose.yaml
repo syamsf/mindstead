@@ -7,6 +7,9 @@ services:
       - "${MINDMAP_PORT:-3000}:3000"
     environment:
       MINDMAP_PASSWORD: ${MINDMAP_PASSWORD:?Write MINDMAP_PASSWORD='your password' into the file .env next to compose.yaml}
+      # Both are only for AI agents. Without a key, none can connect.
+      MINDMAP_AGENT_KEY: ${MINDMAP_AGENT_KEY:-}
+      MINDMAP_TIME_ZONE: ${MINDMAP_TIME_ZONE:-}
     volumes:
       - ./maps:/maps
     # The maps belong to this user on the host. `id -u` and `id -g` show yours.

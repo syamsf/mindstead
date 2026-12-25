@@ -23,6 +23,7 @@ What it does:
 - Seven layouts: balanced, logic chart to the right or left, org chart, tree, timeline and fishbone. Any branch can have one of its own
 - Eight themes, which are written into the file, so that XMind shows them too: Classic, Paper, Slate (dark), Meadow, Harbor, Ember, Mono and Candy
 - Viewing and editing on a phone
+- AI agents such as Claude Code can read, make and change maps, if you give them a key
 - Everything in a file is kept, including parts the app does not show
 
 What it does not do:
@@ -98,8 +99,46 @@ The container runs as user 1000, who has to own `maps/`. If `id -u` shows anothe
 |---|---|
 | `MINDMAP_PASSWORD` | Required. Changing it signs out every device |
 | `MINDMAP_PORT` | The port on the server, 3000 if not set |
+| `MINDMAP_AGENT_KEY` | Lets AI agents connect, see below. Without it, none can |
+| `MINDMAP_TIME_ZONE` | Needed with a key for agents, such as `Europe/Berlin` |
 
 To update, get the new version of this project and run `docker compose up -d --build` again. Open tabs keep their changes meanwhile.
+
+### Connect an AI agent
+
+Agents that can use MCP servers over http, such as Claude Code, can work with your maps.
+
+1. Make a key:
+
+   ```sh
+   openssl rand -hex 24
+   ```
+
+2. Add it to `.env`, together with your time zone. Without the zone, the days of tasks could be off by one:
+
+   ```sh
+   MINDMAP_AGENT_KEY='the key'
+   MINDMAP_TIME_ZONE='Europe/Berlin'
+   ```
+
+3. Run `docker compose up -d` again.
+4. On the computer with Claude Code, run this once, with your server and your key:
+
+   ```sh
+   claude mcp add --scope user --transport http mindmap http://your-server:3000/mcp --header "Authorization: Bearer the key"
+   ```
+
+   Other agents need the same two things: the address, and the header `Authorization` with `Bearer`, a space and the key.
+
+Then ask for something like "make a mind map of this project's plan" or "in my map Trip, mark what is done".
+
+An agent with the key can list, search, read, make and change all your maps: topics, notes, labels, markers, tasks, links, branch colors, layouts and themes. It cannot delete or rename maps, make folders, or get at pictures and attached files. It can only see that they are there.
+
+- Whatever an agent reads goes to the service that runs it. The app itself sends nothing anywhere.
+- An open map shows an agent's changes within a few seconds, unless you are in the middle of something. Ctrl+Z takes them back.
+- If you and an agent change a map in the same moment, the app asks, as it does for two devices.
+- Before each change by an agent, the app keeps a copy of the map, see "Backup" below.
+- The key is like a second password. With plain `http`, others on the same network can read it. To shut agents out, remove it from `.env` and run `docker compose up -d`.
 
 ### Use https outside your home
 
@@ -133,6 +172,8 @@ The hidden folder `maps/.mindmap/` holds:
 - `trash/<time>/`: deleted maps and folders, with their earlier versions in the hidden folder `.versions/` next to them. To bring one back, move it from there into `maps/`. The app never empties the trash.
 - `versions/<path of the map>/<time>.xmind`: up to 10 earlier versions of each map, at most one an hour. To go back to one, copy it over the map in `maps/`.
 
+- `versions/<path of the map>/agents/<time>.xmind`: the map before each of the last 20 changes by AI agents. They are apart, so that a busy agent does not push out the others.
+
 The times are in UTC.
 
 ### Good to know
@@ -142,9 +183,9 @@ The times are in UTC.
 - Pictures can be at most as large as the browser allows. In Chrome that is 65,535 pixels on a side and 268 million in all. If a map is larger, the app says which size works.
 - Text in a PDF can be selected and searched. A title with letters that the app's own font lacks, such as Chinese, Arabic or emoji, is in it as a sharp picture.
 - An exported branch looks the same as in the whole map. Its styles are written into the file, so a new theme in XMind changes less of it.
-- Other programs may change files in `maps/` at any time. An open map notices when you come back to its tab, or when it saves.
+- Other programs may change files in `maps/` at any time. An open map shows what they changed within a few seconds.
 - Links to other places in `maps/` are ignored.
-- A save sends only what changed, so a large attachment is sent once. A map can be at most 1 GB. Each of its earlier versions is a complete file, so a map with large attachments takes up to 11 times its size on the disk.
+- A save sends only what changed, so a large attachment is sent once. A map can be at most 1 GB. Each of its earlier versions is a complete file, so a map with large attachments takes up to 11 times its size on the disk, and up to 31 times if agents change it.
 - After several wrong passwords, signing in has to wait a moment.
 - Changes that were not sent yet stay in the browser where you made them. Clearing its data deletes them.
 
@@ -158,7 +199,7 @@ npm run build
 MINDMAP_PASSWORD='your password' MINDMAP_MAPS=./maps npm start
 ```
 
-`PORT` sets another port. All three can be in `.env` instead.
+`PORT` sets another port, and `MINDMAP_AGENT_KEY` lets agents connect. All of them can be in `.env` instead. The time zone is the one of the computer, unless `MINDMAP_TIME_ZONE` says otherwise.
 
 To work on the app itself, run `npm run dev`. It keeps its maps in `dev-maps/`, and the password is `dev`.
 

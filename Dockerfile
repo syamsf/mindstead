@@ -12,7 +12,7 @@ COPY apps/server apps/server
 RUN npm run build
 
 FROM node:24-alpine
-ENV NODE_ENV=production
+ENV NODE_ENV=production MINDMAP_IN_CONTAINER=1
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/

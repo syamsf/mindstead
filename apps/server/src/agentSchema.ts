@@ -19,7 +19,7 @@ const contents = {
     .strictObject({ done: z.boolean().optional(), start: day.nullable().optional(), due: day.nullable().optional(), progress: z.number().optional().describe('From 0 to 100') })
     .nullable()
     .optional()
-    .describe('Either "done" for a checkbox, or any of "start", "due" and "progress". Days and progress that are not named stay as they are.'),
+    .describe('An object: {"done": false} for a checkbox, or any of "start", "due" and "progress" for a planned task. Days and progress that are not named stay as they are.'),
   link: z.string().nullable().optional().describe('A web address, or the name or ref of a topic'),
   color: z.string().nullable().optional().describe('The color of the branch, as #RRGGBB'),
   folded: z.boolean().optional().describe('Whether what is beneath is hidden until someone unfolds it'),

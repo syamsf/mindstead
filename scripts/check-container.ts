@@ -1,10 +1,11 @@
 /** Builds the image, and checks that it works, survives a restart, and stops quickly. Needs Docker. */
 import { strict as assert } from 'node:assert';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { newWorkbook, saveXmind } from '../packages/core/src/index.ts';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { newWorkbook, openXmind, saveXmind } from '../packages/core/src/index.ts';
 
 const name = `mindmap-check-${process.pid}`;
 const password = 'for the check';
@@ -56,6 +57,29 @@ try {
   assert.equal(opened.status, 200);
   assert.deepEqual(new Uint8Array(await opened.arrayBuffer()), map);
   step('keeps the map and the session over a restart');
+
+  assert.equal((await fetch(`${address()}/mcp`, { method: 'POST' })).status, 404);
+  docker('rm', '--force', name);
+  const key = 'a-key-for-the-check-of-the-container';
+  const agentKey = ['--env', `MINDMAP_AGENT_KEY=${key}`];
+  const refused = spawnSync('docker', ['run', '--rm', '--name', name, ...restrictions, ...settings, ...agentKey, name], { encoding: 'utf8', timeout: 20_000 });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /MINDMAP_TIME_ZONE/);
+  step('asks for a time zone when there is a key for agents');
+
+  docker('run', '--detach', '--name', name, '--health-interval', '1s', ...restrictions, ...settings, ...agentKey, '--env', 'MINDMAP_TIME_ZONE=Asia/Jakarta', name);
+  await untilHealthy();
+  const agent = new Client({ name: 'check', version: '1' });
+  const requestInit = { headers: { Authorization: `Bearer ${key}` } };
+  await agent.connect(new StreamableHTTPClientTransport(new URL(`${address()}/mcp`), { requestInit }));
+  const topics = [{ level: 1, title: 'Build', task: { start: '2027-03-01', due: '2027-03-05' } }];
+  const made = await agent.callTool({ name: 'create_map', arguments: { path: 'From an agent', title: 'Project', topics } });
+  await agent.close();
+  assert.ok(!made.isError, JSON.stringify(made.content));
+  const [build] = openXmind(new Uint8Array(readFileSync(join(folder, 'From an agent.xmind')))).sheets[0]!.rootTopic.children!.attached!;
+  // Midnight in Jakarta is 17:00 of the day before in UTC, and a task is due at the last second of its day.
+  assert.match(JSON.stringify(build), new RegExp(`${Date.UTC(2027, 1, 28, 17)}.*${Date.UTC(2027, 2, 5, 16, 59, 59)}`));
+  step('lets an agent make a map, with days as they are in Jakarta');
 
   const start = Date.now();
   docker('stop', name);
