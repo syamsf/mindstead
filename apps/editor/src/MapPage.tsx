@@ -5,12 +5,13 @@ import { Dialog, useAction } from './Dialog.tsx';
 import { contentOf, type Draft, type Drafts } from './drafts.ts';
 import { Editor, type EditorHandle } from './Editor.tsx';
 import { explain } from './files.ts';
+import { HistoryDialog, spokenTime } from './HistoryDialog.tsx';
 import { sharingFiles, watch } from './newer.ts';
 import { createPictures, type Pictures } from './pictures.ts';
 import { folderOf, nameOf, navigate, type TopicName } from './route.ts';
 import { addCopy, createSaver, isSameMap, type Saver, type SaveState } from './saver.ts';
 import { createScenes, type SceneOf } from './scenes.ts';
-import { downloadUrl, ServerError, type Server } from './server.ts';
+import { downloadUrl, ServerError, type Server, type VersionInfo } from './server.ts';
 import { SignInForm } from './SignIn.tsx';
 
 export interface Fonts {
@@ -27,6 +28,8 @@ interface Props extends Fonts {
   path: string;
   /** The topic to go to, from the address. */
   topic?: TopicName | undefined;
+  /** Whether its earlier versions lie over it: the list, or the one with this name. */
+  history?: true | string | undefined;
   /** Called when the map cannot even be opened without signing in. */
   onSignedOut: () => void;
 }
@@ -55,16 +58,24 @@ const STATUS: Record<SaveState, string> = {
   missing: 'Not saved',
 };
 
-export function MapPage({ server, drafts, path, topic, onSignedOut, measure, loadFonts, onFontsLoaded }: Props) {
+export function MapPage({ server, drafts, path, topic, history, onSignedOut, measure, loadFonts, onFontsLoaded }: Props) {
   const name = nameOf(path);
   const [map, setMap] = useState<OpenMap | null>(null);
   const [problem, setProblem] = useState<{ text: string; isFile: boolean } | null>(null);
-  const [state, setState] = useState<SaveState>('saved');
+  const [state, setShownState] = useState<SaveState>('saved');
+  /** The same, for code that has been waiting for something. */
+  const latestState = useRef(state);
+  const setState = (next: SaveState) => {
+    latestState.current = next;
+    setShownState(next);
+  };
   const [notes, setNotes] = useState<string[]>([]);
-  /** Goes up with each newer version that was shown, and is 0 when nothing is said about it. */
-  const [updates, setUpdates] = useState(0);
+  /** What is said for a moment, such as that a newer version was shown. */
+  const [passing, setPassing] = useState<{ text: string } | null>(null);
   /** Whether the answer to a question needs a new session first. */
   const [isAsking, setIsAsking] = useState(false);
+  /** Goes up with each new session, after which the history is loaded again. */
+  const [session, setSession] = useState(0);
   const signInFirst = () => setIsAsking(true);
   /** The saver in use, for code that has been waiting for something. */
   const saver = useRef<Saver | null>(null);
@@ -212,30 +223,76 @@ export function MapPage({ server, drafts, path, topic, onSignedOut, measure, loa
     if (isSameMap(next, mine.current())) return void mine.rebase(mine.current(), version);
     if (editor.current?.isBusy() ?? true) return;
     try {
-      map.pictures.use(next.entries);
-      next.sheets.forEach(sheet => map.sceneOf(sheet));
+      if (!adopt(map, next, version)) return;
     } catch (error) {
       console.warn('The newer version cannot be drawn', error);
       newer.current = { version, workbook: null };
       return;
     }
-    if (!mine.rebase(next, version)) return;
     newer.current = null;
-    editor.current!.take(next);
-    setUpdates(count => count + 1);
+    setPassing({ text: 'Updated to the latest version.' });
   });
+  /** Shows what the server has by now, as a step that can be undone. False if something here is not saved. Throws if it cannot be drawn. */
+  function adopt({ pictures, sceneOf, saver: mine }: OpenMap, next: Workbook, version: string): boolean {
+    pictures.use(next.entries);
+    next.sheets.forEach(sheet => sceneOf(sheet));
+    if (!mine.rebase(next, version)) return false;
+    editor.current!.take(next);
+    return true;
+  }
   useEffect(() => watch(() => lookForNewer()), []);
   useEffect(() => {
-    if (updates === 0) return;
-    const timer = setTimeout(() => setUpdates(0), READING_TIME);
+    if (passing === null) return;
+    const timer = setTimeout(() => setPassing(null), READING_TIME);
     return () => clearTimeout(timer);
-  }, [updates]);
+  }, [passing]);
 
+  /** Where the address led last. Coming back from the history does not lead there again. */
+  const ledTo = useRef('');
   const goToTopic = useEffectEvent(() => {
-    if (!topic || !editor.current || editor.current.show(topic)) return;
+    if (!editor.current || history) return;
+    const place = topic ? `${map!.id} ${topic.sheet} ${topic.name}` : '';
+    if (place === ledTo.current) return;
+    ledTo.current = place;
+    if (!topic || editor.current.show(topic)) return;
     setNotes(before => [...before, 'The topic this address leads to is not in this map any more.']);
   });
-  useEffect(() => goToTopic(), [map?.id, topic?.name, topic?.sheet]);
+  useEffect(() => goToTopic(), [map?.id, topic?.name, topic?.sheet, history]);
+
+  const isInHistory = history !== undefined;
+  useEffect(() => {
+    if (isInHistory) editor.current?.rest(); // it may have been opened by the browser's own buttons
+  }, [isInHistory, map?.id]);
+
+  /** Waits a moment for the last changes to be saved. */
+  async function saveNow() {
+    const mine = saver.current;
+    if (mine) await Promise.race([mine.flush(), new Promise(resolve => setTimeout(resolve, LEAVING_PATIENCE))]);
+  }
+
+  /** Makes the open map what it was. Throws if that does not work, unless there is something to ask or say about it. */
+  async function restore({ name: version, time }: VersionInfo, before: Workbook) {
+    const { saver: mine } = map!;
+    await mine.flush();
+    const base = mine.cleanVersion();
+    if (base === null) {
+      const why = latestState.current;
+      if (why === 'conflict' || why === 'missing') return; // the question about that is already there
+      if (why === 'signed-out') throw new ServerError('signed-out');
+      throw why === 'refused' ? new ServerError('refused', { reason: 'the last changes could not be saved' }) : new ServerError('offline');
+    }
+    let restored: string;
+    try {
+      restored = await server.restore(path, version, base);
+    } catch (error) {
+      if (!(error instanceof ServerError && error.problem === 'conflict')) throw error;
+      setNotes(all => [...all, 'Nothing was restored, because the map was changed somewhere else in the meantime.']);
+      return; // the newer version is shown soon
+    }
+    if (saver.current !== mine) return;
+    // Otherwise the next look at the server shows it.
+    if (adopt(map!, sharingFiles(before, mine.current()), restored)) setPassing({ text: `Restored the version of ${spokenTime(time)}.` });
+  }
 
   /** What could not be saved before may work by now. */
   useEffect(() => {
@@ -248,8 +305,7 @@ export function MapPage({ server, drafts, path, topic, onSignedOut, measure, loa
   }, []);
 
   async function goHome() {
-    const mine = saver.current;
-    if (mine) await Promise.race([mine.flush(), new Promise(resolve => setTimeout(resolve, LEAVING_PATIENCE))]);
+    await saveNow();
     if (!isGone.current) navigate({ page: 'home', folder: folderOf(path) });
   }
 
@@ -298,6 +354,7 @@ export function MapPage({ server, drafts, path, topic, onSignedOut, measure, loa
           </span>
         }
         onHome={goHome}
+        onHistory={() => navigate({ page: 'map', path, history: true })}
         notice={
           <>
             {notes.length > 0 && (
@@ -308,14 +365,29 @@ export function MapPage({ server, drafts, path, topic, onSignedOut, measure, loa
                 </button>
               </div>
             )}
-            {updates > 0 && (
+            {passing && (
               <div className="passing">
-                <span role="status">Updated to the latest version.</span>
+                <span role="status">{passing.text}</span>
               </div>
             )}
           </>
         }
       />
+      {history !== undefined && (
+        <HistoryDialog
+          key={`history ${map.id} ${session}`}
+          server={server}
+          path={path}
+          shown={history}
+          current={mine.current}
+          onPutBack={(before, what) => editor.current!.putBack(before, what)}
+          onRestore={restore}
+          beforeLeaving={saveNow}
+          onSignedOut={() => setState('signed-out')}
+          measure={measure}
+          loadFonts={loadFonts}
+        />
+      )}
       {state === 'conflict' && (
         <Choice
           onSignedOut={signInFirst}
@@ -357,6 +429,7 @@ export function MapPage({ server, drafts, path, topic, onSignedOut, measure, loa
             onSignIn={() => {
               setState(mine.cleanVersion() === null ? 'saving' : 'saved');
               mine.retry();
+              setSession(n => n + 1);
             }}
           />
         </Dialog>

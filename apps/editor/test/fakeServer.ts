@@ -3,12 +3,16 @@ import { createLibrary } from '../../server/src/library.ts';
 import { StoreError } from '../../server/src/store.ts';
 import { tick, tickFrom } from '../../server/src/tick.ts';
 import { folderOf, inFolder, nameOf } from '../src/route.ts';
-import { ServerError, type Problem, type Server } from '../src/server.ts';
+import { ServerError, type Problem, type Server, type VersionInfo } from '../src/server.ts';
 
 interface StoredMap {
   bytes: Uint8Array;
   version: string;
   modified: number;
+}
+
+interface KeptMap extends VersionInfo {
+  bytes: Uint8Array;
 }
 
 /** A server in memory that behaves like the real one, and can be made to fail. */
@@ -20,6 +24,10 @@ export interface FakeServer extends Server {
   password: string;
   /** Puts a file there, or changes it, as another program would. */
   put(path: string, bytes: Uint8Array, modified?: number): void;
+  /** The earlier versions of each map, the newest first. */
+  kept: Map<string, KeptMap[]>;
+  /** Adds an earlier version, and gives its name. Without a time it is from now. */
+  keep(path: string, bytes: Uint8Array, time?: number, isByAgent?: boolean): string;
   /** How many bytes each save sent. */
   sizes: number[];
   /** What was asked for, such as 'save Plan.xmind'. */
@@ -34,7 +42,14 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
   let count = 0;
   const maps = new Map<string, StoredMap>();
   const folders = new Set<string>();
+  const kept = new Map<string, KeptMap[]>();
 
+  function findVersion(path: string, name: string): KeptMap {
+    find(path);
+    const version = kept.get(path)?.find(each => each.name === name);
+    if (!version) throw new ServerError('missing');
+    return version;
+  }
   function find(path: string): StoredMap {
     const map = maps.get(path);
     if (!map) throw new ServerError('missing');
@@ -83,6 +98,7 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
   const fake: FakeServer = {
     maps,
     folders,
+    kept,
     trouble: null,
     password: 'right',
     calls: [],
@@ -92,6 +108,11 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
     put(path, bytes, modified = Date.now()) {
       maps.set(path, { bytes, version: `v${++count}`, modified });
       for (let folder = folderOf(path); folder !== ''; folder = folderOf(folder)) folders.add(folder);
+    },
+    keep(path, bytes, time = Date.now(), isByAgent = false) {
+      const name = `${isByAgent ? 'before-agents/' : ''}${new Date(time).toISOString().replaceAll(':', '-')}.xmind`;
+      kept.set(path, [...(kept.get(path) ?? []), { name, time, size: bytes.length, isByAgent, bytes }].sort((a, b) => b.time - a.time));
+      return name;
     },
     async signIn(password) {
       fake.calls.push('sign in');
@@ -158,6 +179,32 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
       const actual = free(path);
       fake.put(actual, bytes);
       return { path: actual, version: find(actual).version };
+    },
+    async versions(path) {
+      await request(`versions ${path}`);
+      find(path);
+      return (kept.get(path) ?? []).map(({ bytes, ...info }) => info);
+    },
+    async openVersion(path, name) {
+      await request(`open version ${name}`);
+      return findVersion(path, name).bytes;
+    },
+    async restore(path, name, base) {
+      await request(`restore ${name} over ${base}`);
+      await fake.beforeSave();
+      const { bytes } = findVersion(path, name);
+      const now = find(path);
+      if (now.version !== base) throw new ServerError('conflict');
+      fake.keep(path, now.bytes);
+      fake.put(path, bytes);
+      return find(path).version;
+    },
+    async copyVersion(path, name, to) {
+      await request(`copy ${name} to ${to}`);
+      const { bytes } = findVersion(path, name);
+      const copy = free(to);
+      fake.put(copy, bytes);
+      return copy;
     },
     async duplicate(path) {
       await request(`duplicate ${path}`);

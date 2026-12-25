@@ -41,7 +41,7 @@ export function FoundTopics({ search }: { search: Search | { problem: string } }
       {found.length > 0 && (
         <>
           <h2 className="heading">Topics</h2>
-          <ul className="found" aria-label="Topics">
+          <ul className="results" aria-label="Topics">
             {found.map(topic => (
               <li key={`${topic.path} ${topic.sheet} ${topic.name}`}>
                 <AppLink to={topicRoute(topic.path, topic.name, topic.sheet)}>

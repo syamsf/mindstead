@@ -6,11 +6,14 @@ interface Props {
   onCancel?: () => void;
   /** For dialogs that open by themselves: no button gets the focus, so that whoever is typing presses none. */
   isSudden?: boolean;
+  className?: string;
+  /** Puts the title among other things. */
+  heading?: (title: ReactNode) => ReactNode;
   children: ReactNode;
 }
 
 /** While it is open, nothing behind it can be used. */
-export function Dialog({ title, onCancel, isSudden, children }: Props) {
+export function Dialog({ title, onCancel, isSudden, className, heading = title => title, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   // Before the effects of what is inside, which can only take the focus once the dialog is open.
@@ -20,20 +23,25 @@ export function Dialog({ title, onCancel, isSudden, children }: Props) {
     if (isSudden) element.focus();
     return () => element.close();
   }, []);
+  // Browsers let a second Escape through regardless. If there still is something to see then, it comes back.
+  useLayoutEffect(() => {
+    if (!dialog.current!.open) dialog.current!.showModal();
+  });
 
   return (
     <dialog
       ref={dialog}
+      className={className}
       aria-labelledby={titleId}
       tabIndex={isSudden ? -1 : undefined}
       onCancel={event => {
         event.preventDefault();
         onCancel?.();
       }}
-      // Browsers let a second Escape through regardless.
+      onClose={event => !event.currentTarget.open && onCancel?.()}
       onKeyDown={event => event.key === 'Escape' && !onCancel && event.preventDefault()}
     >
-      <h2 id={titleId}>{title}</h2>
+      {heading(<h2 id={titleId}>{title}</h2>)}
       {children}
     </dialog>
   );

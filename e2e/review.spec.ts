@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 import { openXmind, sheetTitle, titleOf } from '../packages/core/src/index.ts';
 import { signIn, test } from './server.ts';
 
-test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } }); // wide enough for all buttons
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1500, height: 900 } }); // wide enough for all buttons
 
 for (const name of ['xmind-2026', 'xmind-zen'])
   test(`a review of every sheet of ${name} leaves the file as it was`, async ({ page, own }) => {

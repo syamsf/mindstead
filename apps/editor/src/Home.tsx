@@ -157,6 +157,7 @@ export function Home({ server, drafts, folder, find, onSignedOut }: Props) {
   function optionsFor(path: string, isMap: boolean): MenuItem[] {
     const ask = (about: 'rename' | 'move' | 'delete') => () => setQuestion({ about, path, isMap });
     const onlyMaps = [
+      { label: 'History', action: () => navigate({ page: 'map', path, history: true }) },
       { label: 'Duplicate', action: () => void run(nameOf(path), () => server.duplicate(path)) },
       { label: 'Download', action: () => follow(downloadUrl(path)) },
     ];

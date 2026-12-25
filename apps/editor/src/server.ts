@@ -40,6 +40,16 @@ export interface Library {
   maps: MapInfo[];
 }
 
+/** A map as it was at some time. */
+export interface VersionInfo {
+  name: string;
+  /** When it was replaced, in milliseconds since 1970. */
+  time: number;
+  size: number;
+  /** Whether an agent replaced it. */
+  isByAgent: boolean;
+}
+
 /** Where a topic is among all maps. */
 export interface InMap {
   path: string;
@@ -93,6 +103,13 @@ export interface Server {
   update(path: string, update: Uint8Array, base: string): Promise<string>;
   /** Adds a map. The path has a number added if the name was taken. */
   create(path: string, bytes: Uint8Array): Promise<{ path: string; version: string }>;
+  /** The earlier versions, the newest first. */
+  versions(path: string): Promise<VersionInfo[]>;
+  openVersion(path: string, name: string): Promise<Uint8Array>;
+  /** Makes the map what it was, if it is still at version `base`. What it is now becomes an earlier version. Gives the new version. */
+  restore(path: string, name: string, base: string): Promise<string>;
+  /** Adds an earlier version as a map of its own, and gives its path, which has a number added if the name was taken. */
+  copyVersion(path: string, name: string, to: string): Promise<string>;
   duplicate(path: string): Promise<string>;
   createFolder(path: string): Promise<void>;
   move(from: string, to: string): Promise<void>;
@@ -102,6 +119,7 @@ export interface Server {
 
 const mapUrl = (path: string) => `/api/map?path=${encodeURIComponent(path)}`;
 export const downloadUrl = mapUrl;
+export const versionUrl = (path: string, name: string) => `/api/version?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`;
 /** The address changes with the map, so the browser may keep the picture for good. */
 export const thumbnailUrl = ({ path, modified, size }: MapInfo) =>
   `/api/thumbnail?path=${encodeURIComponent(path)}&v=${modified}-${size}`;
@@ -201,7 +219,20 @@ async function collect(response: Response, onProgress: () => void): Promise<Uint
   return whole;
 }
 
+/** Reads a file with whatever `also` takes from its answer. */
+async function fetchFile<T>(url: string, also: (response: Response) => Promise<T>): Promise<{ bytes: Uint8Array; also: T }> {
+  const patience = createPatience();
+  try {
+    const response = await send('GET', url, undefined, { signal: patience.signal });
+    const extra = await also(response);
+    return { bytes: await read(collect(response, patience.renew), () => true), also: extra };
+  } finally {
+    patience.stop();
+  }
+}
+
 const isText = (value: unknown) => typeof value === 'string' && value !== '';
+const pathIn = async (response: Response) => (await read(response.json() as Promise<{ path: string }>, value => isText(value?.path))).path;
 const versionIn = (response: Response) => read(Promise.resolve(response.headers.get('X-Map-Version') ?? ''), isText);
 
 async function sendMap(method: string, path: string, bytes: Uint8Array, base: string): Promise<string> {
@@ -233,14 +264,8 @@ export const server: Server = {
     return read(response.json() as ReturnType<Server['tick']>, value => isText(value?.before) && isText(value.version));
   },
   async open(path) {
-    const patience = createPatience();
-    try {
-      const response = await send('GET', mapUrl(path), undefined, { signal: patience.signal });
-      const version = await versionIn(response);
-      return { bytes: await read(collect(response, patience.renew), () => true), version };
-    } finally {
-      patience.stop();
-    }
+    const { bytes, also: version } = await fetchFile(mapUrl(path), versionIn);
+    return { bytes, version };
   },
   versionOf: async path => versionIn(await send('HEAD', mapUrl(path))),
   save: (path, bytes, base) => sendMap('PUT', path, bytes, base),
@@ -249,10 +274,17 @@ export const server: Server = {
     const response = await send('POST', mapUrl(path), bytes);
     return read(response.json() as Promise<{ path: string; version: string }>, value => isText(value?.path) && isText(value.version));
   },
-  async duplicate(path) {
-    const response = await send('POST', '/api/duplicate', { path });
-    return (await read(response.json() as Promise<{ path: string }>, value => isText(value?.path))).path;
+  async versions(path) {
+    const response = await send('GET', `/api/versions?path=${encodeURIComponent(path)}`);
+    return (await read(response.json() as Promise<{ versions: VersionInfo[] }>, value => Array.isArray(value?.versions))).versions;
   },
+  openVersion: async (path, name) => (await fetchFile(versionUrl(path, name), async () => null)).bytes,
+  async restore(path, name, version) {
+    const response = await send('POST', '/api/restore', { path, name, version });
+    return (await read(response.json() as Promise<{ version: string }>, value => isText(value?.version))).version;
+  },
+  copyVersion: async (path, name, to) => pathIn(await send('POST', '/api/version-copy', { path, name, to })),
+  duplicate: async path => pathIn(await send('POST', '/api/duplicate', { path })),
   async createFolder(path) {
     await send('POST', '/api/folder', { path });
   },

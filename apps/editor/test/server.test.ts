@@ -92,3 +92,23 @@ test('a tick says which task is meant, and what it was', async () => {
   answer(200, {});
   expect([await problem(server.tasks()), await problem(server.tick(task, {}))]).toEqual(['refused', 'refused']);
 });
+
+test('earlier versions', async () => {
+  const listed = { versions: [{ name: 'a.xmind', time: 1, size: 2, isByAgent: false }] };
+  answer(200, listed);
+  expect(await server.versions('Work/a&b.xmind')).toEqual(listed.versions);
+  expect(vi.mocked(fetch).mock.calls[0]![0]).toBe('/api/versions?path=Work%2Fa%26b.xmind');
+  answer(200, {});
+  expect(await problem(server.versions('a.xmind'))).toBe('refused');
+  answer(200, 'bytes');
+  expect(new TextDecoder().decode(await server.openVersion('a.xmind', 'before-agents/x.xmind'))).toBe('bytes');
+  expect(vi.mocked(fetch).mock.calls[0]![0]).toBe('/api/version?path=a.xmind&name=before-agents%2Fx.xmind');
+  answer(200, { version: 'v2' });
+  expect(await server.restore('a.xmind', 'x.xmind', 'v1')).toBe('v2');
+  expect(vi.mocked(fetch).mock.calls[0]![1]!.body).toBe(JSON.stringify({ path: 'a.xmind', name: 'x.xmind', version: 'v1' }));
+  answer(200, { path: 'b 2.xmind' });
+  expect(await server.copyVersion('a.xmind', 'x.xmind', 'b.xmind')).toBe('b 2.xmind');
+  expect(vi.mocked(fetch).mock.calls[0]![1]!.body).toBe(JSON.stringify({ path: 'a.xmind', name: 'x.xmind', to: 'b.xmind' }));
+  answer(200, {});
+  expect(await problem(server.restore('a.xmind', 'x.xmind', 'v1'))).toBe('refused');
+});

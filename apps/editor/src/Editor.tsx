@@ -26,6 +26,7 @@ import {
   partOf,
   pasteTopics,
   placeOf,
+  putBack,
   record,
   redo,
   relate,
@@ -53,6 +54,7 @@ import {
   type History,
   type MeasureText,
   type Moment,
+  type TopicPlace,
   type Rect,
   type Scene,
   type Sheet,
@@ -121,6 +123,10 @@ export interface EditorHandle {
   take(workbook: Workbook): void;
   /** Goes to a topic. False if it is not there. */
   show(topic: TopicName): boolean;
+  /** Ends whatever is being done, such as typing a title. */
+  rest(): void;
+  /** Returns a topic or a sheet of an earlier version, and goes there. Gives what the person should know about it. */
+  putBack(before: Workbook, what: TopicPlace | { sheetIndex: number }): string | null;
 }
 
 interface Props {
@@ -138,11 +144,12 @@ interface Props {
   /** Shown next to the name. */
   status: ReactNode;
   onHome: () => void;
+  onHistory: () => void;
   /** Messages shown between the top bar and the map. */
   notice: ReactNode;
 }
 
-export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChange, onWork, status, onHome, notice }: Props) {
+export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChange, onWork, status, onHome, onHistory, notice }: Props) {
   const [history, setHistory] = useState(() => startHistory(workbook));
   /** The key of the topic in the center. Another than 'r' is shown alone, with what is beneath it. */
   const [root, setRoot] = useState('r');
@@ -278,6 +285,26 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       setReviewing(null);
       goTo(place);
       return true;
+    },
+    rest() {
+      endTitle(true);
+      setReviewing(null);
+      setLinking(null);
+      setRelating(null);
+      setIsExporting(false);
+    },
+    putBack(before, what) {
+      const moment = latest.current.present;
+      const back = putBack(moment.workbook, before, what);
+      if (!back) return null;
+      const { sheetIndex, key } = back.place;
+      const next = { ...moment, workbook: back.workbook, sheetIndex, selection: [key] };
+      const unfolded = unfoldTo(back.workbook.sheets[sheetIndex]!, key);
+      const center = isInBranch(back.workbook.sheets[sheetIndex]!, key, latestRoot.current) ? undefined : 'r';
+      isComingFromAfar.current = true;
+      update(step(unfolded ? withEdit(next, unfolded) : next), true, center);
+      if (back.missing.length === 0) return null;
+      return `It is back, but without ${back.missing.length === 1 ? 'a file' : `${back.missing.length} files`} that this version did not have either.`;
     },
   }));
 
@@ -907,6 +934,10 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     endTitle(true);
     download(saveXmind(await withPreview(latest.current.present.workbook, sceneOf, pictures)), `${name}.xmind`);
   }
+  function openHistory() {
+    endTitle(true);
+    onHistory();
+  }
   function openExport() {
     endTitle(true);
     setIsExporting(true);
@@ -985,6 +1016,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
           { label: 'Review', action: openReview, isEnabled: canReview },
           { label: 'Highlight', action: openHighlight },
           ...(isOutline ? [] : [{ label: 'Fit', action: fitToScreen }]),
+          { label: 'History', action: openHistory },
           { label: 'Export', action: openExport },
           { label: 'Download', action: () => void downloadMap() },
         ]}
@@ -1026,6 +1058,9 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
           <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
             Highlight
           </button>
+          <button type="button" title="Earlier versions of this map" onClick={openHistory}>
+            History
+          </button>
         </>
       )}
       <button type="button" aria-pressed={isPanelOpen} onClick={() => showPanel(!isPanelOpen)}>
@@ -1051,6 +1086,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
             branch,
             { label: 'Review', action: openReview, isEnabled: canReview },
             { label: 'Highlight', action: openHighlight },
+            { label: 'History', action: openHistory },
             { label: 'Download', action: () => void downloadMap() },
           ]}
         />

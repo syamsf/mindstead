@@ -30,7 +30,7 @@ export { layoutAt, type LayoutName } from './topic/structure.ts';
 export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts';
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
 export { dayAt, dayCount, imageOf, labelsOf, markersOf, shiftDay, shownNote, startOf, taskContentOf, taskIn, taskOf, type Day, type Task, type TaskContent } from './topic/content.ts';
-export { cleanAddress, linkOf, listTopics, placeOf, type Link, type ListedTopic } from './topic/links.ts';
+export { cleanAddress, linkOf, listTopics, placeOf, type Link, type ListedTopic, type Place as TopicPlace } from './topic/links.ts';
 export { compareWorkbooks, type Aspect, type Comparison, type MapChange } from './topic/compare.ts';
 export { outlineRows, type OutlineRow } from './topic/outline.ts';
 export { findIn, simplified, textsOf, wordsOf, type Found, type TopicText } from './topic/search.ts';

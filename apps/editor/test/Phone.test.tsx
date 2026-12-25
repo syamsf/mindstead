@@ -66,7 +66,7 @@ test('with nothing selected, the buttons act on the center, which cannot be dele
 test('the menu has what the bar of the desktop has', async () => {
   await openMap(t('Root', t('One', t('Two')), t('Three')));
   await userEvent.click(screen.getByRole('button', { name: 'More' }));
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Undo', 'Redo', 'Show branch only', 'Find', 'Review', 'Highlight', 'Fit', 'Export', 'Download']);
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Undo', 'Redo', 'Show branch only', 'Find', 'Review', 'Highlight', 'Fit', 'History', 'Export', 'Download']);
   expect(screen.getByRole('menuitem', { name: 'Undo' })).toBeDisabled();
   expect(screen.getByRole('menuitem', { name: 'Show branch only' })).toBeDisabled();
   await userEvent.keyboard('{Escape}');
@@ -120,20 +120,20 @@ test('what has no room in the header of a narrower window is in its menu', async
   await openMap(t('Root', t('One', t('Two'))));
   const items = () => screen.getAllByRole('menuitem').map(item => item.textContent);
   const more = () => userEvent.click(screen.getByRole('button', { name: 'More' }));
-  resize(1440, 900);
+  resize(1500, 900);
   expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Download' })).toBeVisible();
   resize(1280, 800);
   expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
   await more();
-  expect(items()).toEqual(['Show branch only', 'Review', 'Highlight', 'Download']);
+  expect(items()).toEqual(['Show branch only', 'Review', 'Highlight', 'History', 'Download']);
   expect(screen.getByRole('button', { name: 'Find' })).toBeVisible();
   await userEvent.keyboard('{Escape}');
   resize(820, 768);
   expect(screen.queryByRole('button', { name: 'Boundary' })).toBeNull();
   click('One');
   await more();
-  expect(items()).toEqual(['Relationship', 'Boundary', 'Summary', 'Find', 'Show branch only', 'Review', 'Highlight', 'Download']);
+  expect(items()).toEqual(['Relationship', 'Boundary', 'Summary', 'Find', 'Show branch only', 'Review', 'Highlight', 'History', 'Download']);
   await userEvent.click(screen.getByRole('menuitem', { name: 'Boundary' }));
   expect(document.querySelector('[data-part^="boundary:"]')).not.toBeNull();
 });
