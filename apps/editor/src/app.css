@@ -939,6 +939,50 @@ input[type='color'][data-empty='true']::-moz-color-swatch {
   outline: 1px solid var(--focus);
 }
 
+.heading {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.cards + .heading {
+  margin-top: 28px;
+}
+
+.found {
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.remark {
+  margin: 14px 0;
+  color: var(--quiet);
+  font-size: 15px;
+}
+
+.found a {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.found a:hover {
+  background: var(--hover);
+}
+
+.found span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.found-title {
+  font-weight: 600;
+}
+
 .trail {
   display: flex;
   flex-wrap: wrap;

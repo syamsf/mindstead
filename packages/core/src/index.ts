@@ -17,7 +17,7 @@ export { ICON_SIZE, measureTopic, type FontSpec, type ImageSizeOf, type MeasureT
 export { allTopics, detached, titleOf, type ContentFlag, type TopicKind } from './topic/tree.ts';
 export { relationshipTitleBox } from './scene/relationship.ts';
 export { boundariesOf, findAgain, ownerOf, partOf, relationshipsOf, summariesOf, type Part } from './topic/groups.ts';
-export { canMove, childrenOf, isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
+export { canMove, childrenOf, isTopicKey, isWithin, keyOfId, outermost, parentKey, topicAt } from './topic/path.ts';
 export { addChild, addFloating, addParent, addSibling, setFolded, setTitle, type Edit } from './edit/topics.ts';
 export { attachFiles, attachmentOf, removeImage, setImage, setImageWidth, type Attachment, type FileEdit, type NewFile } from './edit/images.ts';
 export { numbersOf, plainNote, setNote, showNote, withSoundLevels, writeNote, type Block, type Marks, type Span } from './edit/notes.ts';

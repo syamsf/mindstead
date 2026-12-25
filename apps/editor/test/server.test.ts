@@ -70,3 +70,12 @@ test('a slow download goes on as long as something arrives', async () => {
   expect(await stalled).toBe('offline');
   vi.useRealTimers();
 });
+
+test('a search is sent as it was typed, and its answer has to make sense', async () => {
+  answer(200, { found: [], hasMore: false, skipped: [] });
+  expect(await server.search('a&b=c #ü')).toEqual({ found: [], hasMore: false, skipped: [] });
+  const [address] = vi.mocked(fetch).mock.lastCall!;
+  expect(new URL(String(address), 'http://x').searchParams.get('text')).toBe('a&b=c #ü');
+  answer(200, {});
+  expect(await problem(server.search('x'))).toBe('refused');
+});

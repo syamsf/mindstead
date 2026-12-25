@@ -38,11 +38,41 @@ export interface Library {
   maps: MapInfo[];
 }
 
+/** Where a topic is among all maps. */
+export interface InMap {
+  path: string;
+  /** From 1. */
+  sheet: number;
+  /** Null if the map has only this one. */
+  sheetTitle: string | null;
+  /** Its id, or its position if it has none of its own. */
+  name: string;
+  title: string;
+  /** The titles of the topics above it, the outermost first. */
+  above: string[];
+}
+
+export interface FoundTopic extends InMap {
+  where: 'title' | 'label' | 'note';
+  /** The label, or a part of the note. */
+  excerpt: string | null;
+}
+
+export interface Search {
+  found: FoundTopic[];
+  /** Whether there are more than these. */
+  hasMore: boolean;
+  /** The maps that could not be read. */
+  skipped: string[];
+}
+
 /** Every function throws a ServerError when it does not work. */
 export interface Server {
   signIn(password: string): Promise<void>;
   signOut(): Promise<void>;
   list(): Promise<Library>;
+  /** Finds topics in all maps, see `findIn`. */
+  search(text: string): Promise<Search>;
   open(path: string): Promise<{ bytes: Uint8Array; version: string }>;
   versionOf(path: string): Promise<string>;
   /** Replaces the map if it is still at version `base`. Gives the new version. */
@@ -177,6 +207,10 @@ export const server: Server = {
   async list() {
     const response = await send('GET', '/api/maps');
     return read(response.json() as Promise<Library>, value => Array.isArray(value?.maps) && Array.isArray(value.folders));
+  },
+  async search(text) {
+    const response = await send('GET', `/api/search?${new URLSearchParams({ text })}`);
+    return read(response.json() as Promise<Search>, value => Array.isArray(value?.found) && Array.isArray(value.skipped));
   },
   async open(path) {
     const patience = createPatience();

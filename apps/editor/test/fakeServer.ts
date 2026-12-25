@@ -1,4 +1,6 @@
 import { applyUpdate } from '@mindmap/core';
+import { createLibrary } from '../../server/src/library.ts';
+import { StoreError } from '../../server/src/store.ts';
 import { folderOf, inFolder, nameOf } from '../src/route.ts';
 import { ServerError, type Problem, type Server } from '../src/server.ts';
 
@@ -62,6 +64,21 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
     }
   }
 
+  /** Finds the same as the real one. */
+  const found = <T>(act: () => T): T => {
+    try {
+      return act();
+    } catch {
+      throw new StoreError('missing');
+    }
+  };
+  const listed = () => [...maps].map(([path, { bytes, modified }]) => ({ path, modified, size: bytes.length }));
+  const library = createLibrary({
+    list: async () => ({ folders: [], maps: listed() }),
+    read: async path => found(() => find(path)),
+    versionOf: async path => found(() => ({ version: find(path).version, size: find(path).bytes.length })),
+  });
+
   const fake: FakeServer = {
     maps,
     folders,
@@ -88,10 +105,12 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
     },
     async list() {
       await request('list');
-      return {
-        folders: [...folders],
-        maps: [...maps].map(([path, { bytes, modified }]) => ({ path, modified, size: bytes.length })),
-      };
+      return { folders: [...folders], maps: listed() };
+    },
+    async search(text) {
+      await request(`search ${text}`);
+      const { found, skipped } = await library.search(text);
+      return { found: found.slice(0, 50), hasMore: found.length > 50, skipped };
     },
     async open(path) {
       await request(`open ${path}`);

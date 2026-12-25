@@ -21,5 +21,5 @@ export function App({ server, drafts, ...fonts }: Props) {
 
   if (isSignedOut) return <SignInPage server={server} onSignIn={() => setIsSignedOut(false)} />;
   if (route.page === 'map') return <MapPage key={route.path} server={server} drafts={drafts} path={route.path} onSignedOut={onSignedOut} {...fonts} />;
-  return <Home server={server} drafts={drafts} folder={route.folder} onSignedOut={onSignedOut} />;
+  return <Home server={server} drafts={drafts} folder={route.folder} find={route.find ?? ''} onSignedOut={onSignedOut} />;
 }

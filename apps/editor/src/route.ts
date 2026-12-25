@@ -1,13 +1,33 @@
+import { isTopicKey } from '@mindmap/core';
 import { useSyncExternalStore } from 'react';
 
-export type Route = { page: 'home'; folder: string } | { page: 'map'; path: string };
+/** A topic by its id, or by its position, which only means something together with its sheet. */
+export interface TopicName {
+  name: string;
+  /** From 1. */
+  sheet?: number;
+}
+
+export type Route =
+  /** With `find`, what is found for it. */
+  | { page: 'home'; folder: string; find?: string }
+  /** With `topic`, at this topic. */
+  | { page: 'map'; path: string; topic?: TopicName };
 
 const HOME: Route = { page: 'home', folder: '' };
 const ENDING = '.xmind';
 const isMap = (path: string) => path.toLowerCase().endsWith(ENDING);
 
-/** What the address `pathname` shows. */
-export function routeOf(pathname: string): Route {
+/** What an address shows. `search` is its part from the question mark on. */
+export function routeOf(pathname: string, search = ''): Route {
+  const route = placeAt(pathname);
+  const query = new URLSearchParams(search);
+  const [find, name, sheet] = [query.get('find'), query.get('topic'), query.get('sheet')];
+  if (route.page === 'home') return find ? { ...route, find } : route;
+  return name ? { ...route, topic: { name, ...(/^[1-9]\d{0,5}$/.test(sheet ?? '') && { sheet: Number(sheet) }) } } : route;
+}
+
+function placeAt(pathname: string): Route {
   let parts: string[];
   try {
     parts = pathname.split('/').slice(1).map(decodeURIComponent);
@@ -24,10 +44,17 @@ export function routeOf(pathname: string): Route {
 
 export function addressOf(route: Route): string {
   const encode = (path: string) => path.split('/').map(encodeURIComponent).join('/');
-  if (route.page === 'home') return route.folder === '' ? '/' : `/folder/${encode(route.folder)}`;
+  const withQuery = (address: string, query: Record<string, string>) => (Object.keys(query).length > 0 ? `${address}?${new URLSearchParams(query)}` : address);
+  if (route.page === 'home') return withQuery(route.folder === '' ? '/' : `/folder/${encode(route.folder)}`, route.find ? { find: route.find } : {});
   // Addresses look better without the ending, but it stays where leaving it out would name another file.
   const short = route.path.endsWith(ENDING) ? route.path.slice(0, -ENDING.length) : route.path;
-  return `/map/${encode(isMap(short) ? route.path : short)}`;
+  const { name, sheet } = route.topic ?? {};
+  return withQuery(`/map/${encode(isMap(short) ? route.path : short)}`, { ...(name && { topic: name }), ...(sheet !== undefined && { sheet: String(sheet) }) });
+}
+
+/** Leads to a topic. `name` is what the server calls it. */
+export function topicRoute(path: string, name: string, sheet: number): Route {
+  return { page: 'map', path, topic: { name, ...(isTopicKey(name) && { sheet }) } };
 }
 
 const listeners = new Set<() => void>();
@@ -48,7 +75,8 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useRoute(): Route {
-  return routeOf(useSyncExternalStore(subscribe, () => location.pathname));
+  const [pathname = '', ...search] = useSyncExternalStore(subscribe, () => location.pathname + location.search).split('?');
+  return routeOf(pathname, search.join('?'));
 }
 
 /** 'Work/Plan.xmind' -> 'Plan' */

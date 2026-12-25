@@ -1,8 +1,9 @@
-import { newWorkbook, openXmind, saveXmind } from '@mindmap/core';
+import { newWorkbook, openXmind, saveXmind, simplified, wordsOf } from '@mindmap/core';
 import { Fragment, useEffect, useEffectEvent, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { FormDialog, NameField } from './Dialog.tsx';
 import type { Drafts } from './drafts.ts';
 import { explain, readFile } from './files.ts';
+import { FoundTopics, isLongEnough, useTopicSearch } from './FoundTopics.tsx';
 import { Leftovers } from './Leftovers.tsx';
 import { AppLink, MapCard } from './MapCard.tsx';
 import { Menu, type MenuItem } from './Menu.tsx';
@@ -15,19 +16,28 @@ interface Props {
   drafts: Drafts;
   /** The folder being looked at, or '' for the top. */
   folder: string;
+  /** What to search for, from the address. */
+  find: string;
   onSignedOut: () => void;
 }
+
+/** How long typing has to pause before the maps are searched, in milliseconds. */
+const PAUSE = 250;
 
 type Question =
   | { about: 'new-map' }
   | { about: 'new-folder' }
   | { about: 'rename' | 'move' | 'delete'; path: string; isMap: boolean };
 
-export function Home({ server, drafts, folder, onSignedOut }: Props) {
+export function Home({ server, drafts, folder, find, onSignedOut }: Props) {
   const [library, setLibrary] = useState<Library | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(find);
+  /** The text for which topics are searched. It follows the query after a moment. */
+  const [asked, setAsked] = useState(find.trim());
+  /** Goes up when the page comes back into view. */
+  const [round, setRound] = useState(0);
   const [question, setQuestion] = useState<Question | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastLoad = useRef(0);
@@ -35,12 +45,40 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
 
   useEffect(() => {
     document.title = folder === '' ? 'Maps' : nameOf(folder);
-    setQuery('');
   }, [folder]);
 
+  /** What the address says, as far as this page knows. */
+  const written = useRef(find);
+  /** Not with every letter, because browsers limit how often an address may change. */
+  function writeAddress() {
+    if (query === written.current) return;
+    written.current = query;
+    navigate({ page: 'home', folder, find: query }, { isReplacing: true });
+  }
+  const onPause = useEffectEvent(() => {
+    setAsked(query.trim());
+    writeAddress();
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => onPause(), PAUSE);
+    return () => clearTimeout(timer);
+  }, [query]);
+  useEffect(() => {
+    if (find === written.current) return; // or it was changed by going back, or by a link
+    written.current = find;
+    setQuery(find);
+    setAsked(find.trim());
+  }, [folder, find]);
+
+  function leavesAsSignedOut(error: unknown): boolean {
+    const isSignedOut = error instanceof ServerError && error.problem === 'signed-out';
+    if (isSignedOut) onSignedOut();
+    return isSignedOut;
+  }
+  const answer = useTopicSearch(server, asked, round, leavesAsSignedOut);
+
   function report(error: unknown, name: string) {
-    if (error instanceof ServerError && error.problem === 'signed-out') onSignedOut();
-    else setProblem(explain(error, name));
+    if (!leavesAsSignedOut(error)) setProblem(explain(error, name));
   }
 
   async function load() {
@@ -55,7 +93,11 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
   const loadNow = useEffectEvent(() => void load());
   useEffect(() => {
     loadNow();
-    const onVisible = () => document.visibilityState === 'visible' && loadNow();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      loadNow();
+      setRound(n => n + 1);
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       lastLoad.current++; // whatever is still on its way is no longer wanted
@@ -119,12 +161,16 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
     { label: 'New folder', action: nameFolder },
   ];
 
-  const isSearching = query.trim() !== '';
+  const text = query.trim();
+  const isSearching = text !== '';
+  const topics = isLongEnough(text) ? answer : null;
+  const isLooking = isLongEnough(text) && answer?.text !== text;
+  const isNothingFound = !isLooking && (topics === null || ('found' in topics && topics.found.length === 0));
   const { folders, maps } = isSearching ? search(library, query) : contentsOf(library, folder);
   const now = new Date();
 
   return (
-    <div className="app" onDragOver={event => event.preventDefault()} onDrop={onDrop}>
+    <div className="app" onDragOver={event => event.preventDefault()} onDrop={onDrop} onClickCapture={writeAddress}>
       <header className="bar">
         <h1 className="title">Maps</h1>
         <input
@@ -186,6 +232,7 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
             ))}
           </ul>
         )}
+        {isSearching && maps.length > 0 && <h2 className="heading">Maps</h2>}
         {maps.length > 0 && (
           <ul className="cards" aria-label="Maps">
             {maps.map(map => (
@@ -193,8 +240,16 @@ export function Home({ server, drafts, folder, onSignedOut }: Props) {
             ))}
           </ul>
         )}
-        {library && maps.length === 0 && (isSearching || folders.length === 0) && (
-          <p className="empty">{isSearching ? `No map is called “${query.trim()}”.` : 'No maps here yet. Make a new one, or drop .xmind files here.'}</p>
+        {library && maps.length === 0 && (isSearching ? isNothingFound : folders.length === 0) && (
+          <p className={isSearching ? 'remark' : 'empty'}>
+            {!isSearching ? 'No maps here yet. Make a new one, or drop .xmind files here.' : topics ? `Nothing found for “${text}”.` : `No map is called “${text}”.`}
+          </p>
+        )}
+        {topics && <FoundTopics search={topics} />}
+        {isLooking && (
+          <p className="remark" role="status">
+            Looking into the maps…
+          </p>
         )}
       </main>
       {question && library && (
@@ -342,11 +397,9 @@ function contentsOf(library: Library | null, folder: string): Library {
   };
 }
 
-/** Capitals and accents make no difference. */
-const simplify = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 function search(library: Library | null, query: string): Library {
-  const wanted = simplify(query.trim());
-  const maps = (library?.maps ?? []).filter(map => simplify(nameOf(map.path)).includes(wanted));
+  const words = wordsOf(query);
+  const isFound = ({ path }: MapInfo) => words.length > 0 && words.every(word => simplified(nameOf(path)).includes(word));
+  const maps = (library?.maps ?? []).filter(isFound);
   return { folders: [], maps: maps.sort(newestFirst) };
 }

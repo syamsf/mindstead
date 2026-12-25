@@ -1,11 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openXmind } from '@mindmap/core';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
 import { describeTime } from '../src/MapCard.tsx';
-import type { FakeServer } from './fakeServer.ts';
-import { fileOf, start } from './helpers.tsx';
+import { fakeServer, type FakeServer } from './fakeServer.ts';
+import { fileOf, start, startWith, t } from './helpers.tsx';
 
 const user = userEvent.setup();
 const map = buildXmind([{ rootTopic: { title: 'root' } }]);
@@ -50,7 +50,8 @@ test('finds maps in every folder, whatever the capitals and accents', async () =
   expect(cards()).toEqual(['cafe 2', 'Café']);
   expect(screen.getByText(/Work ·/)).toBeVisible();
   await user.type(screen.getByRole('searchbox'), 'x');
-  expect(screen.getByText('No map is called “CAFEx”.')).toBeVisible();
+  expect(screen.queryByText(/^Nothing found/)).toBeNull(); // not before the maps have been looked into
+  expect(await screen.findByText('Nothing found for “CAFEx”.')).toBeVisible();
   await user.clear(screen.getByRole('searchbox'));
   expect(cards()).toEqual(['Tea', 'Café']);
 });
@@ -187,4 +188,102 @@ test('says when a name is too long', async () => {
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'é'.repeat(128) } });
   await user.type(screen.getByLabelText('Name'), '{Enter}');
   expect(await screen.findByRole('alert')).toHaveTextContent(/^This name is too long\.$/);
+});
+
+const search = () => screen.getByRole<HTMLInputElement>('searchbox');
+const garden = buildXmind([
+  { title: 'Plan', rootTopic: { title: 'Garden' } },
+  { title: 'Beds', rootTopic: t('Garden', t('Beds', { ...t('Site', { id: 'x', title: 'Near Berlin' } as never), id: 's' })) },
+]);
+const offers = buildXmind([{ rootTopic: t('Offers', { title: 'M\u00fcller', notes: { plain: { content: 'They moved to Berlin in May.' } } }, { title: 'Meier', labels: ['Berlin'] }) }]);
+const results = () => within(screen.getByRole('list', { name: 'Topics' }));
+
+test('topics are shown beneath the maps', async () => {
+  start({ 'Berlin trip.xmind': map, 'Garden.xmind': garden, 'Work/Offers.xmind': offers });
+  await user.type(await screen.findByRole('searchbox'), 'berlin');
+  expect(cards()).toEqual(['Berlin trip']); // at once
+  expect(screen.queryByRole('list', { name: 'Topics' })).toBeNull();
+  await screen.findByRole('list', { name: 'Topics' });
+  const links = results().getAllByRole('link');
+  expect(links.map(link => link.getAttribute('href'))).toEqual(['/map/Garden?topic=x', '/map/Work/Offers?topic=r.1&sheet=1', '/map/Work/Offers?topic=r.0&sheet=1']);
+  expect(links.map(link => link.textContent)).toEqual(['Near Berlin' + 'Garden \u203a Beds \u203a Beds \u203a Site', 'Meier' + 'Work/Offers' + 'Label: Berlin', 'M\u00fcller' + 'Work/Offers' + 'In the note: \u201cThey moved to Berlin in May.\u201d']);
+});
+
+test('the maps are searched once typing pauses, and from two characters on', async () => {
+  const server = start({ 'Garden.xmind': garden });
+  await user.type(await screen.findByRole('searchbox'), 'b');
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await user.type(search(), 'erlin');
+  await screen.findByRole('list', { name: 'Topics' });
+  expect(server.calls.filter(call => call.startsWith('search'))).toEqual(['search berlin']);
+  await user.clear(search());
+  expect(screen.queryByRole('list', { name: 'Topics' })).toBeNull();
+});
+
+test('an older answer never replaces a newer one', async () => {
+  const server = fakeServer({ 'Garden.xmind': garden });
+  const now = server.search;
+  let answerFirst = () => {};
+  server.search = async text => {
+    const answer = await now(text);
+    if (text === 'site') await new Promise<void>(resolve => (answerFirst = resolve));
+    return answer;
+  };
+  startWith(server);
+  await user.type(await screen.findByRole('searchbox'), 'site');
+  await waitFor(() => expect(server.calls).toContain('search site'));
+  await user.clear(search());
+  await user.type(search(), 'berlin');
+  await screen.findByRole('list', { name: 'Topics' });
+  answerFirst();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(results().getAllByRole('link')).toHaveLength(1);
+  expect(results().getByRole('link', { name: /Near Berlin/ })).toBeVisible();
+});
+
+test('the address keeps the search, so that going back leads to it', async () => {
+  start({ 'Berlin trip.xmind': map, 'Work/Garden.xmind': garden });
+  await user.click(await screen.findByRole('link', { name: 'Work' }));
+  const entries = history.length;
+  await user.type(search(), 'berlin');
+  await waitFor(() => expect(location.pathname + location.search).toBe('/folder/Work?find=berlin'));
+  expect(history.length).toBe(entries);
+  await user.type(search(), ' trip');
+  await user.click(screen.getByRole('link', { name: /^Berlin trip/ })); // before the pause is over
+  expect(location.pathname).toBe('/map/Berlin%20trip');
+  history.back();
+  await waitFor(() => expect(search()).toHaveValue('berlin trip'));
+  expect(location.search).toBe('?find=berlin+trip');
+  await waitFor(() => expect(cards()).toEqual(['Berlin trip']));
+  history.back();
+  await waitFor(() => expect(search()).toHaveValue(''));
+});
+
+test('says what is missing from the results', async () => {
+  const many = buildXmind([{ rootTopic: t('root', ...Array.from({ length: 60 }, (_, i) => t(`many ${i}`))) }]);
+  const server = start({ 'Many.xmind': many, 'Work/Broken.xmind': new Uint8Array([1, 2, 3]) });
+  await user.type(await screen.findByRole('searchbox'), 'many');
+  await screen.findByRole('list', { name: 'Topics' });
+  expect(results().getAllByRole('link')).toHaveLength(50);
+  expect(screen.getByText('There are more. Type another word to find them.')).toBeVisible();
+  expect(screen.getByText('These maps could not be read: Work/Broken')).toBeVisible();
+  server.trouble = 'offline';
+  await user.type(search(), ' 1');
+  expect(await screen.findByText(/^The topics could not be searched\. The server cannot be reached/)).toBeVisible();
+  await user.clear(search());
+  await user.type(search(), 'many');
+  expect(cards()).toEqual(['Many']);
+  server.trouble = 'signed-out';
+  await user.type(search(), ' 2');
+  expect(await screen.findByLabelText('Password')).toBeVisible();
+});
+
+test('a search is done again when the page comes back into view', async () => {
+  const server = start({ 'Garden.xmind': garden }, { page: 'home', folder: '', find: 'berlin' });
+  expect(await screen.findByRole('list', { name: 'Topics' })).toBeVisible();
+  expect(search()).toHaveValue('berlin');
+  server.put('Garden.xmind', map);
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  fireEvent(document, new Event('visibilitychange'));
+  expect(await screen.findByText('Nothing found for \u201cberlin\u201d.')).toBeVisible();
 });
