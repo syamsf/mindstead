@@ -205,15 +205,20 @@ test('what an agent changes appears in the open map, which stays where it is', a
   await topic(page, 'a').click();
   await page.mouse.move(600, 300);
   await page.keyboard.down('Control');
+  const viewNow = () => page.getByRole('tree').getAttribute('transform');
+  const before = (await viewNow())!;
   await page.mouse.wheel(0, -30);
+  await expect.poll(viewNow).not.toBe(before); // a wheel can turn before the page hears of it
   await page.keyboard.up('Control');
+  const zoomed = (await viewNow())!;
   await page.mouse.wheel(40, 25);
-  const view = await page.getByRole('tree').getAttribute('transform');
+  await expect.poll(viewNow).not.toBe(zoomed);
+  const view = (await viewNow())!;
   const center = await centerOf(page, 'root');
   await addAsAgent(own, 'from the agent');
   await expect(topic(page, 'from the agent')).toBeVisible({ timeout: 5000 });
   await expect(page.getByRole('status')).toHaveText('Updated to the latest version.');
-  expect(await page.getByRole('tree').getAttribute('transform')).toBe(view);
+  expect(await viewNow()).toBe(view);
   expect(await centerOf(page, 'root')).toEqual(center);
   expect(await selected(page)).toEqual(['a']);
 
