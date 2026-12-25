@@ -23,3 +23,17 @@ test('saving twice gives identical bytes', () => {
   const wb = openXmind(fixture('xmind-2026'));
   expect(saveXmind(wb)).toEqual(saveXmind(wb));
 });
+
+test('saves after the time zone was set to one further west', () => {
+  const { TZ } = process.env;
+  try {
+    const bytes = ['Asia/Tokyo', 'Pacific/Pago_Pago'].map(zone => {
+      process.env.TZ = zone;
+      return saveXmind({ sheets: [{ rootTopic: { title: 'x' } }], entries: {} });
+    });
+    expect(bytes[1]).toEqual(bytes[0]);
+  } finally {
+    if (TZ === undefined) delete process.env.TZ;
+    else process.env.TZ = TZ;
+  }
+});

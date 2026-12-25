@@ -89,7 +89,7 @@ export const TOOLS = {
     description:
       'Makes a list of changes to one sheet of a mind map, in order, all of them or none. Read the map first. Names of topics mean the map as you read it, whatever earlier changes in the list do. ' +
       'The center can only be set. Topics of summaries and callouts cannot be moved or deleted by themselves. Boundaries, summaries and relationships go when the topics they belong to go, and the answer says so. ' +
-      `The answer has the new version, so you can go on without reading again. The app keeps a copy of the map from before. ${looks} ${markers}`,
+      `The answer has the new version, so you can go on without reading again, unless it says that names have changed. The app keeps a copy of the map from before. ${looks} ${markers}`,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     inputSchema: z.strictObject({ path, version: z.string().describe('The version you read'), sheet, changes: z.array(change) }),
   },

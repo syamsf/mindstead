@@ -236,3 +236,26 @@ test('a large list of topics can be sent at once', async () => {
   const { text, isError } = await call('create_map', { path: 'Large', title: 'Large', topics });
   expect([isError, text.length < 41_000]).toEqual([false, true]);
 });
+
+test('names that are positions are never used after they have moved on', async () => {
+  const { root, call, versionIn, sheetOf } = await connected();
+  const titlesIn = (path: string) => sheetOf(path).rootTopic.children!.attached!.map(({ title }) => title);
+  const plain = ['one', 'two', 'three', 'four'].map(title => ({ title }));
+  const twice = ['one', 'two', 'three'].map((title, i) => ({ title, id: i < 2 ? 'same' : 'other' }));
+  for (const [name, attached] of Object.entries({ Plain: plain, Twice: twice })) {
+    writeFileSync(join(root, `${name}.xmind`), buildXmind([{ rootTopic: { title: 'x', children: { attached } } }]));
+    const read = versionIn((await call('read_map', { path: name })).text);
+    const titled = await call('change_map', { path: name, version: read, changes: [{ do: 'set', topics: ['r.1'], title: 'TWO' }] });
+    const { text, isError } = await call('change_map', { path: name, version: versionIn(titled.text), changes: [{ do: 'delete', topics: ['r.0'] }] });
+    expect(isError).toBe(false);
+    expect(text).toMatch(/^Done\.[^]*read the map again/i);
+    expect(text).not.toContain('version:'); // so that nothing can be changed before that
+    const again = await call('change_map', { path: name, version: versionIn(titled.text), changes: [{ do: 'delete', topics: ['r.1'] }] });
+    expect(again).toMatchObject({ isError: true, text: expect.stringMatching(/read it again/i) });
+    expect(titlesIn(`${name}.xmind`)[0]).toBe('TWO');
+  }
+  // With ids, only the center can be without one, and it stays where it is.
+  writeFileSync(join(root, 'Ids.xmind'), buildXmind([{ rootTopic: { title: 'x', children: { attached: [{ id: 'a', title: 'a' }, { id: 'b', title: 'b' }] } } }]));
+  const version = versionIn((await call('read_map', { path: 'Ids' })).text);
+  expect((await call('change_map', { path: 'Ids', version, changes: [{ do: 'delete', topics: ['a'] }] })).text).toMatch(/^Done\. +version: /);
+});

@@ -38,6 +38,8 @@ export interface Changed {
   added: { name: string; title: string }[];
   /** Boundaries, summaries and relationships that went with topics, although what held them is still there. */
   alsoGone: string[];
+  /** Whether names in the outline read before may mean other topics now, because they are positions. */
+  isRenamed: boolean;
 }
 
 /** All of the changes in order, or an `AgentError` that says which one is not possible. */
@@ -75,6 +77,8 @@ class Editing {
   readonly #refs = new Map<string, number>();
   readonly #added: number[] = [];
   #keys: Map<number, string> | null = null;
+  /** Whether topics were added, moved or deleted, so that others can be in another place. */
+  #hasMoved = false;
 
   constructor(workbook: Workbook, sheetIndex: number) {
     this.#before = workbook;
@@ -97,11 +101,13 @@ class Editing {
   #take(edit: Edit | null, movesTopics = false): void {
     if (!edit) return;
     this.#workbook = this.#with(edit.sheet, this.#workbook);
-    if (movesTopics) this.#keys = null;
+    if (!movesTopics) return;
+    this.#keys = null;
+    this.#hasMoved = true;
   }
 
   finish(): Changed {
-    if (this.#workbook === this.#start) return { workbook: this.#before, added: [], alsoGone: [] };
+    if (this.#workbook === this.#start) return { workbook: this.#before, added: [], alsoGone: [], isRenamed: false };
     const strip = <T extends object>(owner: T): T => {
       const { [NUMBER]: _, ...rest } = owner as T & Numbered;
       return rest as T;
@@ -114,7 +120,12 @@ class Editing {
       const key = this.#keyOf(number);
       return key === undefined ? [] : [{ name: names.nameOf(key), title: titleOf(topicAt(clean, key)) }];
     });
-    return { workbook, added, alsoGone: this.#goneAlong() };
+    return { workbook, added, alsoGone: this.#goneAlong(), isRenamed: this.#hasMoved && this.#usesPositions() };
+  }
+
+  /** Whether a topic had to be named by its position. The center does not count, because it always stays there. */
+  #usesPositions(): boolean {
+    return topicsIn(this.#before.sheets[this.#sheetIndex]!).some(([key]) => key !== 'r' && this.#names.nameOf(key) === key);
   }
 
   /* ---------- finding topics ---------- */

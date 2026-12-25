@@ -495,3 +495,25 @@ test('a topic that a newer version hides in a folded one is not selected any mor
   await pause(3000);
   expect([titles(), selected()]).toEqual([['root one', 'a'], []]);
 });
+
+test.each([
+  ['a file', 'Files to attach', 'change'],
+  ['a file, and then none', 'Files to attach', 'cancel'],
+  ['a color', 'Other color', 'change'],
+  ['a color, until something else is pressed', 'Other color', 'pointerdown'],
+])('a newer version waits while the browser lets the person choose %s', async (_, label, end) => {
+  const server = fakeServer({ [path]: withIds({ one: [i('a'), i('b'), i('c')] }) });
+  const { user } = await setUp(fakeDrafts(), server);
+  await user.click(topic('b'));
+  const input = screen.getByLabelText(label);
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false); // the window of the picker has it
+  act(() => input.click());
+  server.put(path, withIds({ one: [i('b'), i('c')] }));
+  await pause(9000);
+  expect(titles()).toEqual(['root one', 'a', 'b', 'c']);
+  expect(input.isConnected).toBe(true);
+  if (end === 'pointerdown') await user.click(screen.getByText('Saved'));
+  else act(() => void input.dispatchEvent(new Event(end, { bubbles: true })));
+  await pause(3000);
+  expect(titles()).toEqual(['root one', 'b', 'c']);
+});

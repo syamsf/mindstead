@@ -186,9 +186,26 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     };
   }, []);
 
+  /** The field whose picker the browser may be showing, in a window of its own. What is chosen there is meant for the topics selected now. */
+  const picking = useRef<Element | null>(null);
+  useEffect(() => {
+    const onClick = ({ target }: Event) => {
+      if ((target as Element).matches?.('input[type="file"], input[type="color"]')) picking.current = target as Element;
+    };
+    const onEnd = () => void (picking.current = null);
+    // Not every browser tells when a picker closes and nothing was chosen, but the next press or key shows it.
+    const ends = ['change', 'cancel', 'pointerdown', 'keydown'];
+    window.addEventListener('click', onClick, { capture: true });
+    for (const name of ends) window.addEventListener(name, onEnd, { capture: true });
+    return () => {
+      window.removeEventListener('click', onClick, { capture: true });
+      for (const name of ends) window.removeEventListener(name, onEnd, { capture: true });
+    };
+  }, []);
+
   useImperativeHandle(ref, () => ({
     isBusy() {
-      if (draft !== null || linking !== null || relating !== null || dropKey !== null || isExporting || pressed.current.size > 0) return true;
+      if (draft !== null || linking !== null || relating !== null || dropKey !== null || isExporting || pressed.current.size > 0 || picking.current?.isConnected) return true;
       return document.querySelector('dialog[open], [role="menu"]') !== null || isEntering(field.current!);
     },
     take(newer) {

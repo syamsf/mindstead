@@ -227,9 +227,10 @@ function createTools(store: Store) {
         }),
       );
       if (next === version) return `Nothing had to be changed.   version: ${next}`;
-      const { added, alsoGone } = result;
+      const { added, alsoGone, isRenamed } = result;
       return [
-        `Done.   version: ${next}`,
+        // Without the version, nothing can be changed by names that mean other topics now.
+        isRenamed ? 'Done. Topics named by position, such as "r.0", have other names now. Read the map again before you change more.' : `Done.   version: ${next}`,
         ...(added.length > 0 ? ['Added:', ...withinLimit(added.map(({ name, title }) => `[${name}] ${shortened(title)}`), 'topics. Read the map to see them')] : []),
         ...(alsoGone.length > 0 ? [`These went along: ${withinLimit(alsoGone, 'things', MAX_ANSWER / 8).join(', ')}`] : []),
       ].join('\n');

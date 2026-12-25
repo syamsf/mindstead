@@ -245,3 +245,21 @@ test('what an agent changes waits for the end of a drag', async ({ page, own }) 
   await expect(topic(page, 'from the agent')).toBeVisible({ timeout: 5000 });
   expect(onDisk(own)).toEqual(['a', 'b', 'from the agent']);
 });
+
+test('a file being chosen still goes to its topic when an agent changes the map meanwhile', async ({ page, own }) => {
+  writeFileSync(join(own.folder, 'Plan.xmind'), mapOf('a', 'b', 'c'));
+  await signIn(page, own);
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await topic(page, 'b').click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Attach files…' }).click()]);
+  await addAsAgent(own, 'from the agent');
+  await page.waitForTimeout(4000);
+  expect(await titles(page)).toEqual(['root', 'a', 'b', 'c']);
+  await chooser.setFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  // Now both have changed the map, so the app asks. Nothing of either is lost.
+  await page.getByRole('button', { name: 'Save mine as a copy' }).click();
+  await expect(page.getByRole('heading', { name: 'Plan (my changes)' })).toBeVisible();
+  const mine = openXmind(readFileSync(join(own.folder, 'Plan (my changes).xmind'))).sheets[0]!.rootTopic.children!.attached!;
+  expect(mine.map(({ title, children }) => [title, children?.attached?.map(child => child.title)])).toEqual([['a', undefined], ['b', ['list.txt']], ['c', undefined]]);
+  expect(onDisk(own)).toEqual(['a', 'b', 'c', 'from the agent']);
+});

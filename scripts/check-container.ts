@@ -67,7 +67,7 @@ try {
   assert.match(refused.stderr, /MINDMAP_TIME_ZONE/);
   step('asks for a time zone when there is a key for agents');
 
-  docker('run', '--detach', '--name', name, '--health-interval', '1s', ...restrictions, ...settings, ...agentKey, '--env', 'MINDMAP_TIME_ZONE=Asia/Jakarta', name);
+  docker('run', '--detach', '--name', name, '--health-interval', '1s', ...restrictions, ...settings, ...agentKey, '--env', 'MINDMAP_TIME_ZONE=America/New_York', name);
   await untilHealthy();
   const agent = new Client({ name: 'check', version: '1' });
   const requestInit = { headers: { Authorization: `Bearer ${key}` } };
@@ -77,9 +77,9 @@ try {
   await agent.close();
   assert.ok(!made.isError, JSON.stringify(made.content));
   const [build] = openXmind(new Uint8Array(readFileSync(join(folder, 'From an agent.xmind')))).sheets[0]!.rootTopic.children!.attached!;
-  // Midnight in Jakarta is 17:00 of the day before in UTC, and a task is due at the last second of its day.
-  assert.match(JSON.stringify(build), new RegExp(`${Date.UTC(2027, 1, 28, 17)}.*${Date.UTC(2027, 2, 5, 16, 59, 59)}`));
-  step('lets an agent make a map, with days as they are in Jakarta');
+  // Midnight in New York is 5:00 in UTC, and a task is due at the last second of its day.
+  assert.match(JSON.stringify(build), new RegExp(`${Date.UTC(2027, 2, 1, 5)}.*${Date.UTC(2027, 2, 6, 4, 59, 59)}`));
+  step('lets an agent make a map, with days as they are in New York, west of the zone of the container');
 
   const start = Date.now();
   docker('stop', name);
