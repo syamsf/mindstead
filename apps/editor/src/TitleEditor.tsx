@@ -36,6 +36,8 @@ interface Props {
 /** Between the text and icons or a card beside it, in pixels of the map. */
 const CLEAR = 2;
 
+const LINE_END = /^\r?\n$/;
+
 /** On a touch screen the keyboard should come up for typing only, not for every selected topic. */
 export const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?.('(pointer: coarse)').matches;
 
@@ -61,7 +63,8 @@ export function TitleEditor({ ref, titled, viewport, place, measure, background,
   // On phones, keys can arrive as nothing but what they are about to do to the text. React has no event for that.
   const onBeforeInput = useEffectEvent((event: InputEvent) => {
     if (!onLine || !isTyping || event.isComposing) return;
-    const isEnter = event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph';
+    // Some keyboards write a line end as if it was a letter.
+    const isEnter = event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph' || (event.inputType === 'insertText' && LINE_END.test(event.data ?? ''));
     const step = isEnter && !isLineBreak.current ? 'next' : event.inputType === 'deleteContentBackward' && own.current!.value === '' ? 'back' : null;
     if (!step) return;
     event.preventDefault();
@@ -73,6 +76,15 @@ export function TitleEditor({ ref, titled, viewport, place, measure, background,
     field.addEventListener('beforeinput', listener);
     return () => field.removeEventListener('beforeinput', listener);
   }, []);
+
+  /** An input method can end a word and its line at once. By then the line end is in the text, just before the cursor. */
+  function onWord(field: HTMLTextAreaElement, word: string) {
+    if (!onLine || !word.endsWith('\n')) return;
+    const end = field.selectionEnd;
+    if (field.value[end - 1] !== '\n') return;
+    field.setRangeText('', end - 1, end, 'end');
+    onLine('next');
+  }
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Shift') isShiftHeld.current = true;
@@ -127,6 +139,7 @@ export function TitleEditor({ ref, titled, viewport, place, measure, background,
       onCompositionEnd={event => {
         if (isStartedByMethod.current && event.currentTarget.value === '') onCancel();
         isStartedByMethod.current = false;
+        onWord(event.currentTarget, event.data);
       }}
       onInput={event => {
         if (isTyping || event.currentTarget.value !== '') onDraft(event.currentTarget.value);

@@ -115,6 +115,32 @@ test.describe('typing on a phone', () => {
     await expect.poll(() => levels(openXmind(new Uint8Array(readFileSync(file))).sheets[0]!.rootTopic)).toEqual(wanted);
   });
 
+  test('a line end written like a letter starts the next line too', async ({ page, own, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chrome can imitate an input method');
+    const file = join(own.folder, 'List.xmind');
+    writeFileSync(file, built([{ title: 'Sheet', rootTopic: t('Shopping') }]).buffer);
+    await signIn(page, own);
+    await page.goto(`${own.url}/map/List`);
+    await outline(page).tap();
+    await press(page, '+Topic');
+    const cdp = await page.context().newCDPSession(page);
+    const write = (text: string) => cdp.send('Input.insertText', { text });
+    const compose = (text: string) => cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await write('Fruit');
+    await write('\n');
+    await compose('Bre');
+    await compose('Bread');
+    await write('Bread');
+    await write('\n');
+    await compose('Mil');
+    await write('Milk\n'); // the word and the line end at once
+    await compose('Tea');
+    await write('Tea');
+    await press(page, 'Done');
+    const wanted = ['Shopping', ' Fruit', ' Bread', ' Milk', ' Tea'];
+    await expect.poll(() => levels(openXmind(new Uint8Array(readFileSync(file))).sheets[0]!.rootTopic)).toEqual(wanted);
+  });
+
   for (const height of [300, 240])
     test(`the line being typed stays above the buttons in a height of ${height}`, async ({ page }) => {
       await openMap(page, t('root', ...Array.from({ length: 30 }, (_, i) => t(`topic ${i}`))));

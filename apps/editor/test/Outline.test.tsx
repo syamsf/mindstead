@@ -206,8 +206,8 @@ test('files go to the line they are dropped on', async () => {
 const isTyping = () => field().dataset.typing === 'true';
 const undo = () => button('Undo');
 /** jsdom has no input methods, so this is what a phone's keyboard sends. */
-const beforeInput = (inputType: string, isComposing = false) => {
-  const event = new InputEvent('beforeinput', { inputType, isComposing, bubbles: true, cancelable: true });
+const beforeInput = (inputType: string, isComposing = false, data: string | null = null) => {
+  const event = new InputEvent('beforeinput', { inputType, isComposing, data, bubbles: true, cancelable: true });
   act(() => void field().dispatchEvent(event));
   return event.defaultPrevented;
 };
@@ -316,6 +316,10 @@ test('Enter from the keyboard of a phone starts the next topic, and is no part o
   expect(beforeInput('deleteContentBackward')).toBe(true);
   expect([outline().at(-1), field().value]).toEqual(['  c', 'c']);
   expect(beforeInput('deleteContentBackward')).toBe(false);
+  // Some keyboards write a line end as if it was a letter.
+  expect(beforeInput('insertText', false, 'x')).toBe(false);
+  expect(beforeInput('insertText', false, '\n')).toBe(true);
+  expect(outline().slice(-2)).toEqual(['  c', '  ']);
 });
 
 test('Shift+Enter adds a line to the title', async () => {
