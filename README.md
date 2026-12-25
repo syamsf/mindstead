@@ -1,6 +1,8 @@
-# Mindmap
+# Mindstead
 
-A self-hosted mind map editor for one person. It uses XMind's `.xmind` files as its own format, so maps can move between the two apps.
+A self-hosted mind map editor that works with `.xmind` files. It is made for one person, and uses XMind's files as its own format, so maps can move between the two apps.
+
+Mindstead is an independent project. It is not made, supported or approved by XMind, whose name belongs to its owner.
 
 It runs in one container on your own server, behind a password. The maps are ordinary `.xmind` files in a folder.
 
@@ -159,7 +161,13 @@ Click a covered topic to go on from there. A review changes nothing in the map, 
 
 Needs Docker with Compose.
 
-1. Copy this project to the server and go into its folder.
+1. Get this project onto the server, and go into its folder:
+
+   ```sh
+   git clone https://github.com/syamsf/mindstead.git
+   cd mindstead
+   ```
+
 2. Write your password into a file called `.env`. The quotes allow characters such as `$` and `#`:
 
    ```sh
@@ -302,4 +310,6 @@ npm run validate    # XMind's own validator; needs the `xmind` command and an XM
 - `apps/server`: keeps the maps in their folder and answers the web page.
 - `apps/editor`: the web page.
 
-The sample maps in `packages/core/test/fixtures` come from another project; see `ATTRIBUTION.md` there.
+## License
+
+[MIT](LICENSE). The sample maps in `packages/core/test/fixtures` come from another project; see `ATTRIBUTION.md` there. Some icons are from Lucide; its license is in `packages/core/src/scene/lucide.ts`.

@@ -18,7 +18,7 @@ export function newWorkbook(title: string): Workbook {
       },
     ],
     entries: {
-      'metadata.json': json({ dataStructureVersion: '2', layoutEngineVersion: '3', creator: { name: 'Mindmap', version: '1' } }),
+      'metadata.json': json({ dataStructureVersion: '2', layoutEngineVersion: '3', creator: { name: 'Mindstead', version: '1' } }),
       'manifest.json': json({ 'file-entries': { 'content.json': {}, 'metadata.json': {} } }),
     },
   };

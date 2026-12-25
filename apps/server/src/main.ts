@@ -34,7 +34,7 @@ try {
 const server = createServer({ requestTimeout: 3_600_000 }, app);
 server.on('error', error => giveUp(`Cannot listen on port ${port}: ${error.message}`));
 server.listen(port, () => {
-  console.log(`Mindmap is running on port ${(server.address() as AddressInfo).port}. The maps are in ${maps}.`);
+  console.log(`Mindstead is running on port ${(server.address() as AddressInfo).port}. The maps are in ${maps}.`);
   if (agentKey !== null) console.log(`AI agents can connect at /mcp. The time zone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`);
 });
 

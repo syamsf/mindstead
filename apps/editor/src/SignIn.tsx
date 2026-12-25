@@ -9,7 +9,7 @@ interface Props {
 export function SignInPage(props: Props) {
   return (
     <main className="sign-in">
-      <h1>Mindmap</h1>
+      <h1>Mindstead</h1>
       <SignInForm {...props} />
     </main>
   );

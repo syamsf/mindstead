@@ -290,7 +290,7 @@ test('the app has what a phone needs to put it on the home screen', async ({ pag
   const manifest = await load(await linked('manifest'));
   expect(manifest.type).toBe('application/manifest+json');
   const { icons, ...rest } = JSON.parse(manifest.body.toString());
-  expect(rest).toMatchObject({ name: 'Mindmap', short_name: 'Mindmap', display: 'standalone', start_url: '/', scope: '/' });
+  expect(rest).toMatchObject({ name: 'Mindstead', short_name: 'Mindstead', display: 'standalone', start_url: '/', scope: '/' });
   for (const icon of icons) expect(await sizeOf(icon.src), icon.src).toBe(icon.sizes);
   const plain = icons.filter((icon: { purpose?: string }) => icon.purpose !== 'maskable');
   expect(plain.map((icon: { sizes: string }) => icon.sizes)).toEqual(['192x192', '512x512']);

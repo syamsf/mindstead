@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Mindmap",
-  "short_name": "Mindmap",
+  "name": "Mindstead",
+  "short_name": "Mindstead",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
