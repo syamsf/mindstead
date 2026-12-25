@@ -7,9 +7,12 @@ import { readBody, Refusal } from './http.ts';
 import { createLibrary } from './library.ts';
 import { createSessions, SESSION_DAYS } from './session.ts';
 import { StoreError, type Store, type StoreErrorCode } from './store.ts';
+import { tick, tickFrom } from './tick.ts';
 
 const MAX_MAP_BYTES = 1024 ** 3;
 const MAX_JSON_BYTES = 10_000;
+/** A tick names the topic by its whole title. */
+const MAX_TICK_BYTES = 1_000_000;
 const MOST_FOUND = 50;
 const COOKIE = 'mindmap_session';
 const FOR_GOOD = 'max-age=31536000, immutable';
@@ -79,6 +82,10 @@ export function createApp({ store, password, agentKey, assets, now = () => new D
         const { found, skipped } = await library.search(url.searchParams.get('text') ?? '');
         return json(res, { found: found.slice(0, MOST_FOUND), hasMore: found.length > MOST_FOUND, skipped });
       }
+      case 'GET /api/tasks':
+        return json(res, await library.tasks());
+      case 'POST /api/task':
+        return json(res, await tick(store, tickFrom(await readObject(req, MAX_TICK_BYTES))));
       case 'GET /api/map':
       case 'HEAD /api/map': {
         // Open maps ask for the version every few seconds.
@@ -193,16 +200,18 @@ function cookieIn(req: IncomingMessage): string {
   return cookies.find(cookie => cookie.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? '';
 }
 
-/** Reads a JSON object in which each of these fields is a text. */
-async function readJson<K extends string>(req: IncomingMessage, ...fields: K[]): Promise<Record<K, string>> {
-  const body = await readBody(req, MAX_JSON_BYTES);
-  let value: unknown;
+async function readObject(req: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
+  const body = await readBody(req, limit);
   try {
-    value = JSON.parse(new TextDecoder().decode(body));
+    return (JSON.parse(new TextDecoder().decode(body)) ?? {}) as Record<string, unknown>;
   } catch {
     throw new Refusal(400, 'bad-request');
   }
-  const object = (value ?? {}) as Record<string, unknown>;
+}
+
+/** Reads a JSON object in which each of these fields is a text. */
+async function readJson<K extends string>(req: IncomingMessage, ...fields: K[]): Promise<Record<K, string>> {
+  const object = await readObject(req, MAX_JSON_BYTES);
   if (!fields.every(field => typeof object[field] === 'string')) throw new Refusal(400, 'bad-request');
   return object as Record<K, string>;
 }

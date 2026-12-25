@@ -40,6 +40,8 @@ export interface Store {
    * the map from before each time. Nothing is written if `edit` gives back the same bytes, or throws.
    */
   change<T>(path: string, base: string, edit: (bytes: Uint8Array) => { bytes: Uint8Array; result: T }): Promise<{ version: string; result: T }>;
+  /** The same for the owner, on whatever version is there. The copies are those of any other save. */
+  amend<T>(path: string, edit: (bytes: Uint8Array, version: string) => { bytes: Uint8Array; result: T }): Promise<{ version: string; result: T }>;
   /** Adds a map under this name, or with a number added if the name is taken. */
   create(path: string, bytes: Uint8Array): Promise<{ path: string; version: string }>;
   duplicate(path: string): Promise<string>;
@@ -185,6 +187,18 @@ export async function openStore(root: string, now: () => Date = () => new Date()
     return hashOf(bytes);
   }
 
+  /** Without a `base`, any version will do. */
+  const edited = <T>(path: string, base: string | null, edit: (bytes: Uint8Array, version: string) => { bytes: Uint8Array; result: T }, keep: typeof keepVersion) =>
+    oneAtATime(async () => {
+      const found = await findMap(path);
+      const { bytes, version } = await read(path);
+      if (base !== null && version !== base) throw new StoreError('conflict');
+      const { bytes: next, result } = edit(bytes, version);
+      if (next === bytes) return { version, result };
+      if (!isXmind(next)) throw new StoreError('not-a-map');
+      return { version: await replace(path, found, next, version, keep), result };
+    });
+
   return {
     async list() {
       const folders: string[] = [];
@@ -231,16 +245,8 @@ export async function openStore(root: string, now: () => Date = () => new Date()
         return replace(path, found, updated(bytes, update), base);
       }),
 
-    change: (path, base, edit) =>
-      oneAtATime(async () => {
-        const found = await findMap(path);
-        const { bytes, version } = await read(path);
-        if (version !== base) throw new StoreError('conflict');
-        const edited = edit(bytes);
-        if (edited.bytes === bytes) return { version, result: edited.result };
-        if (!isXmind(edited.bytes)) throw new StoreError('not-a-map');
-        return { version: await replace(path, found, edited.bytes, base, keepForAgent), result: edited.result };
-      }),
+    change: (path, base, edit) => edited(path, base, edit, keepForAgent),
+    amend: (path, edit) => edited(path, null, edit, keepVersion),
 
     create: (path, bytes) =>
       oneAtATime(async () => {

@@ -1,13 +1,15 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, request as rawRequest } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
-import { openXmind, updateOf } from '@mindmap/core';
+import { openXmind, updateOf, type Topic } from '@mindmap/core';
 import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
 import { createApp } from '../src/app.ts';
+import type { DueTask } from '../src/library.ts';
 import { openStore } from '../src/store.ts';
 import { mapOf, temporaryFolder } from './helpers.ts';
 
@@ -54,12 +56,13 @@ const CHANGES: [string, string, object | null][] = [
   ['POST', '/api/duplicate', { path: 'Plan.xmind' }],
   ['POST', '/api/folder', { path: 'Work' }],
   ['POST', '/api/move', { from: 'Plan.xmind', to: 'x.xmind' }],
+  ['POST', '/api/task', { path: 'Plan.xmind' }],
 ];
 
 test('nothing is answered without the password', async () => {
   const { call, signIn, setCookie, getCookie, clock, root, start } = await setUp();
   const refused = async () => {
-    for (const [method, path, body] of [...CHANGES, ['GET', '/api/maps', null], ['GET', at('Plan.xmind'), null], ['HEAD', at('Plan.xmind'), null], ['GET', '/api/thumbnail?path=Plan.xmind', null], ['GET', '/api/x', null]] as const) {
+    for (const [method, path, body] of [...CHANGES, ['GET', '/api/maps', null], ['GET', at('Plan.xmind'), null], ['HEAD', at('Plan.xmind'), null], ['GET', '/api/thumbnail?path=Plan.xmind', null], ['GET', '/api/tasks', null], ['GET', '/api/x', null]] as const) {
       expect((await call(method, path, body)).status, `${method} ${path}`).toBe(401);
     }
   };
@@ -299,4 +302,122 @@ test('topics are found in all maps', async () => {
   const many = (await (await search('MULLER')).json()) as { found: unknown[]; hasMore: boolean };
   expect([many.found.length, many.hasMore]).toEqual([50, true]);
   for (const text of ['', ' ']) expect(await (await search(text)).json()).toMatchObject({ found: [], hasMore: false });
+});
+
+const DUE = Date.UTC(2027, 2, 14, 17);
+const task = (content: object): Topic => ({ extensions: [{ provider: 'org.xmind.ui.task', content }] });
+const OFFER = { id: 'offer', title: 'Send the offer', ...task({ due: DUE, progress: 0.4, by: 'me' }) };
+const CALL = { title: 'Call', ...task({ status: 'todo' }) };
+
+/** A map with a task that has an id, and one that has none. */
+async function withTasks() {
+  const all = await setUp();
+  const { root, call, signIn } = all;
+  const put = (attached: Topic[], other: Topic[] = []) =>
+    writeFileSync(join(root, 'Plan.xmind'), buildXmind([{ title: 'S', rootTopic: { title: 'Plan', children: { attached } } }, { title: 'T', rootTopic: { title: 'Two', children: { attached: other } } }]));
+  put([OFFER, CALL]);
+  await signIn();
+  const listed = async (): Promise<DueTask[]> => ((await (await call('GET', '/api/tasks')).json()) as { tasks: DueTask[] }).tasks;
+  const tick = async ({ path, version, sheet, name, title, task: from }: DueTask, more: object = {}): Promise<[number, { before: string; version: string }]> => {
+    const to = from.due === undefined ? { ...from, status: 'done' } : { ...from, progress: 1 };
+    const response = await call('POST', '/api/task', { path, version, sheet, name, title, from, to, ...more });
+    return [response.status, (await response.json()) as { before: string; version: string }];
+  };
+  const now = () => new Uint8Array(readFileSync(join(root, 'Plan.xmind')));
+  const topics = (sheet = 0) => openXmind(now()).sheets[sheet]!.rootTopic.children!.attached!;
+  return { ...all, put, listed, tick, now, topics };
+}
+
+test('tasks are listed and ticked off, and can be taken back', async () => {
+  const { root, listed, tick, topics, now } = await withTasks();
+  const before = topics();
+  const [offer, plumber] = await listed();
+  expect([offer, plumber]).toMatchObject([
+    { path: 'Plan.xmind', sheet: 1, sheetTitle: 'S', name: 'offer', title: 'Send the offer', above: ['Plan'], task: { due: DUE, progress: 0.4 } },
+    { name: 'r.1', title: 'Call', task: { status: 'todo' } },
+  ]);
+  const [status, { before: old, version }] = await tick(offer!);
+  expect([status, old]).toEqual([200, offer!.version]);
+  expect(version).toBe(createHash('sha256').update(now()).digest('hex'));
+  expect(topics()[0]).toEqual({ ...OFFER, ...task({ due: DUE, progress: 1, by: 'me' }) });
+  expect((await listed()).map(({ title }) => title)).toEqual(['Call']);
+  expect(readdirSync(join(root, '.mindmap/versions/Plan.xmind'))).toHaveLength(1);
+  expect(existsSync(join(root, '.mindmap/versions/Plan.xmind/agents'))).toBe(false);
+
+  // One without an id has only its place, which another change could have given to another topic.
+  const kept = now();
+  expect(await tick(plumber!)).toEqual([412, { code: 'conflict' }]);
+  expect(now()).toEqual(kept);
+  expect((await tick({ ...plumber!, version }))[0]).toBe(200);
+  expect((await tick(offer!, { from: { due: DUE, progress: 1 }, to: offer!.task }))[0]).toBe(200);
+  expect(topics()).toEqual([before[0], { ...CALL, ...task({ status: 'done' }) }]);
+});
+
+test('ticking keeps what others changed, and two at once are both saved', async () => {
+  const { put, listed, tick, topics } = await withTasks();
+  const other = { id: 'other', title: 'Other', ...task({ status: 'todo' }) };
+  put([OFFER, other]);
+  const [offer, second] = await listed();
+  put([{ title: 'new, by an agent' }, other, OFFER]);
+  const answers = await Promise.all([tick(offer!), tick(second!)]);
+  expect(answers.map(([status]) => status)).toEqual([200, 200]);
+  expect(answers[1]![1].before).toBe(answers[0]![1].version);
+  expect(topics()).toEqual([{ title: 'new, by an agent' }, { ...other, ...task({ status: 'done' }) }, { ...OFFER, ...task({ due: DUE, progress: 1, by: 'me' }) }]);
+});
+
+test('a task that is not what it was is not ticked', async () => {
+  const { root, put, listed, tick, now, call } = await withTasks();
+  const [offer] = await listed();
+  const cases: [string, () => void][] = [
+    ['title', () => put([{ ...OFFER, title: 'Send the bill' }])],
+    ['date', () => put([{ ...OFFER, ...task({ due: DUE + 1, progress: 0.4 }) }])],
+    ['done', () => put([{ ...OFFER, ...task({ due: DUE, progress: 1 }) }])],
+    ['no task', () => put([{ id: 'offer', title: 'Send the offer' }])],
+    ['gone', () => put([CALL])],
+    ['on another sheet', () => put([], [OFFER])],
+  ];
+  for (const [name, change] of cases) {
+    change();
+    const before = now();
+    expect(await tick(offer!), name).toEqual([412, { code: 'conflict' }]);
+    expect(now()).toEqual(before);
+  }
+  writeFileSync(join(root, 'Plan.xmind'), 'PK nothing');
+  expect(await tick(offer!)).toEqual([400, { code: 'not-a-map' }]);
+  await call('DELETE', at('Plan.xmind'));
+  expect(await tick(offer!)).toEqual([404, { code: 'missing' }]);
+});
+
+test('only ticking is possible', async () => {
+  const { listed, tick, now, put } = await withTasks();
+  const [offer] = await listed();
+  const before = now();
+  const from = offer!.task;
+  const wrong: object[] = [
+    { to: { ...from, due: DUE + 1 } },
+    { to: { progress: 1 } },
+    { to: { ...from, start: 5 } },
+    { to: { ...from, progress: 2 } },
+    { to: { ...from, progress: -1 } },
+    { to: { ...from, progress: '1' } },
+    { to: { ...from, status: 'x' } },
+    { to: { ...from, by: 'you' } },
+    { to: null },
+    { from: [] },
+    { from: undefined },
+    { sheet: 0 },
+    { sheet: 1.5 },
+    { sheet: '1' },
+    { name: 5 },
+    { title: null },
+    { version: undefined },
+  ];
+  for (const more of wrong) expect(await tick(offer!, more), JSON.stringify(more)).toEqual([400, { code: 'bad-request' }]);
+  expect(await tick(offer!, { sheet: 9 })).toEqual([412, { code: 'conflict' }]);
+  expect(now()).toEqual(before);
+
+  const title = 'ä'.repeat(100_000);
+  put([{ ...OFFER, title }]);
+  expect((await tick((await listed())[0]!))[0]).toBe(200);
+  expect((await tick(offer!, { title: 'x'.repeat(1_000_000) }))[0]).toBe(413);
 });

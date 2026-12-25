@@ -77,6 +77,40 @@ test('maps that move, go away, or cannot be read', async () => {
   log.mockRestore();
 });
 
+const task = (content: object): Topic => ({ extensions: [{ provider: 'org.xmind.ui.task', content }] });
+
+test('lists the open tasks of every map, wherever the server is', async () => {
+  const due = Date.UTC(2027, 2, 14, 17);
+  const { library, store, read, put } = await setUp({
+    'Work/Trip.xmind': mapWith(t('r', 'Trip'), t('q', 'Hotels', {}, t('h', 'Book', task({ due, progress: 0.4 })), t('i', 'Done', task({ status: 'done' })))),
+    'One.xmind': mapWith(t('o', 'x', {}, { title: 'Call', ...task({ status: 'todo' }) })),
+    'Broken.xmind': 'PK nothing',
+  });
+  const versions = [(await store.versionOf('One.xmind')).version, (await store.versionOf('Work/Trip.xmind')).version];
+  const answers = [];
+  for (const [zone, offset] of [['UTC', 0], ['Asia/Jakarta', -420]] as const) {
+    vi.stubEnv('TZ', zone);
+    expect(new Date(due).getTimezoneOffset()).toBe(offset);
+    answers.push(await library.tasks(), await createLibrary(store).tasks());
+  }
+  vi.unstubAllEnvs();
+  for (const answer of answers) {
+    expect(answer).toEqual({
+      tasks: [
+        { path: 'One.xmind', version: versions[0], sheet: 1, sheetTitle: null, name: 'r.0', title: 'Call', above: ['x'], task: { status: 'todo' } },
+        { path: 'Work/Trip.xmind', version: versions[1], sheet: 2, sheetTitle: 'S2', name: 'h', title: 'Book', above: ['Hotels'], task: { due, progress: 0.4 } },
+      ],
+      skipped: ['Broken.xmind'],
+    });
+  }
+  // What was read for one question is there for the other.
+  const before = read.mock.calls.length;
+  await library.search('x');
+  expect(read).toHaveBeenCalledTimes(before);
+  put('One.xmind', mapWith(t('o', 'x')), 2000);
+  expect((await library.tasks()).tasks.map(({ title }) => title)).toEqual(['Book']);
+});
+
 test('200 maps are searched quickly, and even more so the next time', async () => {
   const topics = (i: number) => Array.from({ length: 100 }, (_, n) => t(`t${n}`, `Topic no${n}x of map${i}x`, { notes: { plain: { content: 'Some words about it. '.repeat(5) } } }));
   const { titles } = await setUp(Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`${i}.xmind`, mapWith(t('r', 'root', {}, ...topics(i)))])));

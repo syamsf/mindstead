@@ -69,10 +69,29 @@ export function shownNote(topic: Topic): string {
   return topic.notesDisplay === 'block' ? plainNote(topic) : '';
 }
 
-export function taskOf(topic: Topic): Task | null {
+/** A task as the file has it, with moments in milliseconds. Whoever reads it turns them into days. */
+export interface TaskContent {
+  status?: string;
+  start?: number;
+  due?: number;
+  duration?: number;
+  progress?: number;
+}
+
+export function taskContentOf(topic: Topic): TaskContent | null {
   const content = objectsIn(topic.extensions).find(extension => extension.provider === TASK_PROVIDER)?.content;
   if (!isObject(content)) return null;
-  const { status, start, due, duration, progress } = content;
+  const { status } = content;
+  const numbers = (['start', 'due', 'duration', 'progress'] as const).filter(field => typeof content[field] === 'number');
+  return { ...(typeof status === 'string' && { status }), ...Object.fromEntries(numbers.map(field => [field, content[field]])) };
+}
+
+export function taskOf(topic: Topic): Task | null {
+  const content = taskContentOf(topic);
+  return content && taskIn(content);
+}
+
+export function taskIn({ status, start, due, duration, progress }: TaskContent): Task | null {
   let [first, last] = [dayAt(start), dayAt(due)];
   const days = typeof duration === 'number' ? Math.max(1, Math.round(duration / DAY_MS)) : NaN;
   // One end can be missing, for example in maps from XMind's command line.

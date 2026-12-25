@@ -459,3 +459,30 @@ test('the version of a file that is still the same is remembered', async () => {
   await store.trash('Plan.xmind');
   await expect(store.versionOf('Plan.xmind')).rejects.toEqual(code('missing'));
 });
+
+test('a change by the owner goes on from whatever is there', async () => {
+  const { store, clock, filesIn, titleIn, leftovers } = await setUp({ 'Plan.xmind': mapOf('0') });
+  const first = (await store.read('Plan.xmind')).version;
+  const seen: string[] = [];
+  const add = (letter: string) => (bytes: Uint8Array, version: string) => {
+    seen.push(version);
+    const before = openXmind(bytes).sheets[0]!.rootTopic.title!;
+    return { bytes: mapOf(before + letter), result: before };
+  };
+  const [one, two] = await Promise.all([store.amend('Plan.xmind', add('a')), store.amend('Plan.xmind', add('b'))]);
+  expect([one.result, two.result, titleIn('Plan.xmind')]).toEqual(['0', '0a', '0ab']);
+  expect(seen).toEqual([first, one.version]);
+  expect(two.version).toBe((await store.read('Plan.xmind')).version);
+  // The copies are those of any other save: one an hour, and none for agents.
+  expect(filesIn('.mindmap/versions/Plan.xmind')).toEqual(['2026-12-23T10-00-00.000Z.xmind']);
+  clock.now = new Date(clock.now.getTime() + 3_600_000);
+  await store.amend('Plan.xmind', add('c'));
+  expect(filesIn('.mindmap/versions/Plan.xmind')).toHaveLength(2);
+
+  const { version } = await store.read('Plan.xmind');
+  expect(await store.amend('Plan.xmind', bytes => ({ bytes, result: 1 }))).toEqual({ version, result: 1 });
+  await expect(store.amend('Plan.xmind', () => { throw new Error('no'); })).rejects.toThrow('no');
+  await expect(store.amend('Plan.xmind', () => ({ bytes: new Uint8Array([1]), result: 0 }))).rejects.toEqual(code('not-a-map'));
+  await expect(store.amend('Gone.xmind', add('x'))).rejects.toEqual(code('missing'));
+  expect([(await store.read('Plan.xmind')).version, leftovers()]).toEqual([version, []]);
+});
