@@ -24,8 +24,8 @@ export function TrashPage({ server, onSignedOut }: Props) {
   const [problem, setProblem] = useState<string | null>(null);
   /** What was put back last. */
   const [back, setBack] = useState<{ from: Trashed; path: string } | null>(null);
-  /** What is to be deleted for good, once that is confirmed. */
-  const [asked, setAsked] = useState<Trashed[] | null>(null);
+  /** What is to be deleted for good, once that is confirmed. The list can be loaded again meanwhile, which changes nothing here. */
+  const [asked, setAsked] = useState<{ all: Trashed[] } | { one: Trashed } | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const lastLoad = useRef(0);
 
@@ -88,14 +88,13 @@ export function TrashPage({ server, onSignedOut }: Props) {
   }
 
   const now = new Date();
-  const [only] = asked ?? [];
   return (
     <div className="app">
       <header className="bar">
         <Pages current="trash" />
         <span className="grow" />
         {trashed && trashed.length > 0 && (
-          <button type="button" onClick={() => setAsked(trashed)}>
+          <button type="button" onClick={() => setAsked({ all: trashed })}>
             Empty trash
           </button>
         )}
@@ -137,21 +136,21 @@ export function TrashPage({ server, onSignedOut }: Props) {
                 <button type="button" disabled={isBusy} onClick={() => void putBack(each)}>
                   Put back
                 </button>
-                <Menu label={`Options for ${nameFor(each)}`} items={[{ label: 'Delete for good', action: () => setAsked([each]) }]} />
+                <Menu label={`Options for ${nameFor(each)}`} items={[{ label: 'Delete for good', action: () => setAsked({ one: each }) }]} />
               </li>
             ))}
           </ul>
         )}
       </main>
-      {asked && only && (
+      {asked && (
         <FormDialog
-          title={asked === trashed ? 'Empty the trash?' : `Delete ${nameFor(only)} for good?`}
+          title={'all' in asked ? 'Empty the trash?' : `Delete ${nameFor(asked.one)} for good?`}
           confirm="Delete for good"
-          onConfirm={() => deleteForGood(asked)}
+          onConfirm={() => deleteForGood('all' in asked ? asked.all : [asked.one])}
           describe={error => explain(error, 'The trash')}
           onCancel={() => setAsked(null)}
         >
-          <p>{asked === trashed ? describeAll(asked) : describeOne(only)}</p>
+          <p>{'all' in asked ? describeAll(asked.all) : describeOne(asked.one)}</p>
         </FormDialog>
       )}
     </div>

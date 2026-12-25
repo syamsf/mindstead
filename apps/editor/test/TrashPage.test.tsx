@@ -83,6 +83,25 @@ test('empties the trash of what was listed, and leaves what came later', async (
   expect(server.calls.filter(call => call.startsWith('delete'))).toEqual(['delete for good t5, t4']);
 });
 
+test('the question stays what it was when the list is loaded again', async () => {
+  const server = await open(['a.xmind', 'b.xmind', 'late.xmind'], ['a.xmind', 'b.xmind']);
+  const comeBack = async () => {
+    const before = server.calls.length;
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(() => expect(lines()).toHaveLength(server.bin.length));
+    expect(server.calls.length).toBeGreaterThan(before);
+  };
+  await user.click(button('Empty trash'));
+  await server.trash('late.xmind');
+  await comeBack();
+  expect(question('Empty the trash?')).toHaveTextContent('2 maps and folders cannot be brought back after that, nor can their earlier versions: b, a');
+  await user.click(button('Cancel'));
+  await deleteForGood('a');
+  await comeBack();
+  await user.click(within(question('Delete a for good?')).getByRole('button', { name: 'Delete for good' }));
+  await waitFor(() => expect(lines().map(([name]) => name)).toEqual(['late', 'b']));
+});
+
 test('names at most ten when emptying', async () => {
   const paths = Array.from({ length: 13 }, (_, i) => `m${i}.xmind`);
   await open(paths, paths);
