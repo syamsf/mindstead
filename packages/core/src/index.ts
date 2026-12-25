@@ -46,3 +46,7 @@ export { dropAt, type Drop } from './layout/drop.ts';
 export { pathToPdf } from './pdf/path.ts';
 export { pdfFile, TEXT_PICTURE, textPictures, type Glyph, type GlyphsOf, type PdfPage, type PdfPicture } from './pdf/draw.ts';
 export { bytesIn, MAX_NAME_BYTES, nameWith } from './xmind/names.ts';
+export { AgentError } from './agent/error.ts';
+export { namesIn, type Names } from './agent/names.ts';
+export { counted, outlineOf, quoted, type OutlineOptions } from './agent/outline.ts';
+export { comparable, findText, type Found } from './agent/search.ts';
