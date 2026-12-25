@@ -84,7 +84,9 @@ test.describe('typing on a phone', () => {
   const press = (page: Page, name: string) => page.locator('.phone-bar').getByRole('button', { name, exact: true }).tap();
   const levels = (topic: Topic, depth = 0): string[] => [' '.repeat(depth) + topic.title, ...(topic.children?.attached ?? []).flatMap(each => levels(each, depth + 1))];
 
-  test('a list is written line by line, and saved', async ({ page, own }) => {
+  test('a list is written line by line, and saved', async ({ page, own, browserName }) => {
+    // The others say they have a mouse, also as a phone, so there is no keyboard to hide.
+    const hides = browserName === 'chromium';
     const file = join(own.folder, 'List.xmind');
     writeFileSync(file, built([{ title: 'Sheet', rootTopic: t('Shopping') }]).buffer);
     await signIn(page, own);
@@ -92,7 +94,7 @@ test.describe('typing on a phone', () => {
     await outline(page).tap();
     await press(page, '+Topic');
     await expect(field(page)).toBeFocused();
-    expect(await field(page).evaluate(each => [getComputedStyle(each).fontSize, (each as HTMLTextAreaElement).inputMode])).toEqual(['16px', 'text']);
+    expect(await field(page).evaluate(each => [getComputedStyle(each).fontSize, (each as HTMLTextAreaElement).inputMode])).toEqual(['16px', hides ? 'text' : '']);
     // The keyboard goes away when the field loses the focus, even for a moment.
     await field(page).evaluate(each => {
       each.addEventListener('blur', () => (each.dataset.left = 'yes'));
@@ -107,7 +109,7 @@ test.describe('typing on a phone', () => {
     expect(await field(page).getAttribute('data-left')).toBeNull();
     await press(page, 'Done');
     await expect(field(page)).toHaveAttribute('data-typing', 'false');
-    expect(await field(page).evaluate(each => (each as HTMLTextAreaElement).inputMode)).toBe('none');
+    expect(await field(page).evaluate(each => (each as HTMLTextAreaElement).inputMode)).toBe(hides ? 'none' : '');
     const wanted = ['Shopping', ' Fruit', '  Apples', '  Pears', ' Bread', ' Milk'];
     expect(await names(page)).toEqual(wanted.map(each => each.trim()));
     await expect.poll(() => levels(openXmind(new Uint8Array(readFileSync(file))).sheets[0]!.rootTopic)).toEqual(wanted);
