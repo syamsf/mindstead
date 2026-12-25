@@ -54,7 +54,7 @@ export function addResources(entries: Files, resources: Files) {
   return { entries: withManifest({ ...entries, ...added }, Object.keys(added)), renamed };
 }
 
-function isSameBytes(a: Uint8Array, b: Uint8Array): boolean {
+export function isSameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a === b || (a.length === b.length && a.every((byte, i) => byte === b[i]));
 }
 

@@ -31,6 +31,7 @@ export { addLabels, removeLabel, setTask, toggleMarker } from './edit/content.ts
 export { branchPalette, resetStyle, setBranchColor, setTopicStyle, type StylePatch } from './edit/style.ts';
 export { dayAt, dayCount, imageOf, labelsOf, markersOf, shiftDay, shownNote, startOf, taskContentOf, taskIn, taskOf, type Day, type Task, type TaskContent } from './topic/content.ts';
 export { cleanAddress, linkOf, listTopics, placeOf, type Link, type ListedTopic } from './topic/links.ts';
+export { compareWorkbooks, type Aspect, type Comparison, type MapChange } from './topic/compare.ts';
 export { outlineRows, type OutlineRow } from './topic/outline.ts';
 export { findIn, simplified, textsOf, wordsOf, type Found, type TopicText } from './topic/search.ts';
 export { changeTask, doneTask, openTasks, type OpenTask } from './topic/tasks.ts';
@@ -38,6 +39,7 @@ export { canonicalMarker, MARKER_GROUPS, markerGroup, markerName, type MarkerGro
 export { FADED, highlight, traitsOn, type Highlight, type Trait } from './scene/highlight.ts';
 export { drawCheck, drawMarker } from './scene/icons.ts';
 export { deleteTopics, moveTopics, shiftTopic, type Place } from './edit/arrange.ts';
+export { putBack, type PutBack } from './edit/putBack.ts';
 export { moveIn, moveOut, waysOf, type Ways } from './edit/nest.ts';
 export { copyTopics, pasteTopics, readTopics, topicsToText, type Clip } from './edit/clip.ts';
 export { addSheet, deleteSheet, duplicateSheet, moveSheet, renameSheet, sheetTitle } from './edit/sheets.ts';

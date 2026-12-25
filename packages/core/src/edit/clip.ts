@@ -83,9 +83,10 @@ export function collectIds(value: unknown, ids = new Set<string>()): Set<string>
   return ids;
 }
 
-/** A copy in which every topic, summary, boundary and relationship has a new id, with references among them kept. */
-export function withNewIds<T>(value: T): T {
-  const newIds = new Map([...collectIds(value)].map(id => [id, newId()]));
+/** A copy in which every topic, summary, boundary and relationship has a new id, or those that need one, with references among them kept. */
+export function withNewIds<T>(value: T, isWanted: (id: string) => boolean = () => true): T {
+  const newIds = new Map([...collectIds(value)].filter(isWanted).map(id => [id, newId()]));
+  if (newIds.size === 0) return value;
 
   function copy(item: unknown, key: string): unknown {
     if (Array.isArray(item)) return item.map(child => copy(child, key));
