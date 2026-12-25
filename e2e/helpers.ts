@@ -127,3 +127,27 @@ export async function closeTab(page: Page) {
   await expect.poll(wouldAsk).toBe(false);
   await page.close();
 }
+
+/** What a finger could not use on this page. Lists that scroll by themselves can have more than fits. */
+export const troubles = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const root = document.documentElement;
+    const [width, height] = [window.innerWidth, window.innerHeight];
+    if (Math.max(root.scrollWidth, document.body.scrollWidth) > width) found.push(`the page is ${root.scrollWidth} wide`);
+    for (const each of document.querySelectorAll<HTMLElement>('dialog, .panel, .home, .app')) if (each.scrollWidth > each.clientWidth + 1) found.push(`${each.className || each.tagName} scrolls sideways`);
+    const scope = document.querySelector('dialog[open]') ?? document;
+    for (const element of scope.querySelectorAll<HTMLElement>('button, .button, select, input, textarea, [contenteditable]')) {
+      const box = element.getBoundingClientRect();
+      const name = `${element.tagName} “${element.getAttribute('aria-label') ?? element.textContent}”`;
+      if (box.width === 0 || element.classList.contains('visually-hidden')) continue;
+      const isTouched = element.matches('button, .button, select');
+      if (isTouched && (box.height < 43.9 || box.width < 43.9)) found.push(`${name} is ${Math.round(box.width)} x ${Math.round(box.height)}`);
+      if (element.matches('[type="checkbox"], [type="radio"]') && element.closest('label')!.getBoundingClientRect().height < 43.9) found.push(`${name} has a low label`);
+      if (!element.matches('button, .button, [type="checkbox"], [type="radio"], [type="color"], [type="file"]') && parseFloat(getComputedStyle(element).fontSize) < 16) found.push(`${name} has small text`);
+      const isListed = element.closest('.panel, .tabs, .home, .picker, .menu, .outline, dialog') !== null;
+      const isOut = box.left < -1 || box.right > width + 1 || (!isListed && (box.top < -1 || box.bottom > height + 1));
+      if (isTouched && isOut && !element.closest('.tabs')) found.push(`${name} is out of view`);
+    }
+    return found;
+  });

@@ -243,18 +243,20 @@ export function flagBox({ box, size, flags }: Pick<SceneNode, 'box' | 'size' | '
 
 function drawFlags(node: SceneNode): Drawn[] {
   const { style, flags } = node;
-  return flags.map((flag): Drawn => ({
+  return flags.map(flag => drawFlag(flag, flagBox(node, flag)!, style.textColor));
+}
+
+/** The icon for something a topic has, with its top left corner at x, y. */
+export function drawFlag(flag: ContentFlag, { x, y }: { x: number; y: number }, color: string): Drawn {
+  return {
     tag: 'g',
-    attributes: { transform: `translate(${flagBox(node, flag)!.x} ${flagBox(node, flag)!.y})`, opacity: 0.75 },
+    attributes: { transform: `translate(${x} ${y})`, opacity: 0.75 },
     hint: FLAGS[flag].hint,
     children: [
       { tag: 'rect', attributes: { width: FLAG_SIZE, height: FLAG_SIZE, fill: 'none', pointerEvents: 'all' } }, // the hint shows between the lines too
-      {
-        tag: 'path',
-        attributes: { d: FLAGS[flag].path, fill: 'none', stroke: style.textColor, strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' },
-      },
+      { tag: 'path', attributes: { d: FLAGS[flag].path, fill: 'none', stroke: color, strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' } },
     ],
-  }));
+  };
 }
 
 /** How wide the badge of a topic is that hides this many. */

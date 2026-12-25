@@ -1,6 +1,6 @@
 import { doneTask, taskIn, type Day } from '@mindmap/core';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { dayOf, grouped, useToday, type Group } from './due.ts';
+import { dayOf, grouped, spoken, useToday, type Group } from './due.ts';
 import { explain } from './files.ts';
 import { Skipped, whereIs } from './FoundTopics.tsx';
 import { AppLink } from './MapCard.tsx';
@@ -218,10 +218,4 @@ function TaskLine({ line, today, onToggle }: { line: Line; today: Day; onToggle:
       <span className="quiet where">{whereIs(line)}</span>
     </li>
   );
-}
-
-/** '3 Mar', with the year if it is another one. */
-function spoken(day: Day, today: Day): string {
-  const isThisYear = day.slice(0, 4) === today.slice(0, 4);
-  return new Date(`${day}T00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(!isThisYear && { year: 'numeric' }) });
 }

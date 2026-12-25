@@ -7,6 +7,7 @@ const filesIn = (path: string) => unzipSync(new Uint8Array(readFileSync(path)));
 const contentOf = (path: string) => JSON.parse(strFromU8(filesIn(path)['content.json']!));
 
 test('open, look, download: nothing is lost', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // wide enough for all buttons
   const outside: string[] = [];
   const errors: string[] = [];
   page.on('request', r => {

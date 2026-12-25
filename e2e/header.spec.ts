@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openMap, t } from './helpers.ts';
 
-for (const width of [700, 820, 949, 950, 1024, 1199, 1200, 1280]) {
+for (const width of [700, 760, 820, 1024, 1089, 1090, 1200, 1280, 1419, 1420]) {
   test(`the name, the state and every button fit in the header at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await openMap(page, t('root', t('a', t('b'))));

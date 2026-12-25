@@ -4,8 +4,8 @@ const PHONE_WIDTH = 700;
 /** No tablet is as narrow as this, whichever way it is held. */
 const PHONE_SIDE = 500;
 /** From these widths on, the header has room for all buttons, and for all that add or undo something. */
-const ALL_BUTTONS = 1280;
-const ALL_TOOLS = 950;
+const ALL_BUTTONS = 1420;
+const ALL_TOOLS = 1090;
 /** Less than this can be missing for other reasons than a keyboard. */
 const KEYBOARD = 80;
 

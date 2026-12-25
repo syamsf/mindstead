@@ -85,6 +85,7 @@ test('all sheets as Markdown', async ({ page }) => {
 });
 
 test('a branch as .xmind is a map of its own', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // wide enough for all buttons
   await open(page, SAMPLE);
   const branch = main[1]!;
   await page.locator('[data-key="r.1"]').click();

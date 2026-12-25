@@ -10,6 +10,8 @@ interface Props {
   /** What has the title that would be typed, if something is selected. */
   titled: Titled | null;
   viewport: Viewport;
+  /** Where the title is, if not on the map. */
+  place?: CSSProperties;
   measure: MeasureText;
   background: string;
   /** The title so far, or null while none is being typed. The field itself holds the real text. */
@@ -38,7 +40,7 @@ export const HIDES_KEYBOARD = navigator.maxTouchPoints > 0 && window.matchMedia?
  * invisible until the first letter arrives. Because that letter goes into a field that
  * was already there, input methods work and nothing typed quickly is lost.
  */
-export function TitleEditor({ ref, titled, viewport, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard, isOff = false, leastSize = 0 }: Props) {
+export function TitleEditor({ ref, titled, viewport, place, measure, background, draft, onDraft, onCommit, onCancel, onCommand, onClipboard, isOff = false, leastSize = 0 }: Props) {
   const isTyping = draft !== null;
   const clipboard = isTyping ? undefined : onClipboard;
 
@@ -74,7 +76,7 @@ export function TitleEditor({ ref, titled, viewport, measure, background, draft,
       enterKeyHint="done"
       inputMode={HIDES_KEYBOARD ? (isTyping ? 'text' : 'none') : undefined}
       readOnly={!titled}
-      style={titled ? fieldStyle(titled, viewport, measure, background, draft, leastSize) : undefined}
+      style={place ?? (titled ? fieldStyle(titled, viewport, measure, background, draft, leastSize) : undefined)}
       onKeyDown={onKeyDown}
       onCopy={clipboard}
       onCut={clipboard}

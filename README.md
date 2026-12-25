@@ -77,7 +77,7 @@ On a phone or tablet:
 - Hold a topic for half a second to pick it up and move it.
 - On a phone, the buttons for editing, adding and deleting are at the bottom. "Options" opens the panel, and the menu at the top right has undo, find, review, highlighting and export.
 
-In a window narrower than 1280 pixels, some of the buttons at the top are in the menu there.
+In a window narrower than 1420 pixels, some of the buttons at the top are in the menu there.
 
 ### Search
 

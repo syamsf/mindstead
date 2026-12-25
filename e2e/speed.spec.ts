@@ -97,6 +97,7 @@ for (const [layout, structure] of Object.entries(LAYOUTS)) test(`with 1,000 topi
 });
 
 test('in a review of 1,000 topics, every key shows its result within 100 ms', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 }); // wide enough for all buttons
   await open(page, await everything(page));
   await expect(page.getByRole('tree')).toBeVisible();
   await page.getByRole('button', { name: 'Review' }).click();

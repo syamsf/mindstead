@@ -961,6 +961,197 @@ input[type='color'][data-empty='true']::-moz-color-swatch {
   pointer-events: none;
 }
 
+/* ---------- outline ---------- */
+
+.view-switch {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin: 0 6px;
+  padding: 2px;
+  background: var(--hover);
+  border-radius: 8px;
+}
+
+.view-switch button {
+  padding: 3px 10px;
+}
+
+.view-switch button[aria-pressed='true'] {
+  background: var(--chrome);
+  box-shadow: 0 1px 2px rgb(29 35 41 / 18%);
+}
+
+/* The narrowest window that is not laid out for a phone. */
+@media (max-width: 759px) {
+  header.bar button {
+    padding-inline: 7px;
+  }
+}
+
+.outline {
+  --step: 20px;
+  --line-height: 30px;
+
+  position: relative;
+  height: 100%;
+  padding: 10px 10px 40vh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: var(--chrome);
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.line {
+  display: flex;
+  max-width: 900px;
+  margin-inline: auto;
+  padding: 0 8px 0 calc(var(--depth) * var(--step));
+  font-size: 14px;
+  border-radius: 6px;
+}
+
+.line:hover {
+  background: var(--canvas);
+}
+
+.line.top {
+  font-weight: 600;
+}
+
+.line.top:not(:first-child) {
+  margin-top: 12px;
+}
+
+.line[aria-selected='true'] {
+  background: color-mix(in srgb, var(--focus) 12%, transparent);
+}
+
+.line.found {
+  box-shadow: inset 0 0 0 2px #e8930c;
+}
+
+.line.target {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.line.dimmed .line-body {
+  opacity: 0.35;
+}
+
+.line[data-kind='summary'] .line-title::before {
+  content: '} ';
+  color: var(--quiet);
+}
+
+.line[data-kind='callout'] {
+  font-style: italic;
+}
+
+.fold-line {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: var(--line-height);
+  padding: 0;
+  color: var(--quiet);
+}
+
+.line-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: flex-start; /* beside the first line of a long title */
+  min-width: 0;
+  min-height: var(--line-height);
+}
+
+.line-body > svg,
+.line-body > .quiet {
+  flex: none;
+  height: var(--line-height);
+  line-height: var(--line-height);
+}
+
+.line-title {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: calc((var(--line-height) - 1.4em) / 2) 0;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.line-picture {
+  max-width: 96px;
+  max-height: 48px;
+  margin: 3px 0;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+.count,
+.line-label {
+  max-width: 100%;
+  height: 18px;
+  margin: calc((var(--line-height) - 18px) / 2) 0;
+  padding: 0 7px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--hover);
+  border-radius: 9px;
+}
+
+.line .icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  height: var(--line-height);
+  padding: 0;
+}
+
+.line .broken-link {
+  color: #a4acb3;
+  text-decoration: line-through;
+}
+
+.line-note {
+  display: -webkit-box;
+  flex-basis: 100%;
+  padding-bottom: 5px;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.outline .title-field {
+  padding: calc((var(--line-height) - 1.4em) / 2) 0;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  background: var(--chrome);
+  border-radius: 2px;
+  outline-offset: 1px;
+  touch-action: pan-y;
+}
+
 /* ---------- review ---------- */
 
 .review {
@@ -1671,6 +1862,51 @@ dialog fieldset {
 
   .panel .pictures button {
     font-size: 12px;
+  }
+
+  /* ----- outline ----- */
+
+  .outline {
+    --step: 12px;
+    --line-height: var(--finger);
+
+    padding: 4px 6px 40vh;
+  }
+
+  .line,
+  .outline .title-field {
+    font-size: 16px;
+  }
+
+  .fold-line {
+    width: var(--finger);
+  }
+
+  .line .icon {
+    width: var(--finger);
+    height: var(--finger);
+  }
+
+  .view-switch {
+    margin: 0 2px;
+  }
+
+  /* Held upright, the switch has a row of its own. */
+  @media (max-width: 499px) {
+    .bar:has(> .view-switch) {
+      flex-wrap: wrap;
+      padding-bottom: 4px;
+    }
+
+    .bar > .view-switch {
+      flex-basis: calc(100% - 12px);
+      order: 1;
+      margin: 0 6px;
+    }
+
+    .view-switch button {
+      flex: 1;
+    }
   }
 
   /* ----- home ----- */

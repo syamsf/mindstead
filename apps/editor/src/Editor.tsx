@@ -16,6 +16,7 @@ import {
   look,
   moveTopics,
   namesIn,
+  outlineRows,
   partOf,
   pasteTopics,
   placeOf,
@@ -28,6 +29,7 @@ import {
   setFolded,
   setTask,
   setTitleAt,
+  shiftTopic,
   startHistory,
   textsOf,
   titleAt,
@@ -51,7 +53,7 @@ import {
   type Trait,
   type Workbook,
 } from '@mindmap/core';
-import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { addTo, locate, readFiles, targetIn, type Point, type Spot } from './addFiles.ts';
 import { isInBranch, isLaidOutAnew, isOther, rootAfter, rootAfterArrival, showsAnotherSheet } from './branch.ts';
@@ -66,6 +68,8 @@ import { IS_MAC, type Command } from './keyboard.ts';
 import { layoutNotice } from './layouts.ts';
 import { linkState } from './links.ts';
 import { MapView } from './MapView.tsx';
+import { outlineStep } from './outlineKeys.ts';
+import { OutlineView, type OutlineHandle, type Pick } from './OutlineView.tsx';
 import { Panel, rememberPanel, wasPanelOpen } from './Panel.tsx';
 import { HIDES_KEYBOARD, titleArea, TitleEditor } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
@@ -82,6 +86,7 @@ import { SheetTabs } from './SheetTabs.tsx';
 import { TopicPicker } from './TopicPicker.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { useScreen } from './useScreen.ts';
+import { rememberedView, rememberView, ViewSwitch, type View } from './ViewSwitch.tsx';
 import { fit, pan, reveal, toMap, zoomAt, type Viewport } from './viewport.ts';
 
 /** While typing on a phone on its side, less than this is for the map alone. */
@@ -155,6 +160,10 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   /** The review that is going on, of what is beneath the topic at `start`. The sheet is the one in view, with that expanded. */
   const [reviewing, setReviewing] = useState<{ review: Review; sheet: Sheet; start: string } | null>(null);
   const isReviewing = reviewing !== null;
+  const [view, setView] = useState(rememberedView);
+  /** A review needs the places of the map, so it is never in the outline. */
+  const isOutline = view === 'outline' && !isReviewing;
+  const outline = useRef<OutlineHandle>(null);
   const noteField = useRef<{ focus: () => void }>(null);
   const highlightSection = useRef<HTMLDivElement>(null);
 
@@ -275,6 +284,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   /** The selected boundary or relationship, which can only be selected alone. */
   const part = scene.groups.find(group => group.kind === 'boundary' && group.key === last) ?? scene.relationships.find(line => line.key === last) ?? null;
   const titled = isReviewing ? null : (primary ?? part);
+  const rows = useMemo(() => (isOutline ? outlineRows(sheet, root) : []), [isOutline, sheet, root]);
   /** What should be in view. */
   const current = isReviewing ? (scene.nodes.find(node => node.key === reviewing.review.at) ?? null) : primary;
   // Whatever else is done in between ends the choice.
@@ -320,10 +330,18 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   }
   /** Moves the map so that this can be seen, also beside the field for finding topics. */
   function uncover(v: Viewport, box: Rect, size = screenSize()): Viewport {
-    const bar = findField.current?.closest<HTMLElement>('.find');
-    return reveal(v, box, size, undefined, bar ? bar.offsetTop + bar.offsetHeight : 0);
+    return reveal(v, box, size, undefined, coveredByFind());
   }
-  useLayoutEffect(fitToScreen, [arrivals]);
+  useLayoutEffect(() => {
+    fitToScreen();
+    outline.current?.toTop();
+  }, [arrivals]);
+  /** The part of the outline that the field for finding topics lies over. */
+  const coveredByFind = () => {
+    const bar = findField.current?.closest<HTMLElement>('.find');
+    return bar ? bar.offsetTop + bar.offsetHeight : 0;
+  };
+  const revealLine = () => current && outline.current?.reveal(current.key, coveredByFind());
 
   useLayoutEffect(() => {
     if (!shouldReveal.current) return;
@@ -331,15 +349,16 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     const isFar = isComingFromAfar.current;
     isComingFromAfar.current = false;
     if (!current) return;
+    if (isOutline) return void revealLine();
     const { x, y, w, h } = current.box;
     setViewport(v => {
       const middle = { x: (x + w / 2) * v.scale + v.x, y: (y + h / 2) * v.scale + v.y };
       return uncover(isFar && v.scale < FAR ? zoomAt(v, middle, LEGIBLE / v.scale) : v, current.box);
     });
-  }, [present, reviewing]);
+  }, [present, reviewing, isOutline]);
 
   useLayoutEffect(() => {
-    if (draft === null || !titled || !isPhone) return;
+    if (draft === null || !titled || !isPhone || isOutline) return;
     const { x, y, w, h } = titleArea(titled, measure, draft);
     setViewport(v => {
       const middle = { x: (x + w / 2) * v.scale + v.x, y: (y + h / 2) * v.scale + v.y };
@@ -349,12 +368,14 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
 
   useLayoutEffect(() => {
     if (draft === null || !titled) return;
+    if (isOutline) return void revealLine();
     const box = titleArea(titled, measure, draft);
     setViewport(v => uncover(v, box));
   }, [draft]);
 
   // Opening a keyboard, turning a phone and opening its options all change how much there is of the map.
   const onResize = useEffectEvent((before: { w: number; h: number }, now: { w: number; h: number }) => {
+    if (isOutline) return void ((draft !== null || isPhone) && revealLine());
     if (isPhone) setViewport(v => pan(v, (now.w - before.w) / 2, (now.h - before.h) / 2));
     if (draft !== null && titled) setViewport(v => uncover(v, titleArea(titled, measure, draft), now));
     else if (isPhone && (isPanelOpen || isFinding || isReviewing) && current) setViewport(v => uncover(v, current.box, now));
@@ -373,7 +394,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   }, []);
 
   const focusMap = () => field.current!.focus({ preventScroll: true });
-  useEffect(focusMap, []);
+  useEffect(focusMap, [isOutline]);
 
   const isRefocusing = useRef(false);
   /**
@@ -428,6 +449,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     if (isReviewing) return;
     setRelating(null);
     if (relating !== null && command === 'clear') return;
+    if (isOutline && runInOutline(command)) return;
     if (command === 'relate') {
       const { selection: keys } = latest.current.present;
       if (keys.length === 1 && relating === null && !partOf(keys[0]!)) setRelating(keys[0]!);
@@ -444,6 +466,49 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     } else if (command === 'undo' || command === 'redo') {
       update((command === 'undo' ? undo : redo)(latest.current), true);
     }
+  }
+
+  /** What commands do otherwise in the outline. False for those that do the same as on the map. */
+  function runInOutline(command: Command): boolean {
+    const key = latest.current.present.selection.at(-1);
+    const step = outlineStep(command, rows, key);
+    if (step && 'select' in step) select([step.select], true);
+    if (step && 'fold' in step) edit(current => setFolded(current, [step.fold], step.isFolded));
+    if (step !== undefined) return true;
+    if (command === 'shiftUp' || command === 'shiftDown') {
+      if (key !== undefined && key !== root) edit(current => shiftTopic(current, key, command === 'shiftUp' ? -1 : 1));
+      return true;
+    }
+    return command === 'boundary' || command === 'relate'; // these are only on the map
+  }
+
+  function showView(next: View) {
+    endTitle(true);
+    setRelating(null);
+    // Lines and boundaries are only on the map, and nothing out of sight may stay selected.
+    if (next === 'outline') select(latest.current.present.selection.filter(each => !partOf(each)));
+    shouldReveal.current = true;
+    setView(next);
+    rememberView(next);
+  }
+
+  /** Ends the title being typed. That can take a topic away, so the one at `key` may have another key afterwards, which this gives. */
+  function settle(key: string): string {
+    if (draft === null) return key;
+    const sheetNow = () => latest.current.present.workbook.sheets[latest.current.present.sheetIndex]!;
+    const meant = topicAt(sheetNow(), key);
+    endTitle(true);
+    if (topicAt(sheetNow(), key) === meant) return key;
+    return outlineRows(sheetNow(), latestRoot.current).find(row => row.topic === meant)?.key ?? key;
+  }
+
+  function pickLine(pressed: string, { isAdding, isTouch, isDouble }: Pick) {
+    const key = settle(pressed);
+    const { selection: keys } = latest.current.present;
+    focusMap();
+    if (isDouble || (isTouch && keys.length === 1 && keys[0] === key)) startTitle(key);
+    else if (!isAdding) select([key]);
+    else select(keys.includes(key) ? keys.filter(other => other !== key) : [...keys, key]);
   }
 
   /** With `isReplacing`, typing replaces the current title, which is selected. */
@@ -503,7 +568,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
 
   /** Where something goes that is not meant for a topic. Around a branch that is shown alone, nothing can float. */
   function emptySpot(at?: Point): Spot {
-    if (latestRoot.current !== 'r') return { under: latestRoot.current };
+    if (latestRoot.current !== 'r' || isOutline) return { under: latestRoot.current };
     const { w, h } = screenSize();
     return toMap(viewport, at ?? { x: w / 2, y: h / 2 });
   }
@@ -701,7 +766,8 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   const isOwnField = (target: EventTarget) => (target as Element).closest('input, textarea, select, [contenteditable]') !== null;
   function onPointerDown(event: PointerEvent) {
     // The buttons beneath the map end it themselves, so that the keyboard stays for the next title.
-    if (event.target !== field.current && !(event.target as Element).closest('.phone-bar')) endTitle(true);
+    // So do the lines of the outline, because one that goes away would move the others from under the finger.
+    if (event.target !== field.current && !(event.target as Element).closest('.phone-bar, .outline')) endTitle(true);
     // For fingers on the map there is no onMouseDown.
     if (event.pointerType === 'touch' && (event.target as Element).closest('.map')) focusMap();
   }
@@ -720,13 +786,19 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   const now = useRef<{ fold: (key: string, isFolded: boolean) => void; tick: (key: string) => void; flag: (key: string, flag: ContentFlag) => void }>(null);
   useLayoutEffect(() => {
     now.current = {
-      fold: (key, isFolded) => edit(current => setFolded(current, [key], isFolded)),
-      tick: key =>
+      fold(pressed, isFolded) {
+        const key = settle(pressed);
+        edit(current => setFolded(current, [key], isFolded));
+      },
+      tick(pressed) {
+        const key = settle(pressed);
         editInPlace(
           current => setTask(current, [key], task => (task?.kind === 'check' ? { ...task, isDone: !task.isDone } : task)),
           latest.current.present.sheetIndex,
-        ),
-      flag: (key, which) => {
+        );
+      },
+      flag(pressed, which) {
+        const key = settle(pressed);
         if (which === 'attachment') saveFile(key);
         if (which === 'link') follow(key);
         if (which === 'note') openNote(key);
@@ -754,7 +826,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     setIsExporting(true);
   }
   const { workbook: shown, sheetIndex, selection } = present;
-  const view = useMemo(() => ({ workbook: shown, sheetIndex, root, selection, chosen: chosenHere, sceneOf, pictures }), [shown, sheetIndex, root, selection, chosenHere, sceneOf, pictures]);
+  const exported = useMemo(() => ({ workbook: shown, sheetIndex, root, selection, chosen: chosenHere, sceneOf, pictures }), [shown, sheetIndex, root, selection, chosenHere, sceneOf, pictures]);
 
   function showPanel(isOpen: boolean) {
     setIsPanelOpen(isOpen);
@@ -785,10 +857,11 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   };
   const canReview = hasBeneath(sheet, root) || (primary !== null && hasBeneath(sheet, primary.key));
   const tools = {
-    canBound: groupable('boundary', root, present.selection).length > 0,
-    canRelate: part === null && [1, 2].includes(present.selection.length),
+    canBound: !isOutline && groupable('boundary', root, present.selection).length > 0,
+    canRelate: !isOutline && part === null && [1, 2].includes(present.selection.length),
     canSum: groupable('summary', root, present.selection).length > 0,
   };
+  const viewSwitch = <ViewSwitch view={view} onView={showView} />;
   const isTight = isPhone && draft !== null && screenHeight < TIGHT;
 
   const header = isReviewing ? (
@@ -811,6 +884,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       <h1 className="title">{name}</h1>
       <span className="grow" />
       {status}
+      {viewSwitch}
       <Menu
         label="More"
         onDone={focusMap}
@@ -821,7 +895,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
           { label: 'Find', action: openFind },
           { label: 'Review', action: openReview, isEnabled: canReview },
           { label: 'Highlight', action: openHighlight },
-          { label: 'Fit', action: fitToScreen },
+          ...(isOutline ? [] : [{ label: 'Fit', action: fitToScreen }]),
           { label: 'Export', action: openExport },
           { label: 'Download', action: () => void downloadMap() },
         ]}
@@ -835,6 +909,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       <span className="divider" />
       <h1 className="title">{name}</h1>
       {status}
+      {viewSwitch}
       <Toolbar
         canUndo={canUndo}
         canRedo={canRedo}
@@ -849,9 +924,11 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
           {branch.label}
         </button>
       )}
-      <button type="button" title="Find (Ctrl+F)" aria-pressed={isFinding} onClick={openFind}>
-        Find
-      </button>
+      {tucked !== 'most' && (
+        <button type="button" title="Find (Ctrl+F)" aria-pressed={isFinding} onClick={openFind}>
+          Find
+        </button>
+      )}
       {tucked === 'none' && (
         <>
           <button type="button" title="Cover the topics and see what you remember" disabled={!canReview} onClick={openReview}>
@@ -879,6 +956,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
                   { label: 'Relationship', action: () => run('relate'), isEnabled: tools.canRelate },
                   { label: 'Boundary', action: () => run('boundary'), isEnabled: tools.canBound },
                   { label: 'Summary', action: () => run('summary'), isEnabled: tools.canSum },
+                  { label: 'Find', action: openFind },
                 ]
               : []),
             branch,
@@ -892,6 +970,26 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
         Export
       </button>
     </header>
+  );
+
+  /** The field that receives everything typed. In the outline it lies over a line. */
+  const titleField = (place?: CSSProperties) => (
+    <TitleEditor
+      ref={field}
+      titled={titled}
+      viewport={viewport}
+      place={place}
+      measure={measure}
+      background={scene.background}
+      draft={draft}
+      onDraft={title => isRefocusing.current || setDraft(title)}
+      onCommit={() => endTitle(true)}
+      onCancel={() => endTitle(false)}
+      onCommand={run}
+      onClipboard={onClipboard}
+      isOff={isReviewing}
+      leastSize={isPhone || HIDES_KEYBOARD ? PHONE_TEXT : 0}
+    />
   );
 
   const tabs = (
@@ -934,10 +1032,14 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       {tabs}
       <span className="grow" />
       <span className="quiet">{countTopics(scene)}</span>
-      <span className="quiet zoom">{Math.round(viewport.scale * 100)}%</span>
-      <button type="button" onClick={fitToScreen}>
-        Fit
-      </button>
+      {!isOutline && (
+        <>
+          <span className="quiet zoom">{Math.round(viewport.scale * 100)}%</span>
+          <button type="button" onClick={fitToScreen}>
+            Fit
+          </button>
+        </>
+      )}
     </footer>
   );
 
@@ -977,54 +1079,67 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
             onDragLeave={event => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropKey(null)}
             onDrop={onDrop}
           >
-            <MapView
-              scene={scene}
-              selection={isReviewing ? NOTHING : present.selection}
-              highlight={isReviewing ? null : highlighted}
-              outlined={outlined}
-              viewport={viewport}
-              isTyping={draft !== null}
-              isFixed={isReviewing}
-              onViewport={setViewport}
-              onSelect={keys => {
-                if (!isReviewing) return select(keys);
-                const review = keys[0] === undefined ? reviewing.review : pick(reviewing.review, keys[0]);
-                if (review !== reviewing.review) goOn({ ...reviewing, review });
-              }}
-              onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
-              onEditTitle={startTitle}
-              relatingFrom={relating}
-              onRelate={key => {
-                setRelating(null);
-                if (key !== null && relating !== null) edit(current => relate(current, relating, key));
-              }}
-              onAddFloating={center => {
-                if (!isWhole) return;
-                edit(current => addFloating(current, center));
-                startTitle(latest.current.present.selection[0]!, true);
-              }}
-              onTap={isPhone && isPanelOpen && !isReviewing ? () => showPanel(false) : undefined}
-              onFold={fold}
-              onTick={tick}
-              onFlag={flag}
-              target={dropKey}
-              links={links}
-            />
-            <TitleEditor
-              ref={field}
-              titled={titled}
-              viewport={viewport}
-              measure={measure}
-              background={scene.background}
-              draft={draft}
-              onDraft={title => isRefocusing.current || setDraft(title)}
-              onCommit={() => endTitle(true)}
-              onCancel={() => endTitle(false)}
-              onCommand={run}
-              onClipboard={onClipboard}
-              isOff={isReviewing}
-              leastSize={isPhone || HIDES_KEYBOARD ? PHONE_TEXT : 0}
-            />
+            {isOutline ? (
+              <OutlineView
+                ref={outline}
+                rows={rows}
+                selection={present.selection}
+                highlight={highlighted}
+                found={outlined}
+                target={dropKey}
+                links={links}
+                isFixed={false}
+                typing={draft !== null && primary ? { key: primary.key, title: draft } : null}
+                onPick={pickLine}
+                onLeave={() => {
+                  endTitle(true);
+                  select([]);
+                  focusMap();
+                }}
+                onFold={fold}
+                onTick={tick}
+                onFlag={flag}
+              >
+                {titleField}
+              </OutlineView>
+            ) : (
+              <>
+                <MapView
+                  scene={scene}
+                  selection={isReviewing ? NOTHING : present.selection}
+                  highlight={isReviewing ? null : highlighted}
+                  outlined={outlined}
+                  viewport={viewport}
+                  isTyping={draft !== null}
+                  isFixed={isReviewing}
+                  onViewport={setViewport}
+                  onSelect={keys => {
+                    if (!isReviewing) return select(keys);
+                    const review = keys[0] === undefined ? reviewing.review : pick(reviewing.review, keys[0]);
+                    if (review !== reviewing.review) goOn({ ...reviewing, review });
+                  }}
+                  onMove={(keys, to) => edit(current => moveTopics(current, keys, to))}
+                  onEditTitle={startTitle}
+                  relatingFrom={relating}
+                  onRelate={key => {
+                    setRelating(null);
+                    if (key !== null && relating !== null) edit(current => relate(current, relating, key));
+                  }}
+                  onAddFloating={center => {
+                    if (!isWhole) return;
+                    edit(current => addFloating(current, center));
+                    startTitle(latest.current.present.selection[0]!, true);
+                  }}
+                  onTap={isPhone && isPanelOpen && !isReviewing ? () => showPanel(false) : undefined}
+                  onFold={fold}
+                  onTick={tick}
+                  onFlag={flag}
+                  target={dropKey}
+                  links={links}
+                />
+                {titleField()}
+              </>
+            )}
             {isFinding && (
               <FindBar
                 ref={findField}
@@ -1085,7 +1200,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
           onCancel={() => setLinking(null)}
         />
       )}
-      {isExporting && <ExportDialog view={view} name={name} onClose={() => setIsExporting(false)} />}
+      {isExporting && <ExportDialog view={exported} name={name} onClose={() => setIsExporting(false)} />}
     </PictureAddress>
   );
 }

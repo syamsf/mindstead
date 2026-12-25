@@ -59,3 +59,9 @@ export function useToday(): Day {
   }, []);
   return today;
 }
+
+/** '3 Mar', with the year if it is another one. */
+export function spoken(day: Day, today: Day): string {
+  const isThisYear = day.slice(0, 4) === today.slice(0, 4);
+  return new Date(`${day}T00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(!isThisYear && { year: 'numeric' }) });
+}
