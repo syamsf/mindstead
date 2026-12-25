@@ -50,6 +50,18 @@ export interface VersionInfo {
   isByAgent: boolean;
 }
 
+/** A map or a folder in the trash. */
+export interface Trashed {
+  /** What the server calls it there. */
+  name: string;
+  /** Where it was. */
+  path: string;
+  isMap: boolean;
+  /** When it was deleted, in milliseconds since 1970. */
+  time: number;
+  mapCount: number;
+}
+
 /** Where a topic is among all maps. */
 export interface InMap {
   path: string;
@@ -115,6 +127,12 @@ export interface Server {
   move(from: string, to: string): Promise<void>;
   /** Moves a map or a folder to the trash. */
   trash(path: string): Promise<void>;
+  /** What is in the trash, the newest first. */
+  trashed(): Promise<Trashed[]>;
+  /** Puts something from the trash where it was, and gives its path, which has a number added if the name was taken. */
+  putBack(name: string): Promise<string>;
+  /** Deletes these from the trash. Names that are gone are no problem. */
+  deleteForGood(names: string[]): Promise<void>;
 }
 
 const mapUrl = (path: string) => `/api/map?path=${encodeURIComponent(path)}`;
@@ -293,5 +311,13 @@ export const server: Server = {
   },
   async trash(path) {
     await send('DELETE', mapUrl(path));
+  },
+  async trashed() {
+    const response = await send('GET', '/api/trash');
+    return (await read(response.json() as Promise<{ trashed: Trashed[] }>, value => Array.isArray(value?.trashed))).trashed;
+  },
+  putBack: async name => pathIn(await send('POST', '/api/trash/restore', { name })),
+  async deleteForGood(names) {
+    await send('POST', '/api/trash/delete', { names });
   },
 };

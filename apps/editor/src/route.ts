@@ -14,7 +14,9 @@ export type Route =
   /** With `topic`, at this topic. With `history`, its earlier versions lie over it: the list, or the one with this name. */
   | { page: 'map'; path: string; topic?: TopicName; history?: true | string }
   /** What is due in all maps. */
-  | { page: 'due' };
+  | { page: 'due' }
+  /** What was deleted. */
+  | { page: 'trash' };
 
 const HOME: Route = { page: 'home', folder: '' };
 const ENDING = '.xmind';
@@ -25,7 +27,7 @@ export function routeOf(pathname: string, search = ''): Route {
   const route = placeAt(pathname);
   const query = new URLSearchParams(search);
   const [find, name, sheet] = [query.get('find'), query.get('topic'), query.get('sheet')];
-  if (route.page === 'due') return route;
+  if (route.page === 'due' || route.page === 'trash') return route;
   if (route.page === 'home') return find ? { ...route, find } : route;
   const earlier = query.get('version') || query.has('history');
   if (earlier) return { ...route, history: earlier };
@@ -41,7 +43,7 @@ function placeAt(pathname: string): Route {
   }
   const [page, ...rest] = parts;
   const path = rest.filter(Boolean).join('/');
-  if (path === '') return page === 'due' ? { page: 'due' } : HOME;
+  if (path === '') return page === 'due' || page === 'trash' ? { page } : HOME;
   if (page === 'folder') return { page: 'home', folder: path };
   if (page === 'map') return { page: 'map', path: isMap(path) ? path : path + ENDING };
   return HOME;
@@ -50,7 +52,7 @@ function placeAt(pathname: string): Route {
 export function addressOf(route: Route): string {
   const encode = (path: string) => path.split('/').map(encodeURIComponent).join('/');
   const withQuery = (address: string, query: Record<string, string>) => (Object.keys(query).length > 0 ? `${address}?${new URLSearchParams(query)}` : address);
-  if (route.page === 'due') return '/due';
+  if (route.page === 'due' || route.page === 'trash') return `/${route.page}`;
   if (route.page === 'home') return withQuery(route.folder === '' ? '/' : `/folder/${encode(route.folder)}`, route.find ? { find: route.find } : {});
   // Addresses look better without the ending, but it stays where leaving it out would name another file.
   const short = route.path.endsWith(ENDING) ? route.path.slice(0, -ENDING.length) : route.path;

@@ -8,6 +8,7 @@ import { FoundTopics, isLongEnough, useTopicSearch } from './FoundTopics.tsx';
 import { Leftovers } from './Leftovers.tsx';
 import { AppLink, MapCard } from './MapCard.tsx';
 import { Menu, type MenuItem } from './Menu.tsx';
+import { Pages } from './Pages.tsx';
 import { folderOf, inFolder, nameOf, navigate } from './route.ts';
 import { downloadUrl, ServerError, type DueTask, type Library, type MapInfo, type Server } from './server.ts';
 import { useScreen } from './useScreen.ts';
@@ -187,10 +188,7 @@ export function Home({ server, drafts, folder, find, onSignedOut }: Props) {
   return (
     <div className="app" onDragOver={event => event.preventDefault()} onDrop={onDrop} onClickCapture={writeAddress}>
       <header className="bar">
-        <nav className="pages" aria-label="Pages">
-          <h1 className="title">Maps</h1>
-          <AppLink to={{ page: 'due' }}>{dueNow > 0 ? `Due (${dueNow})` : 'Due'}</AppLink>
-        </nav>
+        <Pages current="home" due={dueNow} />
         <input
           type="search"
           className="search"
@@ -386,12 +384,12 @@ function QuestionDialog({ question, library, folder, server, onSignedOut, onClos
     );
   }
   const count = isMap ? 0 : library.maps.filter(map => map.path.startsWith(`${path}/`)).length;
-  const contents = count === 0 ? 'The folder goes' : `The folder and ${count === 1 ? 'the map' : `the ${count} maps`} in it go`;
+  const contents = count === 0 ? 'It goes' : `The folder and ${count === 1 ? 'the map' : `the ${count} maps`} in it go`;
   return dialog(
     `Delete ${name}?`,
     'Delete',
     () => server.trash(path),
-    <p>{isMap ? 'The map goes' : contents} to the trash folder on the server, and can be brought back from there.</p>,
+    <p>{contents} to the trash, and can be put back from there.</p>,
     () => name,
   );
 }

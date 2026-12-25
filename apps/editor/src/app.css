@@ -1355,6 +1355,46 @@ input[type='color'][data-empty='true']::-moz-color-swatch {
   text-decoration: line-through;
 }
 
+.trashed {
+  max-width: 860px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trashed li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.trashed li > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.trashed li > button:not(.menu-button) {
+  flex: none;
+  border: 1px solid #c3cad0;
+}
+
+.trashed span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trashed .trashed-name {
+  font-weight: 600;
+}
+
+.trashed .quiet {
+  white-space: normal;
+}
+
 .trail {
   display: flex;
   flex-wrap: wrap;

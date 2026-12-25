@@ -116,7 +116,7 @@ test('duplicates', async () => {
 test('asks before deleting', async () => {
   const server = await startWithMaps('Plan.xmind', 'Work/a.xmind', 'Work/Deep/b.xmind');
   await choose('Plan', 'Delete');
-  expect(screen.getByRole('dialog', { name: 'Delete Plan?' })).toHaveTextContent('The map goes to the trash folder on the server');
+  expect(screen.getByRole('dialog', { name: 'Delete Plan?' })).toHaveTextContent('It goes to the trash, and can be put back from there.');
   await user.click(button('Cancel'));
   expect(server.maps.has('Plan.xmind')).toBe(true);
   await choose('Work', 'Delete');

@@ -9,7 +9,7 @@ test.each(NAMES)('every address leads back to %s', name => {
   routes.push({ page: 'home', folder: '', find: name }, { page: 'home', folder: 'Work', find: ` ${name} x` });
   routes.push({ page: 'map', path: `${name}.xmind`, topic: { name } }, { page: 'map', path: 'x.xmind', topic: { name: 'r.0.s1', sheet: 12 } });
   routes.push({ page: 'map', path: `${name}.xmind`, history: true }, { page: 'map', path: 'x.xmind', history: name });
-  routes.push({ page: 'due' });
+  routes.push({ page: 'due' }, { page: 'trash' });
   for (const route of routes) {
     const { pathname, search, hash } = new URL(addressOf(route), 'http://localhost');
     expect(hash).toBe('');
@@ -22,6 +22,7 @@ test('addresses are short', () => {
   expect(addressOf({ page: 'map', path: 'Work/Plan.xmind' })).toBe('/map/Work/Plan');
   expect(addressOf({ page: 'home', folder: 'Work' })).toBe('/folder/Work');
   expect(addressOf({ page: 'due' })).toBe('/due');
+  expect(addressOf({ page: 'trash' })).toBe('/trash');
   expect(addressOf({ page: 'home', folder: '', find: 'berlin' })).toBe('/?find=berlin');
   expect(addressOf({ page: 'map', path: 'Garden.xmind', history: true })).toBe('/map/Garden?history');
   expect(addressOf({ page: 'map', path: 'Garden.xmind', history: '2026-12-03T14-05-00.000Z.xmind' })).toBe('/map/Garden?version=2026-12-03T14-05-00.000Z.xmind');
@@ -30,7 +31,7 @@ test('addresses are short', () => {
 });
 
 test('anything else is the home page', () => {
-  for (const address of ['/', '', '/map', '/map/', '/other/x', '/due/x', '/map/%', '/folder//']) {
+  for (const address of ['/', '', '/map', '/map/', '/other/x', '/due/x', '/trash/x', '/map/%', '/folder//']) {
     expect(routeOf(address)).toEqual({ page: 'home', folder: '' });
   }
 });

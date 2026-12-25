@@ -59,12 +59,14 @@ const CHANGES: [string, string, object | null][] = [
   ['POST', '/api/task', { path: 'Plan.xmind' }],
   ['POST', '/api/restore', { path: 'Plan.xmind', name: 'x', version: 'x' }],
   ['POST', '/api/version-copy', { path: 'Plan.xmind', name: 'x', to: 'x.xmind' }],
+  ['POST', '/api/trash/restore', { name: 'x' }],
+  ['POST', '/api/trash/delete', { names: ['x'] }],
 ];
 
 test('nothing is answered without the password', async () => {
   const { call, signIn, setCookie, getCookie, clock, root, start } = await setUp();
   const refused = async () => {
-    for (const [method, path, body] of [...CHANGES, ['GET', '/api/maps', null], ['GET', at('Plan.xmind'), null], ['HEAD', at('Plan.xmind'), null], ['GET', '/api/thumbnail?path=Plan.xmind', null], ['GET', '/api/tasks', null], ['GET', '/api/versions?path=Plan.xmind', null], ['GET', '/api/version?path=Plan.xmind&name=x', null], ['GET', '/api/x', null]] as const) {
+    for (const [method, path, body] of [...CHANGES, ['GET', '/api/maps', null], ['GET', at('Plan.xmind'), null], ['HEAD', at('Plan.xmind'), null], ['GET', '/api/thumbnail?path=Plan.xmind', null], ['GET', '/api/tasks', null], ['GET', '/api/versions?path=Plan.xmind', null], ['GET', '/api/version?path=Plan.xmind&name=x', null], ['GET', '/api/trash', null], ['GET', '/api/x', null]] as const) {
       expect((await call(method, path, body)).status, `${method} ${path}`).toBe(401);
     }
   };
@@ -470,4 +472,24 @@ test('lists earlier versions, and gives them back', async () => {
     ['POST', '/api/version-copy', { path: 'Plan.xmind', name: gone, to: 'x.xmind' }],
   ] as const) expect((await call(method, path, body)).status, path).toBe(404);
   expect((await call('GET', '/api/version?path=Plan.xmind&name=../../x.xmind')).status).toBe(400);
+});
+
+test('the trash can be looked at, taken from and emptied', async () => {
+  const { call, signIn } = await setUp();
+  await signIn();
+  const answers = async (response: Response) => [response.status, response.status === 204 ? null : await response.json()];
+  expect(await answers(await call('GET', '/api/trash'))).toEqual([200, { trashed: [] }]);
+  await call('DELETE', at('Plan.xmind'));
+  const list = async () => ((await (await call('GET', '/api/trash')).json()) as { trashed: { name: string; path: string }[] }).trashed;
+  const [first] = await list();
+  expect(first).toMatchObject({ path: 'Plan.xmind', isMap: true, mapCount: 1 });
+  expect(await answers(await call('POST', '/api/trash/restore', { name: first!.name }))).toEqual([200, { path: 'Plan.xmind' }]);
+  expect(await answers(await call('POST', '/api/trash/restore', { name: first!.name }))).toEqual([404, { code: 'missing' }]);
+  expect(await answers(await call('POST', '/api/trash/restore', { name: '../versions' }))).toEqual([400, { code: 'bad-path' }]);
+  await call('DELETE', at('Plan.xmind'));
+  for (const names of ['x', [1], undefined, {}]) expect(await answers(await call('POST', '/api/trash/delete', { names }))).toEqual([400, { code: 'bad-request' }]);
+  expect(await answers(await call('POST', '/api/trash/delete', { names: ['..'] }))).toEqual([400, { code: 'bad-path' }]);
+  expect(await list()).toHaveLength(1);
+  expect(await answers(await call('POST', '/api/trash/delete', { names: (await list()).map(({ name }) => name) }))).toEqual([204, null]);
+  expect(await list()).toEqual([]);
 });

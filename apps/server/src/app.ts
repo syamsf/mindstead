@@ -11,6 +11,8 @@ import { tick, tickFrom } from './tick.ts';
 
 const MAX_MAP_BYTES = 1024 ** 3;
 const MAX_JSON_BYTES = 10_000;
+/** Emptying the trash names everything in it. */
+const MAX_NAMES_BYTES = 1_000_000;
 /** A tick names the topic by its whole title. */
 const MAX_TICK_BYTES = 1_000_000;
 const MOST_FOUND = 50;
@@ -106,6 +108,16 @@ export function createApp({ store, password, agentKey, assets, now = () => new D
       case 'DELETE /api/map':
         await store.trash(path);
         return done(res);
+      case 'GET /api/trash':
+        return json(res, { trashed: await store.trashed() });
+      case 'POST /api/trash/restore':
+        return json(res, { path: await store.putBack((await readJson(req, 'name')).name) });
+      case 'POST /api/trash/delete': {
+        const { names } = await readObject(req, MAX_NAMES_BYTES);
+        if (!Array.isArray(names) || !names.every(name => typeof name === 'string')) throw new Refusal(400, 'bad-request');
+        await store.deleteForGood(names);
+        return done(res);
+      }
       case 'POST /api/duplicate':
         return json(res, { path: await store.duplicate((await readJson(req, 'path')).path) });
       case 'POST /api/folder':

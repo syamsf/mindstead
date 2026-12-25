@@ -3,7 +3,7 @@ import { createLibrary } from '../../server/src/library.ts';
 import { StoreError } from '../../server/src/store.ts';
 import { tick, tickFrom } from '../../server/src/tick.ts';
 import { folderOf, inFolder, nameOf } from '../src/route.ts';
-import { ServerError, type Problem, type Server, type VersionInfo } from '../src/server.ts';
+import { ServerError, type Problem, type Server, type Trashed, type VersionInfo } from '../src/server.ts';
 
 interface StoredMap {
   bytes: Uint8Array;
@@ -13,6 +13,12 @@ interface StoredMap {
 
 interface KeptMap extends VersionInfo {
   bytes: Uint8Array;
+}
+
+/** `maps` and `folders` are what is in it, by their paths from before. */
+interface Thrown extends Trashed {
+  maps: Map<string, StoredMap>;
+  folders: string[];
 }
 
 /** A server in memory that behaves like the real one, and can be made to fail. */
@@ -26,6 +32,8 @@ export interface FakeServer extends Server {
   put(path: string, bytes: Uint8Array, modified?: number): void;
   /** The earlier versions of each map, the newest first. */
   kept: Map<string, KeptMap[]>;
+  /** What is in the trash, the newest first. */
+  bin: Thrown[];
   /** Adds an earlier version, and gives its name. Without a time it is from now. */
   keep(path: string, bytes: Uint8Array, time?: number, isByAgent?: boolean): string;
   /** How many bytes each save sent. */
@@ -99,6 +107,7 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
     maps,
     folders,
     kept,
+    bin: [],
     trouble: null,
     password: 'right',
     calls: [],
@@ -237,8 +246,32 @@ export function fakeServer(files: Record<string, Uint8Array> = {}): FakeServer {
       await request(`trash ${path}`);
       if (!maps.has(path) && !folders.has(path)) throw new ServerError('missing');
       const isInside = (other: string) => other === path || other.startsWith(`${path}/`);
-      for (const other of [...maps.keys()]) if (isInside(other)) maps.delete(other);
-      for (const other of [...folders]) if (isInside(other)) folders.delete(other);
+      const thrown: Thrown = { name: `t${++count}`, path, isMap: maps.has(path), time: Date.now(), mapCount: 0, maps: new Map([...maps].filter(([other]) => isInside(other))), folders: [...folders].filter(isInside) };
+      thrown.mapCount = thrown.maps.size;
+      fake.bin.unshift(thrown);
+      for (const other of thrown.maps.keys()) maps.delete(other);
+      for (const other of thrown.folders) folders.delete(other);
+    },
+    async trashed() {
+      await request('trashed');
+      return fake.bin.map(({ maps, folders, ...trashed }) => trashed);
+    },
+    async putBack(name) {
+      await request(`put back ${name}`);
+      const thrown = fake.bin.find(each => each.name === name);
+      if (!thrown) throw new ServerError('missing');
+      let to = thrown.path;
+      if (thrown.isMap) to = free(to);
+      else for (let i = 2; folders.has(to); i++) to = `${thrown.path} ${i}`;
+      const renamed = (path: string) => to + path.slice(thrown.path.length);
+      for (const [path, map] of thrown.maps) fake.put(renamed(path), map.bytes, map.modified);
+      for (const path of thrown.folders) folders.add(renamed(path));
+      fake.bin = fake.bin.filter(each => each !== thrown);
+      return to;
+    },
+    async deleteForGood(names) {
+      await request(`delete for good ${names.join(', ')}`);
+      fake.bin = fake.bin.filter(({ name }) => !names.includes(name));
     },
   };
   for (const [path, bytes] of Object.entries(files)) fake.put(path, bytes);

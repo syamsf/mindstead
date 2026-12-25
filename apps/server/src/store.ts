@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { chmod, copyFile, link, lstat, mkdir, open, readdir, readFile, rename, rmdir, unlink } from 'node:fs/promises';
+import { chmod, copyFile, link, lstat, mkdir, open, readdir, readFile, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { applyUpdate, isXmind, XmindError } from '@mindmap/core';
@@ -37,6 +37,18 @@ export interface VersionInfo {
   isByAgent: boolean;
 }
 
+/** A map or a folder in the trash. */
+export interface Trashed {
+  /** Of its folder in the trash. */
+  name: string;
+  /** Where it was. */
+  path: string;
+  isMap: boolean;
+  /** When it was deleted, in milliseconds since 1970. */
+  time: number;
+  mapCount: number;
+}
+
 /** Everything the app does with files. Paths are described in names.ts. */
 export interface Store {
   list(): Promise<{ folders: string[]; maps: MapInfo[] }>;
@@ -62,6 +74,12 @@ export interface Store {
   move(from: string, to: string): Promise<void>;
   /** Moves a map or a folder to the trash. */
   trash(path: string): Promise<void>;
+  /** What is in the trash, newest first. */
+  trashed(): Promise<Trashed[]>;
+  /** Puts something from the trash where it was, or beside what is there by now, with a number. Gives its path. */
+  putBack(name: string): Promise<string>;
+  /** Deletes these from the trash. Names that are gone are no problem. */
+  deleteForGood(names: string[]): Promise<void>;
   /** The earlier versions of a map, newest first. */
   versions(path: string): Promise<VersionInfo[]>;
   readVersion(path: string, name: string): Promise<Uint8Array>;
@@ -76,6 +94,9 @@ export interface Store {
 /** Holds the trash and the earlier versions. */
 const HIDDEN = '.mindmap';
 const TEMPORARY = /^\.[0-9a-f]{16}\.mindmap-tmp$/;
+/** In a folder of the trash: what was deleted, and its earlier versions. */
+const RECORD = '.deleted.json';
+const OLD_VERSIONS = '.versions';
 const HOUR = 3_600_000;
 /** Of those made before changes by agents, in a folder of their own. */
 const AGENT_VERSIONS_KEPT = 20;
@@ -89,6 +110,7 @@ export async function openStore(root: string, now: () => Date = () => new Date()
   await removeTemporary(root);
   await unlink(await writeTemporary(root, new Uint8Array())); // shows whether files can be written
 
+  const trashFolder = join(root, HIDDEN, 'trash');
   const versionsOf = (path: string) => join(root, HIDDEN, 'versions', path);
   const oneAtATime = createQueue();
   const onePictureAtATime = createQueue();
@@ -214,6 +236,48 @@ export async function openStore(root: string, now: () => Date = () => new Date()
     return hashOf(bytes);
   }
 
+  /** Where something in the trash is, by the name of its folder there. */
+  function trashPlace(name: string): string {
+    if (trashTimeIn(name) === null) throw new StoreError('bad-path');
+    return join(trashFolder, name);
+  }
+
+  /** Makes a folder and those it is in, if they are not there. */
+  async function makeFolder(path: string): Promise<void> {
+    let place = root;
+    for (const part of path.split('/')) {
+      place = join(place, part);
+      const stats = await statOf(place);
+      if (!stats) await mkdir(place);
+      else if (!stats.isDirectory()) throw new StoreError('exists');
+    }
+  }
+
+  /** Moves the earlier versions along. The map matters more, so trouble here is no reason to report a failure. */
+  const bringVersions = (entry: string, from: string, to: string) => mergeInto(join(entry, OLD_VERSIONS, from), versionsOf(to)).catch(console.error);
+
+  /** Ends what a crash interrupted: a map can be back already and still be in the trash as well. */
+  async function tidyTrash(): Promise<void> {
+    for (const { name } of await entriesOf(trashFolder)) {
+      if (trashTimeIn(name) === null || !(await statOf(join(trashFolder, name)))?.isDirectory()) continue;
+      const entry = join(trashFolder, name);
+      const held = await heldIn(entry);
+      if (held?.isMap && held.stats.nlink > 1) {
+        for (let number = 1; ; number++) {
+          const path = numbered(held.path, number);
+          const there = await statOf(join(root, path));
+          if (!there) break;
+          if (there.ino !== held.stats.ino || there.dev !== held.stats.dev) continue;
+          await bringVersions(entry, held.path, path);
+          await unlink(held.place);
+          await removeEmpty(entry);
+          break;
+        }
+      } else if (!held) await removeEmpty(entry);
+    }
+  }
+  await tidyTrash().catch(console.error);
+
   /** Without a `base`, any version will do. */
   const edited = <T>(path: string, base: string | null, edit: (bytes: Uint8Array, version: string) => { bytes: Uint8Array; result: T }, keep: typeof keepVersion) =>
     oneAtATime(async () => {
@@ -317,10 +381,57 @@ export async function openStore(root: string, now: () => Date = () => new Date()
         if (!stats.isDirectory() && !(stats.isFile() && isMapName(path))) throw new StoreError('missing');
         const folder = await newTrashFolder();
         const target = join(folder, path);
+        await writeFile(join(folder, RECORD), JSON.stringify({ path }));
         await mkdir(dirname(target), { recursive: true });
         await rename(place, target);
         // A new map with this name starts afresh. The old one is in the trash already, so trouble here is no failure.
-        await mergeInto(versionsOf(path), join(folder, '.versions', path)).catch(console.error);
+        await mergeInto(versionsOf(path), join(folder, OLD_VERSIONS, path)).catch(console.error);
+      }),
+
+    async trashed() {
+      const all: (Trashed & { number: number })[] = [];
+      for (const entry of await entriesOf(trashFolder)) {
+        const found = entry.isDirectory() ? trashTimeIn(entry.name) : null;
+        const held = found && (await heldIn(join(trashFolder, entry.name)));
+        if (held) all.push({ name: entry.name, path: held.path, isMap: held.isMap, time: found.time, mapCount: held.isMap ? 1 : await countMaps(held.place), number: found.number });
+      }
+      return all.sort((a, b) => b.time - a.time || b.number - a.number).map(({ number, ...trashed }) => trashed);
+    },
+
+    putBack: name =>
+      oneAtATime(async () => {
+        const entry = trashPlace(name);
+        const held = (await statOf(entry))?.isDirectory() ? await heldIn(entry) : null;
+        if (!held) throw new StoreError('missing');
+        const { path, place, isMap } = held;
+        if (path.includes('/')) await makeFolder(dirname(path));
+        for (let number = 1; ; number++) {
+          const candidate = numbered(path, number);
+          const target = join(root, candidate);
+          if (isMap) {
+            if (!(await putNew(place, target))) continue;
+            await bringVersions(entry, path, candidate);
+            await unlink(place).catch(ignore('ENOENT'));
+          } else {
+            if (await statOf(target)) continue;
+            await bringVersions(entry, path, candidate); // first, because nothing would tell later that they are missing
+            await rename(place, target);
+          }
+          await syncFolder(dirname(target));
+          await removeEmpty(entry).catch(console.error);
+          return candidate;
+        }
+      }),
+
+    deleteForGood: names =>
+      oneAtATime(async () => {
+        const places: string[] = [];
+        for (const place of names.map(trashPlace)) {
+          const stats = await statOf(place);
+          if (stats && !stats.isDirectory()) throw new StoreError('bad-path');
+          if (stats) places.push(place);
+        }
+        for (const place of places) await rm(place, { recursive: true, force: true });
       }),
 
     async versions(path) {
@@ -358,10 +469,9 @@ export async function openStore(root: string, now: () => Date = () => new Date()
   };
 
   async function newTrashFolder(): Promise<string> {
-    const trash = join(root, HIDDEN, 'trash');
-    await mkdir(trash, { recursive: true });
+    await mkdir(trashFolder, { recursive: true });
     for (let number = 1; ; number++) {
-      const folder = join(trash, timeName(now()) + (number === 1 ? '' : ` ${number}`));
+      const folder = join(trashFolder, timeName(now()) + (number === 1 ? '' : ` ${number}`));
       try {
         await mkdir(folder);
         return folder;
@@ -391,8 +501,79 @@ const timeName = (time: Date) => time.toISOString().replaceAll(':', '-');
 /** The time in the name of an earlier version. Null if the app does not give such names. */
 function timeIn(name: string): number | null {
   const parts = /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)\.xmind$/.exec(name);
-  const time = parts ? Date.parse(`${parts[1]}:${parts[2]}:${parts[3]}`) : NaN;
-  return `${Number.isNaN(time) ? '' : timeName(new Date(time))}.xmind` === name ? time : null;
+  if (!parts) return null;
+  const time = Date.parse(`${parts[1]}:${parts[2]}:${parts[3]}`);
+  return !Number.isNaN(time) && `${timeName(new Date(time))}.xmind` === name ? time : null;
+}
+
+/** The time in the name of a folder in the trash, and its number among those of the same time. */
+function trashTimeIn(name: string): { time: number; number: number } | null {
+  const [, start = '', number = '1'] = /^(\S+)(?: ([2-9]|[1-9]\d{1,8}))?$/.exec(name) ?? [];
+  const time = timeIn(`${start}.xmind`);
+  return time === null ? null : { time, number: Number(number) };
+}
+
+interface Held {
+  path: string;
+  isMap: boolean;
+  place: string;
+  stats: Stats;
+}
+
+/** The map or folder that a folder of the trash is for. Null if there is none. */
+async function heldIn(entry: string): Promise<Held | null> {
+  async function at(path: string): Promise<Held | null> {
+    const found = await within(entry, path).catch((error: unknown) => {
+      if (error instanceof StoreError) return null;
+      throw error;
+    });
+    const isMap = isMapName(path) && found?.stats.isFile() === true;
+    return found && (isMap || found.stats.isDirectory()) ? { path, isMap, ...found } : null;
+  }
+  const recorded = await recordedIn(entry);
+  if (recorded !== null) return at(recorded); // if it is not there, a crash came before the move, or after the way back
+  // Deleted by an earlier version of the app, which kept no record: as far as there is only one way to go.
+  let path = '';
+  for (;;) {
+    const inside = (await entriesOf(join(entry, path))).filter(({ name }) => path !== '' || (name !== RECORD && name !== OLD_VERSIONS));
+    const [only] = inside;
+    if (inside.length !== 1 || !isPath(only!.name) || !(only!.isDirectory() || (only!.isFile() && isMapName(only!.name)))) break;
+    path = path === '' ? only!.name : `${path}/${only!.name}`;
+    if (!only!.isDirectory()) break;
+  }
+  return path === '' ? null : at(path);
+}
+
+async function recordedIn(entry: string): Promise<string | null> {
+  try {
+    const { path } = JSON.parse(await readFile(join(entry, RECORD), 'utf8')) as { path?: unknown };
+    return typeof path === 'string' && isPath(path) ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+async function countMaps(folder: string): Promise<number> {
+  let count = 0;
+  for (const entry of await entriesOf(folder)) {
+    if (!isPath(entry.name)) continue;
+    if (entry.isDirectory()) count += await countMaps(join(folder, entry.name));
+    else if (entry.isFile() && isMapName(entry.name)) count++;
+  }
+  return count;
+}
+
+/** Removes a folder of the trash if nothing but its record and empty folders is left in it. */
+async function removeEmpty(entry: string): Promise<void> {
+  async function sweep(folder: string): Promise<void> {
+    for (const { name } of (await entriesOf(folder)).filter(each => each.isDirectory())) await sweep(join(folder, name));
+    await rmdir(folder).catch(ignore('ENOTEMPTY', 'EEXIST', 'ENOENT'));
+  }
+  const others = (await entriesOf(entry)).filter(({ name }) => name !== RECORD);
+  for (const { name } of others.filter(each => each.isDirectory())) await sweep(join(entry, name));
+  if ((await entriesOf(entry)).some(({ name }) => name !== RECORD)) return;
+  await unlink(join(entry, RECORD)).catch(ignore('ENOENT'));
+  await rmdir(entry);
 }
 
 /** The earlier versions in a folder, oldest first. Other files in it are left alone. */

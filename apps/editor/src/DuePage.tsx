@@ -4,6 +4,7 @@ import { dayOf, grouped, spoken, useToday, type Group } from './due.ts';
 import { explain } from './files.ts';
 import { Skipped, whereIs } from './FoundTopics.tsx';
 import { AppLink } from './MapCard.tsx';
+import { Pages } from './Pages.tsx';
 import { nameOf, topicRoute } from './route.ts';
 import { ServerError, type DueTask, type Server } from './server.ts';
 
@@ -147,10 +148,7 @@ export function DuePage({ server, onSignedOut }: Props) {
   return (
     <div className="app">
       <header className="bar">
-        <nav className="pages" aria-label="Pages">
-          <AppLink to={{ page: 'home', folder: '' }}>Maps</AppLink>
-          <h1 className="title">Due</h1>
-        </nav>
+        <Pages current="due" />
       </header>
       {problem && (
         <div className="message problem" role="alert">

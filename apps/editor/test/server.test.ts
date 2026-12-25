@@ -112,3 +112,17 @@ test('earlier versions', async () => {
   answer(200, {});
   expect(await problem(server.restore('a.xmind', 'x.xmind', 'v1'))).toBe('refused');
 });
+
+test('the trash', async () => {
+  const listed = { trashed: [{ name: 'x', path: 'a.xmind', isMap: true, time: 1, mapCount: 1 }] };
+  answer(200, listed);
+  expect(await server.trashed()).toEqual(listed.trashed);
+  answer(200, {});
+  expect(await problem(server.trashed())).toBe('refused');
+  answer(200, { path: 'a 2.xmind' });
+  expect(await server.putBack('x')).toBe('a 2.xmind');
+  expect(vi.mocked(fetch).mock.calls[0]).toMatchObject(['/api/trash/restore', { method: 'POST', body: '{"name":"x"}' }]);
+  answer(204);
+  await server.deleteForGood(['x', 'y']);
+  expect(vi.mocked(fetch).mock.calls[0]).toMatchObject(['/api/trash/delete', { method: 'POST', body: '{"names":["x","y"]}' }]);
+});

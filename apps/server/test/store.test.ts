@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
@@ -615,4 +615,141 @@ test('a version that cannot be deleted does not keep a map from being saved', as
   expect((await store.read('Plan.xmind')).bytes).toEqual(mapOf('40'));
   expect(readdirSync(join(root, VERSIONS))).toHaveLength(40);
   expect(console.error).toHaveBeenCalled();
+});
+
+const NOW = '2026-12-23T10-00-00.000Z';
+const TIME = Date.parse('2026-12-23T10:00:00Z');
+
+test('a deleted map comes back with its history', async () => {
+  const { root, clock, store, titleIn, filesIn } = await setUp({ 'Work/Plan.xmind': mapOf('one'), 'Work/Other.xmind': mapOf('other') });
+  await store.save('Work/Plan.xmind', mapOf('two'), (await store.read('Work/Plan.xmind')).version);
+  await store.change('Work/Plan.xmind', (await store.read('Work/Plan.xmind')).version, () => ({ bytes: mapOf('three'), result: 0 }));
+  const versions = await store.versions('Work/Plan.xmind');
+  expect(versions).toHaveLength(2);
+  const before = readFileSync(join(root, 'Work/Plan.xmind'));
+  clock.now = new Date(TIME + 5000);
+  await store.trash('Work/Plan.xmind');
+  expect(await store.trashed()).toEqual([{ name: '2026-12-23T10-00-05.000Z', path: 'Work/Plan.xmind', isMap: true, time: TIME + 5000, mapCount: 1 }]);
+  expect(await store.putBack('2026-12-23T10-00-05.000Z')).toBe('Work/Plan.xmind');
+  expect(readFileSync(join(root, 'Work/Plan.xmind'))).toEqual(before);
+  expect(titleIn('Work/Plan.xmind')).toBe('three');
+  expect(await store.versions('Work/Plan.xmind')).toEqual(versions);
+  expect([await store.trashed(), filesIn('.mindmap/trash')]).toEqual([[], []]);
+  await expect(store.putBack('2026-12-23T10-00-05.000Z')).rejects.toEqual(code('missing'));
+});
+
+test('a deleted folder comes back with everything in it', async () => {
+  const { root, clock, store, filesIn } = await setUp({ 'Work/Old/Plan.xmind': mapOf('one'), 'Work/Old/Deep/B.XMIND': mapOf('b'), 'Work/Old/notes.txt': 'x', 'Work/Plan.xmind': mapOf('other') });
+  await store.save('Work/Old/Plan.xmind', mapOf('two'), (await store.read('Work/Old/Plan.xmind')).version);
+  await store.trash('Work/Old');
+  clock.now = new Date(TIME + 1000);
+  await store.trash('Work');
+  expect(await store.trashed()).toMatchObject([
+    { path: 'Work', isMap: false, mapCount: 1 },
+    { path: 'Work/Old', isMap: false, mapCount: 2 },
+  ]);
+  expect(await store.putBack(NOW)).toBe('Work/Old'); // and makes 'Work' again
+  expect(paths((await store.list()).maps)).toEqual(['Work/Old/Deep/B.XMIND', 'Work/Old/Plan.xmind']);
+  expect(readFileSync(join(root, 'Work/Old/notes.txt'), 'utf8')).toBe('x');
+  expect(await store.versions('Work/Old/Plan.xmind')).toHaveLength(1);
+  expect(await store.putBack('2026-12-23T10-00-01.000Z')).toBe('Work 2'); // not mixed with the one that is there
+  expect(paths((await store.list()).maps)).toEqual(['Work 2/Plan.xmind', 'Work/Old/Deep/B.XMIND', 'Work/Old/Plan.xmind']);
+  expect(filesIn('.mindmap/trash')).toEqual([]);
+});
+
+test('nothing is replaced by what comes back', async () => {
+  const { store, titleIn, filesIn } = await setUp({ 'Plan.xmind': mapOf('old') });
+  await store.save('Plan.xmind', mapOf('old 2'), (await store.read('Plan.xmind')).version);
+  await store.trash('Plan.xmind');
+  await store.create('Plan.xmind', mapOf('new'));
+  expect(await store.putBack(NOW)).toBe('Plan 2.xmind');
+  expect([titleIn('Plan.xmind'), titleIn('Plan 2.xmind')]).toEqual(['new', 'old 2']);
+  expect([await store.versions('Plan.xmind'), filesIn('.mindmap/versions/Plan 2.xmind')]).toEqual([[], [`${NOW}.xmind`]]);
+});
+
+test('an empty folder is put back over nothing, and beside one that is there', async () => {
+  const { root, store } = await setUp();
+  await store.createFolder('Empty');
+  await store.trash('Empty');
+  mkdirSync(join(root, 'Empty'));
+  expect(await store.trashed()).toMatchObject([{ path: 'Empty', isMap: false, mapCount: 0 }]);
+  expect(await store.putBack(NOW)).toBe('Empty 2');
+});
+
+test('what was deleted before there was a record is found as well', async () => {
+  const trash = '.mindmap/trash';
+  const { root, store } = await setUp({
+    [`${trash}/2026-12-01T10-00-00.000Z/Work/Plan.xmind`]: mapOf('one'),
+    [`${trash}/2026-12-01T10-00-00.000Z/.versions/Work/Plan.xmind/2026-11-01T10-00-00.000Z.xmind`]: mapOf('zero'),
+    [`${trash}/2026-12-02T10-00-00.000Z/Work/Deep/A.xmind`]: mapOf('a'),
+    [`${trash}/2026-12-02T10-00-00.000Z/Work/Deep/B.xmind`]: mapOf('b'),
+    [`${trash}/2026-12-03T10-00-00.000Z/.deleted.json`]: '{"path":"../../../../etc"}',
+    [`${trash}/2026-12-03T10-00-00.000Z/C.xmind`]: mapOf('c'),
+    [`${trash}/2026-12-04T10-00-00.000Z/.deleted.json`]: '{"path":"Gone.xmind"}', // a crash before the map was moved
+    [`${trash}/2026-12-05T10-00-00.000Z/.deleted.json`]: 'no json',
+    [`${trash}/mine/D.xmind`]: mapOf('d'),
+  });
+  mkdirSync(join(root, trash, '2026-12-06T10-00-00.000Z'));
+  symlinkSync(join(root, trash, 'mine'), join(root, trash, '2026-12-07T10-00-00.000Z'));
+  expect((await store.trashed()).map(({ path, isMap, mapCount }) => [path, isMap, mapCount])).toEqual([
+    ['C.xmind', true, 1],
+    ['Work/Deep', false, 2],
+    ['Work/Plan.xmind', true, 1],
+  ]);
+  expect(await store.putBack('2026-12-01T10-00-00.000Z')).toBe('Work/Plan.xmind');
+  expect(await store.versions('Work/Plan.xmind')).toHaveLength(1);
+  for (const name of ['2026-12-04T10-00-00.000Z', '2026-12-06T10-00-00.000Z', '2026-12-07T10-00-00.000Z']) await expect(store.putBack(name)).rejects.toEqual(code('missing'));
+});
+
+test('two deleted in the same moment are two entries, the later one first', async () => {
+  const { store } = await setUp({ 'a.xmind': mapOf('a'), 'b.xmind': mapOf('b') });
+  await store.trash('a.xmind');
+  await store.trash('b.xmind');
+  expect((await store.trashed()).map(({ name, path, time }) => [name, path, time])).toEqual([
+    [`${NOW} 2`, 'b.xmind', TIME],
+    [NOW, 'a.xmind', TIME],
+  ]);
+});
+
+test('a file where a folder has to be keeps it in the trash', async () => {
+  const { root, store } = await setUp({ 'Work/Plan.xmind': mapOf('one') });
+  const outside = temporaryFolder();
+  await store.trash('Work/Plan.xmind');
+  await store.trash('Work');
+  writeFileSync(join(root, 'Work'), 'a file');
+  await expect(store.putBack(NOW)).rejects.toEqual(code('exists'));
+  unlinkSync(join(root, 'Work'));
+  symlinkSync(outside, join(root, 'Work'));
+  await expect(store.putBack(NOW)).rejects.toEqual(code('exists'));
+  expect(readdirSync(outside)).toEqual([]);
+  expect((await store.trashed()).map(({ path }) => path)).toEqual(['Work', 'Work/Plan.xmind']);
+});
+
+test('deletes for good what is named, and nothing else', async () => {
+  const { root, store, filesIn } = await setUp({ 'a.xmind': mapOf('a'), 'b/b.xmind': mapOf('b'), 'c.xmind': mapOf('c'), 'stays.xmind': mapOf('d') });
+  const outside = temporaryFolder();
+  writeFileSync(join(outside, 'x.xmind'), mapOf('x'));
+  for (const path of ['a.xmind', 'b', 'c.xmind']) await store.trash(path);
+  symlinkSync(outside, join(root, '.mindmap/trash/2026-12-01T10-00-00.000Z'));
+  for (const name of ['..', '', '.', 'x/../..', '../versions', NOW + '/..', '/etc', `${NOW} 1`, `${NOW} 02`, 'mine', '2026-12-01T10-00-00.000Z']) {
+    await expect(store.deleteForGood([`${NOW} 2`, name]), name).rejects.toEqual(code('bad-path'));
+    await expect(store.putBack(name), name).rejects.toEqual(expect.objectContaining({ code: expect.stringMatching(/^(bad-path|missing)$/) }));
+  }
+  expect(await store.trashed()).toHaveLength(3); // not even the good one
+  await store.deleteForGood([NOW, `${NOW} 2`, '2020-01-01T10-00-00.000Z']);
+  expect(filesIn('.mindmap/trash')).toEqual(['2026-12-01T10-00-00.000Z', `${NOW} 3`]);
+  expect([readdirSync(outside), paths((await store.list()).maps)]).toEqual([['x.xmind'], ['stays.xmind']]);
+});
+
+test('a map that was back already when the server stopped is not in the trash too', async () => {
+  const { root, store, filesIn } = await setUp({ 'Plan.xmind': mapOf('one') });
+  await store.save('Plan.xmind', mapOf('two'), (await store.read('Plan.xmind')).version);
+  await store.trash('Plan.xmind');
+  writeFileSync(join(root, 'Plan.xmind'), mapOf('new'));
+  linkSync(join(root, '.mindmap/trash', NOW, 'Plan.xmind'), join(root, 'Plan 2.xmind')); // where it stopped
+  const again = await openStore(root);
+  expect(await again.trashed()).toEqual([]);
+  expect(await again.versions('Plan 2.xmind')).toHaveLength(1);
+  expect(filesIn('.mindmap/trash')).toEqual([]);
+  expect(paths((await again.list()).maps)).toEqual(['Plan 2.xmind', 'Plan.xmind']);
 });
