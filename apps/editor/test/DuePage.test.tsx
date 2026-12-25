@@ -115,6 +115,52 @@ test('a task that has changed meanwhile is not ticked, and the list is loaded ag
   expect(lines()).toEqual(['b', 'a']);
 });
 
+test('says which ticks were not saved because their tasks changed before they were sent', async () => {
+  const server = await open({ 'Plan.xmind': mapWith(task('a', { due: at(3) }, 'a'), task('b', { due: at(3) }, 'b'), task('c', { due: at(3) }, 'c')) });
+  const changed = (day: number) => server.put('Plan.xmind', mapWith(task('a', { due: at(day) }, 'a'), task('b', { due: at(day) }, 'b'), task('c', { due: at(3) }, 'c')));
+  changed(4);
+  const tasks = server.tasks;
+  let go!: () => void;
+  server.tasks = async () => {
+    await new Promise<void>(resolve => (go = resolve));
+    return tasks();
+  };
+  await comeBack();
+  await user.click(box('a')); // while the list is on its way
+  await user.click(box('c'));
+  server.tasks = tasks;
+  go();
+  await settle();
+  expect(screen.getByRole('alert')).toHaveTextContent('Changed meanwhile, so not ticked off: a. This is the list as it is now.');
+  expect([box('a').checked, box('c').checked]).toEqual([false, true]);
+  expect(contents(server)).toEqual([{ due: at(4) }, { due: at(4) }, { due: at(3), progress: 1 }]);
+
+  changed(5);
+  fireEvent.click(box('a')); // the first fails, and the second is dropped when the list comes
+  fireEvent.click(box('b'));
+  await settle();
+  expect(screen.getByRole('alert')).toHaveTextContent('Changed meanwhile, so not ticked off: a, b. This is the list as it is now.');
+  expect([box('a').checked, box('b').checked]).toEqual([false, false]);
+});
+
+test('asks before the page is closed while a tick is not saved yet', async () => {
+  const server = await open({ 'Plan.xmind': mapWith(task('a', { due: at(3) }, 'a')) });
+  const isAsked = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(isAsked()).toBe(false);
+  let go!: () => void;
+  server.beforeSave = () => new Promise(resolve => (go = resolve));
+  await user.click(box('a'));
+  await settle();
+  expect(isAsked()).toBe(true);
+  go();
+  await settle();
+  expect(isAsked()).toBe(false);
+});
+
 test('what was ticked and then changed elsewhere cannot be taken back', async () => {
   const server = await open({ 'Plan.xmind': mapWith(task('a', { due: at(3) }, 'a')) });
   await user.click(box('a'));

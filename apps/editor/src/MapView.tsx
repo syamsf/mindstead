@@ -82,7 +82,7 @@ export function MapView({ scene, highlight, outlined, onFold, onTick, onFlag, ta
   return (
     <svg ref={svg} className="map" data-space={isSpaceHeld} data-choosing={start !== undefined} style={{ background: scene.background }} {...handlers}>
       <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} outlined={outlined} onFold={onFold} onTick={onTick} onFlag={onFlag} links={links} />
+        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} outlined={outlined} isFixed={props.isFixed} onFold={onFold} onTick={onTick} onFlag={onFlag} links={links} />
         {targeted && <rect className="drop-target" {...outlineOf(targeted.box)} />}
       </g>
       {start && aim && (
@@ -99,13 +99,13 @@ export function MapView({ scene, highlight, outlined, onFold, onTick, onFlag, ta
   );
 }
 
-interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'outlined' | 'onFold' | 'onTick' | 'onFlag' | 'links'> {
+interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'outlined' | 'isFixed' | 'onFold' | 'onTick' | 'onFlag' | 'links'> {
   selected: ReadonlySet<string>;
   faded: ReadonlySet<string>;
 }
 
 /** Separate so that panning and zooming do not redraw every topic. */
-const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, outlined, onFold, onTick, onFlag, links }: ContentProps) {
+const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, outlined, isFixed, onFold, onTick, onFlag, links }: ContentProps) {
   return (
     <>
       <Shapes shapes={drawBack(scene, highlight)} />
@@ -130,6 +130,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
           isFaded={faded.has(node.key)}
           isDimmed={highlight?.faded.has(node.key) ?? false}
           isHolding={highlight?.holding.has(node.key) ?? false}
+          isFixed={isFixed}
           link={links.get(node.key) ?? null}
           onFold={onFold}
           onTick={onTick}

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
@@ -200,7 +200,6 @@ test('nothing can be changed meanwhile', async () => {
   fireEvent.dragOver(node('r.0'), { dataTransfer });
   expect(document.querySelector('.drop-target')).toBeNull();
   fireEvent.drop(node('r.0'), { dataTransfer });
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Done' }));
   fireEvent.click(button('Show 1 hidden topic'));
   await user.dblClick(node('r.0'));
   await new Promise(resolve => setTimeout(resolve, 50));
@@ -232,4 +231,35 @@ test('the panel comes back as it was', async () => {
   expect([panel(), screen.queryByRole('tab')]).toEqual([null, null]);
   await press('{Escape}');
   expect(panel()).not.toBeNull();
+});
+
+test('a dialog that opens meanwhile has the keyboard for itself', async () => {
+  const server = await openMap(MAP);
+  await click('Review');
+  await press(' ');
+  server.trouble = 'signed-out';
+  fireEvent(document, new Event('visibilitychange'));
+  const field = await screen.findByLabelText<HTMLInputElement>('Password');
+  act(() => field.focus());
+  await press('a bx{Backspace}');
+  expect([field.value, says(), names()[0]]).toEqual(['a b', '1 of 5', 'Knew it']);
+  await user.clear(field);
+  server.trouble = null;
+  await press('right{Enter}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect([says(), names()[0]]).toEqual(['1 of 5', 'Knew it']);
+  await press('{Enter}');
+  expect(says()).toBe('2 of 5');
+});
+
+test('a topic has no buttons that would do nothing', async () => {
+  const noted = { ...t('a'), notes: { plain: { content: 'more' } }, extensions: [{ provider: 'org.xmind.ui.task', content: { status: 'todo' } }] };
+  await openMap(t('root', noted, t('b')));
+  const all = () => [screen.queryByRole('button', { name: 'Open the note' }), screen.queryByRole('checkbox', { name: 'Done' })].map(Boolean);
+  expect(all()).toEqual([true, true]);
+  await click('Review');
+  await press(' {Enter}');
+  expect([open(), all()]).toEqual([['root', 'a'], [false, false]]);
+  await press('{Escape}');
+  expect(all()).toEqual([true, true]);
 });

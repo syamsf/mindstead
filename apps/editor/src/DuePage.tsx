@@ -23,6 +23,8 @@ interface Props {
 const HEADINGS: Record<Group, string> = { late: 'Late', today: 'Today', week: 'Next 7 days', later: 'Later', undated: 'Without a date' };
 const CHANGED = 'This task has changed meanwhile, so nothing was saved. This is the list as it is now.';
 
+const notTicked = (titles: string[]) => `Changed meanwhile, so not ticked off: ${titles.map(title => title.trim() || 'Untitled').join(', ')}. This is the list as it is now.`;
+
 const idOf = ({ path, sheet, name }: DueTask) => `${path}\n${sheet}\n${name}`;
 const isSame = (a: DueTask, b: DueTask) => idOf(a) === idOf(b) && a.title === b.title && JSON.stringify(a.task) === JSON.stringify(b.task);
 
@@ -69,14 +71,17 @@ export function DuePage({ server, onSignedOut }: Props) {
     else setProblem(error instanceof ServerError && error.problem === 'conflict' ? CHANGED : explain(error, name));
   }
 
-  async function load(): Promise<boolean> {
+  /** `failed` are the titles of tasks that could not be ticked off a moment ago. */
+  async function load(failed: string[] = []): Promise<boolean> {
     if (isGone.current) return false;
     try {
       const { tasks, skipped } = await server.tasks();
       const before = latest.current ?? [];
       const loaded = tasks.map((task): Line => ({ ...task, isDone: before.some(line => isSame(line, task) && line.isDone && !line.isSaved), isSaved: false }));
+      const dropped = before.filter(line => line.isDone && !line.isSaved && !tasks.some(task => isSame(line, task)));
       show(withDone(loaded, before));
       setSkipped(skipped);
+      if (dropped.length > 0) setProblem(notTicked([...failed, ...dropped.map(({ title }) => title)]));
       return true;
     } catch (error) {
       report(error, 'The list of tasks');
@@ -96,9 +101,14 @@ export function DuePage({ server, onSignedOut }: Props) {
     const onVisible = () => {
       if (document.visibilityState === 'visible') loadInTurn();
     };
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (latest.current?.some(line => line.isDone !== line.isSaved)) event.preventDefault();
+    };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('beforeunload', onLeave);
     return () => {
       isGone.current = true;
+      window.removeEventListener('beforeunload', onLeave);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
@@ -129,7 +139,7 @@ export function DuePage({ server, onSignedOut }: Props) {
       show(latest.current!.flatMap(each => (idOf(each) !== id ? [each] : isOut && line.isSaved ? [] : [{ ...each, isDone: line.isSaved }])));
       report(error, nameOf(line.path));
       // It may have been saved although the answer was lost.
-      if (!(error instanceof ServerError && error.problem === 'signed-out')) await load();
+      if (!(error instanceof ServerError && error.problem === 'signed-out')) await load(isOut && isDone ? [line.title] : []);
     }
   }
 

@@ -14,7 +14,7 @@ export function ReviewBar({ review, onChange, onFit, onClose }: Props) {
   const missed = countOf(review, 'missed');
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || document.querySelector('dialog[open]')) return;
     const isForButton = (event.key === 'Enter' || event.key === ' ') && (event.target as Element).closest?.('button') != null;
     if (isForButton) return;
     const next = { ' ': show, Enter: (now: Review) => answer(now, 'known'), Backspace: (now: Review) => answer(now, 'missed') }[event.key];

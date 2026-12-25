@@ -17,6 +17,8 @@ interface Props {
   isDimmed: boolean;
   /** Collapsed, with a highlighted topic beneath. */
   isHolding: boolean;
+  /** Without the buttons that change the map or open the panel. */
+  isFixed: boolean;
   link: LinkState | null;
   onFold: (key: string, isFolded: boolean) => void;
   onTick: (key: string) => void;
@@ -37,7 +39,7 @@ export const TopicNode = memo(function TopicNode({ isFaded, ...props }: Props) {
 
 type ContentProps = Omit<Props, 'isFaded'>;
 
-const Content = memo(function Content({ node, background, isSelected, isOutlined, isDimmed, isHolding, link, onFold, onTick, onFlag }: ContentProps) {
+const Content = memo(function Content({ node, background, isSelected, isOutlined, isDimmed, isHolding, isFixed, link, onFold, onTick, onFlag }: ContentProps) {
   const { box, hiddenCount } = node;
   const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
@@ -47,7 +49,7 @@ const Content = memo(function Content({ node, background, isSelected, isOutlined
       <Dimmed when={isDimmed}>
         <Shapes shapes={drawTopic(node, { background })} />
       </Dimmed>
-      {check && (
+      {check && !isFixed && (
         <rect
           role="checkbox"
           aria-label="Done"
@@ -61,7 +63,7 @@ const Content = memo(function Content({ node, background, isSelected, isOutlined
         />
       )}
       <FlagButton node={node} flag="attachment" label={`Save the file ${attachmentOf(node.topic, {})?.name}`} onFlag={onFlag} />
-      <FlagButton node={node} flag="note" label="Open the note" onFlag={onFlag} />
+      {!isFixed && <FlagButton node={node} flag="note" label="Open the note" onFlag={onFlag} />}
       {link && <FlagButton node={node} flag="link" label={link.label} isBroken={link.isBroken} onFlag={onFlag} />}
       {isOutlined && <rect className="outlined" x={box.x - SELECTION_GAP} y={box.y - SELECTION_GAP} width={box.w + 2 * SELECTION_GAP} height={box.h + 2 * SELECTION_GAP} rx={8 + SELECTION_GAP} />}
       {isSelected && (
@@ -89,7 +91,7 @@ function Dimmed({ when, children }: { when: boolean; children: ReactNode }) {
 
 function looksTheSame(a: ContentProps & { isFaded?: boolean }, b: ContentProps & { isFaded?: boolean }): boolean {
   if (a.isSelected !== b.isSelected || a.isOutlined !== b.isOutlined || a.isFaded !== b.isFaded) return false;
-  if (a.isDimmed !== b.isDimmed || a.isHolding !== b.isHolding) return false;
+  if (a.isDimmed !== b.isDimmed || a.isHolding !== b.isHolding || a.isFixed !== b.isFixed) return false;
   if (!isEqual(a.link, b.link)) return false;
   if (a.background !== b.background || a.onFold !== b.onFold || a.onTick !== b.onTick || a.onFlag !== b.onFlag) return false;
   const [p, q] = [a.node, b.node];

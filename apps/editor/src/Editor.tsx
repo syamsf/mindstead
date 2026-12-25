@@ -729,7 +729,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       flag: (key, which) => {
         if (which === 'attachment') saveFile(key);
         if (which === 'link') follow(key);
-        if (which === 'note' && !isReviewing) openNote(key);
+        if (which === 'note') openNote(key);
       },
     };
   });
