@@ -18,6 +18,7 @@ jobs:
   check:
     name: Check on ${{ matrix.runner }}
     strategy:
+      fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
@@ -30,6 +31,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # Some tests start the real server, which needs the built editor.
+      - run: npm run build
       - run: npm test
       - run: npm run check:container
 

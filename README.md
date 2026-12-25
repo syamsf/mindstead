@@ -317,7 +317,7 @@ To work on the app itself, run `npm run dev`. It keeps its maps in `dev-maps/`, 
 ## Check it
 
 ```sh
-npm test            # unit and page tests
+npm test            # unit and page tests; after `npm run build`
 npm run test:e2e    # in a real browser; needs Google Chrome
 npm run typecheck
 npm run check:container    # builds the image and tries it; needs Docker
