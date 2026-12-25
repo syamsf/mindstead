@@ -33,11 +33,13 @@ interface Props {
   onFlag: (key: string, flag: ContentFlag) => void;
   /** For the topics being shown that have a link. */
   links: ReadonlyMap<string, LinkState>;
+  /** The keys of topics with a mark around them. */
+  outlined: ReadonlySet<string>;
   /** The topic that files would go to if they were let go now. */
   target: string | null;
 }
 
-export function MapView({ scene, highlight, onFold, onTick, onFlag, target, links, ...props }: Props) {
+export function MapView({ scene, highlight, outlined, onFold, onTick, onFlag, target, links, ...props }: Props) {
   const { selection, viewport, onViewport, relatingFrom } = props;
   const svg = useRef<SVGSVGElement>(null);
   const { picture, aim, isSpaceHeld, handlers } = usePointer({ view: svg, scene, ...props });
@@ -78,7 +80,7 @@ export function MapView({ scene, highlight, onFold, onTick, onFlag, target, link
   return (
     <svg ref={svg} className="map" data-space={isSpaceHeld} data-choosing={start !== undefined} style={{ background: scene.background }} {...handlers}>
       <g role="tree" aria-label="Topics" aria-multiselectable="true" transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} onFold={onFold} onTick={onTick} onFlag={onFlag} links={links} />
+        <SceneContent scene={scene} selected={selected} faded={faded} highlight={highlight} outlined={outlined} onFold={onFold} onTick={onTick} onFlag={onFlag} links={links} />
         {targeted && <rect className="drop-target" {...outlineOf(targeted.box)} />}
       </g>
       {start && aim && (
@@ -95,13 +97,13 @@ export function MapView({ scene, highlight, onFold, onTick, onFlag, target, link
   );
 }
 
-interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'onFold' | 'onTick' | 'onFlag' | 'links'> {
+interface ContentProps extends Pick<Props, 'scene' | 'highlight' | 'outlined' | 'onFold' | 'onTick' | 'onFlag' | 'links'> {
   selected: ReadonlySet<string>;
   faded: ReadonlySet<string>;
 }
 
 /** Separate so that panning and zooming do not redraw every topic. */
-const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, onFold, onTick, onFlag, links }: ContentProps) {
+const SceneContent = memo(function SceneContent({ scene, selected, faded, highlight, outlined, onFold, onTick, onFlag, links }: ContentProps) {
   return (
     <>
       <Shapes shapes={drawBack(scene, highlight)} />
@@ -122,6 +124,7 @@ const SceneContent = memo(function SceneContent({ scene, selected, faded, highli
           node={node}
           background={scene.background}
           isSelected={selected.has(node.key)}
+          isOutlined={outlined.has(node.key)}
           isFaded={faded.has(node.key)}
           isDimmed={highlight?.faded.has(node.key) ?? false}
           isHolding={highlight?.holding.has(node.key) ?? false}

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildXmind } from '../../../packages/core/test/helpers.ts';
 import type { Draft } from '../src/drafts.ts';
 import { fakeDrafts } from './fakeDrafts.ts';
+import { navigate } from '../src/route.ts';
 import { fakeServer } from './fakeServer.ts';
 import { selected, startWith, t, titles, topic } from './helpers.tsx';
 
@@ -516,4 +517,41 @@ test.each([
   else act(() => void input.dispatchEvent(new Event(end, { bubbles: true })));
   await pause(3000);
   expect(titles()).toEqual(['root one', 'b', 'c']);
+});
+
+test('an address leads to a topic, on any sheet and in a collapsed branch', async () => {
+  const server = fakeServer({ [path]: withIds({ one: [i('a')], two: [{ ...i('b', i('c', i('d'))), branch: 'folded' }, i('e')] }) });
+  startWith(server, { page: 'map', path, topic: { name: 'id d' } });
+  await screen.findByRole('tree');
+  expect([titles(), selected()]).toEqual([['root two', 'b', 'c', 'd', 'e'], ['d']]);
+  click('Undo');
+  expect(titles()).toEqual(['root one', 'a']);
+  fireEvent.click(screen.getByRole('tab', { name: 'two' }));
+  expect(titles()).toEqual(['root two', 'b', 'e']);
+  // Going back or forward to another topic of the same map does not load it again.
+  const loads = asked(server, 'open');
+  act(() => navigate({ page: 'map', path, topic: { name: 'r.0', sheet: 1 } }));
+  expect([titles(), selected(), asked(server, 'open')]).toEqual([['root one', 'a'], ['a'], loads]);
+  expect(screen.queryByText(/not in this map/)).toBeNull();
+});
+
+test('an address says so when its topic is gone', async () => {
+  const server = fakeServer({ [path]: withIds({ one: [i('a')] }) });
+  startWith(server, { page: 'map', path, topic: { name: 'gone' } });
+  await screen.findByRole('tree');
+  expect(screen.getByText('The topic this address leads to is not in this map any more.')).toBeVisible();
+  expect([titles(), selected(), status()]).toEqual([['root one', 'a'], [], 'Saved']);
+});
+
+test('a newer version comes in while the find field has the focus', async () => {
+  const { user, server } = await setUp();
+  await user.keyboard('{Control>}f{/Control}');
+  await user.keyboard('theirs');
+  const field = screen.getByRole('searchbox');
+  expect(screen.getByText('Nothing found')).toBeVisible();
+  server.put(path, bytesOf('a', 'theirs'));
+  await pause(3000);
+  expect(titles()).toEqual(['root', 'a', 'theirs']);
+  expect(field).toHaveFocus();
+  expect(screen.getByText('1 found')).toBeVisible();
 });

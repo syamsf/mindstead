@@ -35,3 +35,12 @@ test('reveal moves the map only as far as needed', () => {
   expect(reveal(v, box(100, 240), screen)).toEqual({ scale: 2, x: 0, y: -104 });
   expect(reveal(v, { x: 10, y: 10, w: 900, h: 900 }, screen)).toEqual({ scale: 2, x: 4, y: 4 });
 });
+
+test('reveal leaves room for what is over the map', () => {
+  const screen = { w: 1000, h: 500 };
+  const box = (y: number) => ({ x: 100, y, w: 100, h: 50 });
+  const v = { scale: 1, x: 0, y: 0 };
+  expect(reveal(v, box(100), screen, 24, 60)).toBe(v);
+  expect(reveal(v, box(30), screen, 24, 60)).toEqual({ scale: 1, x: 0, y: 54 });
+  expect(reveal(v, box(480), screen, 24, 60)).toEqual({ scale: 1, x: 0, y: -54 });
+});

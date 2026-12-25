@@ -908,6 +908,59 @@ input[type='color'][data-empty='true']::-moz-color-swatch {
   background: #dbe7fb;
 }
 
+/* ---------- finding topics ---------- */
+
+.find {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 20px);
+  padding: 4px;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(29 35 41 / 14%);
+}
+
+.find input {
+  flex: 1 1 200px;
+  width: 200px;
+  min-width: 0;
+  padding: 5px 8px;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.find input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.find [role='status'] {
+  min-width: 56px;
+  padding: 0 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.find button {
+  display: grid;
+  padding: 7px;
+  place-items: center;
+}
+
+.outlined {
+  fill: none;
+  stroke: #e8930c;
+  stroke-width: 2.5px;
+  pointer-events: none;
+}
+
 /* ---------- home ---------- */
 
 .home {
@@ -1361,6 +1414,14 @@ dialog fieldset {
   .tabs {
     padding: 0 4px;
     scrollbar-width: none;
+  }
+
+  .find {
+    left: 10px;
+  }
+
+  .find button {
+    padding: 0;
   }
 
   .phone-bar {

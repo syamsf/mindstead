@@ -66,7 +66,7 @@ test('with nothing selected, the buttons act on the center, which cannot be dele
 test('the menu has what the bar of the desktop has', async () => {
   await openMap(t('Root', t('One', t('Two')), t('Three')));
   await userEvent.click(screen.getByRole('button', { name: 'More' }));
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Undo', 'Redo', 'Show branch only', 'Highlight', 'Fit', 'Export', 'Download']);
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Undo', 'Redo', 'Show branch only', 'Find', 'Highlight', 'Fit', 'Export', 'Download']);
   expect(screen.getByRole('menuitem', { name: 'Undo' })).toBeDisabled();
   expect(screen.getByRole('menuitem', { name: 'Show branch only' })).toBeDisabled();
   await userEvent.keyboard('{Escape}');

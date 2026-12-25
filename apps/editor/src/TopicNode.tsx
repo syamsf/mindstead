@@ -9,6 +9,8 @@ interface Props {
   node: SceneNode;
   background: string;
   isSelected: boolean;
+  /** One of those that were found, for example. */
+  isOutlined: boolean;
   /** Being dragged, so shown faintly at its old place. */
   isFaded: boolean;
   /** Not among the highlighted topics. */
@@ -35,7 +37,7 @@ export const TopicNode = memo(function TopicNode({ isFaded, ...props }: Props) {
 
 type ContentProps = Omit<Props, 'isFaded'>;
 
-const Content = memo(function Content({ node, background, isSelected, isDimmed, isHolding, link, onFold, onTick, onFlag }: ContentProps) {
+const Content = memo(function Content({ node, background, isSelected, isOutlined, isDimmed, isHolding, link, onFold, onTick, onFlag }: ContentProps) {
   const { box, hiddenCount } = node;
   const check = node.size.icons.find(icon => icon.kind === 'check');
   return (
@@ -61,6 +63,7 @@ const Content = memo(function Content({ node, background, isSelected, isDimmed, 
       <FlagButton node={node} flag="attachment" label={`Save the file ${attachmentOf(node.topic, {})?.name}`} onFlag={onFlag} />
       <FlagButton node={node} flag="note" label="Open the note" onFlag={onFlag} />
       {link && <FlagButton node={node} flag="link" label={link.label} isBroken={link.isBroken} onFlag={onFlag} />}
+      {isOutlined && <rect className="outlined" x={box.x - SELECTION_GAP} y={box.y - SELECTION_GAP} width={box.w + 2 * SELECTION_GAP} height={box.h + 2 * SELECTION_GAP} rx={8 + SELECTION_GAP} />}
       {isSelected && (
         <rect
           className="selection"
@@ -85,7 +88,7 @@ function Dimmed({ when, children }: { when: boolean; children: ReactNode }) {
 }
 
 function looksTheSame(a: ContentProps & { isFaded?: boolean }, b: ContentProps & { isFaded?: boolean }): boolean {
-  if (a.isSelected !== b.isSelected || a.isFaded !== b.isFaded) return false;
+  if (a.isSelected !== b.isSelected || a.isOutlined !== b.isOutlined || a.isFaded !== b.isFaded) return false;
   if (a.isDimmed !== b.isDimmed || a.isHolding !== b.isHolding) return false;
   if (!isEqual(a.link, b.link)) return false;
   if (a.background !== b.background || a.onFold !== b.onFold || a.onTick !== b.onTick || a.onFlag !== b.onFlag) return false;

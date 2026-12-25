@@ -5,6 +5,7 @@ import {
   attachmentOf,
   copyTopics,
   deleteTopics,
+  findIn,
   highlight,
   imageType,
   linkOf,
@@ -12,6 +13,7 @@ import {
   listTopics,
   look,
   moveTopics,
+  namesIn,
   partOf,
   pasteTopics,
   placeOf,
@@ -25,6 +27,7 @@ import {
   setTask,
   setTitleAt,
   startHistory,
+  textsOf,
   titleAt,
   titleOf,
   topicAt,
@@ -38,6 +41,7 @@ import {
   type History,
   type MeasureText,
   type Moment,
+  type Rect,
   type Scene,
   type Sheet,
   type Topic,
@@ -54,7 +58,8 @@ import { ExportDialog } from './ExportDialog.tsx';
 import { BadEquation, renderEquation, type EquationPicture } from './equation.ts';
 import { withPreview } from './export/run.ts';
 import { download } from './files.ts';
-import type { Command } from './keyboard.ts';
+import { FindBar, matchBeside } from './FindBar.tsx';
+import { IS_MAC, type Command } from './keyboard.ts';
 import { layoutNotice } from './layouts.ts';
 import { linkState } from './links.ts';
 import { MapView } from './MapView.tsx';
@@ -63,6 +68,7 @@ import { HIDES_KEYBOARD, titleArea, TitleEditor } from './TitleEditor.tsx';
 import { HighlightSection } from './panel/HighlightSection.tsx';
 import { foldSection } from './panel/Section.tsx';
 import type { Pictures } from './pictures.ts';
+import type { TopicName } from './route.ts';
 import type { SceneOf } from './scenes.ts';
 import { PictureAddress } from './Shapes.tsx';
 import { Menu } from './Menu.tsx';
@@ -80,12 +86,17 @@ const PHONE_TEXT = 16;
 /** Typing on a phone zooms in to at least this, because a whole map on it is too small to read. */
 const LEGIBLE = 0.85;
 const PHONE_MARGIN = 14;
+/** Going to a topic from further away zooms in, or it could be in view and still not be seen. */
+const FAR = 0.5;
+const NONE: ReadonlySet<string> = new Set();
 
 export interface EditorHandle {
   /** Whether something is being done that a change of the whole map would disturb. */
   isBusy(): boolean;
   /** Shows a newer version of the map, as a step that can be undone. */
   take(workbook: Workbook): void;
+  /** Goes to a topic. False if it is not there. */
+  show(topic: TopicName): boolean;
 }
 
 interface Props {
@@ -131,6 +142,10 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   /** The topic a relationship starts at, while the other one is being chosen. */
   const [relating, setRelating] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  /** The text to find in the map, or null while the field for it is closed. */
+  const [finding, setFinding] = useState<string | null>(null);
+  const lastFound = useRef('');
+  const findField = useRef<HTMLInputElement>(null);
   const noteField = useRef<{ focus: () => void }>(null);
   const highlightSection = useRef<HTMLDivElement>(null);
 
@@ -138,6 +153,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   const latest = useRef(history);
   const latestRoot = useRef(root);
   const shouldReveal = useRef(false);
+  const isComingFromAfar = useRef(false);
   /** What is still being typed somewhere is handed over last of all, when nothing is drawn any more. */
   const isClosing = useRef(false);
   useLayoutEffect(() => {
@@ -219,6 +235,14 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       const drawn = new Set([...nodes, ...groups, ...relationships].map(({ key }) => key));
       show(look(next, { selection: selection.filter(key => drawn.has(key)) }), center, isOther(before, next.present));
     },
+    show({ name: topic, sheet: number = 1 }) {
+      const { workbook: current } = latest.current.present;
+      const place = namesIn(current, number - 1).placeOf(topic);
+      if (!place) return false;
+      endTitle(true);
+      goTo(place);
+      return true;
+    },
   }));
 
   /** The history with one more step. */
@@ -256,6 +280,11 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     return new Map(linked.flatMap(({ key, topic }) => (linkOf(topic) ? [[key, linkState(topic, id => titles.get(id))!] as const] : [])));
   }, [scene, sheets]);
 
+  const isFinding = finding !== null;
+  const texts = useMemo(() => (isFinding ? textsOf({ sheets, entries: {} }) : []), [isFinding, sheets]);
+  const matches = useMemo(() => findIn(texts, finding ?? ''), [texts, finding]);
+  const found = useMemo(() => new Set(matches.filter(match => match.sheetIndex === present.sheetIndex).map(({ key }) => key)), [matches, present.sheetIndex]);
+
   const typed = titled && draft === titleAt(sheet, titled.key) ? null : draft;
   useLayoutEffect(() => void (lastTitle.current = typed !== null && titled ? { key: titled.key, title: typed } : null));
   useEffect(() => {
@@ -270,12 +299,24 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   function fitToScreen() {
     setViewport(fit(scene.bounds, screenSize(), isPhone ? PHONE_MARGIN : undefined));
   }
+  /** Moves the map so that this can be seen, also beside the field for finding topics. */
+  function uncover(v: Viewport, box: Rect, size = screenSize()): Viewport {
+    const bar = findField.current?.closest<HTMLElement>('.find');
+    return reveal(v, box, size, undefined, bar ? bar.offsetTop + bar.offsetHeight : 0);
+  }
   useLayoutEffect(fitToScreen, [arrivals]);
 
   useLayoutEffect(() => {
     if (!shouldReveal.current) return;
     shouldReveal.current = false;
-    if (primary) setViewport(v => reveal(v, primary.box, screenSize()));
+    const isFar = isComingFromAfar.current;
+    isComingFromAfar.current = false;
+    if (!primary) return;
+    const { x, y, w, h } = primary.box;
+    setViewport(v => {
+      const middle = { x: (x + w / 2) * v.scale + v.x, y: (y + h / 2) * v.scale + v.y };
+      return uncover(isFar && v.scale < FAR ? zoomAt(v, middle, LEGIBLE / v.scale) : v, primary.box);
+    });
   }, [present]);
 
   useLayoutEffect(() => {
@@ -290,14 +331,14 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
   useLayoutEffect(() => {
     if (draft === null || !titled) return;
     const box = titleArea(titled, measure, draft);
-    setViewport(v => reveal(v, box, screenSize()));
+    setViewport(v => uncover(v, box));
   }, [draft]);
 
   // Opening a keyboard, turning a phone and opening its options all change how much there is of the map.
   const onResize = useEffectEvent((before: { w: number; h: number }, now: { w: number; h: number }) => {
     if (isPhone) setViewport(v => pan(v, (now.w - before.w) / 2, (now.h - before.h) / 2));
-    if (draft !== null && titled) setViewport(v => reveal(v, titleArea(titled, measure, draft), now));
-    else if (isPhone && isPanelOpen && primary) setViewport(v => reveal(v, primary.box, now));
+    if (draft !== null && titled) setViewport(v => uncover(v, titleArea(titled, measure, draft), now));
+    else if (isPhone && (isPanelOpen || isFinding) && primary) setViewport(v => uncover(v, primary.box, now));
   });
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
@@ -531,12 +572,47 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
     if (link?.kind === 'web') window.open(link.address, '_blank', 'noopener,noreferrer');
     if (link?.kind !== 'topic') return;
     const place = placeOf(moment.workbook, link.id);
-    if (!place) return;
+    if (place) goTo(place);
+  }
+  /** Selects a topic on any sheet and brings it into view. What it is beneath is expanded, as a step that can be undone. */
+  function goTo(place: { sheetIndex: number; key: string }) {
+    const moment = latest.current.present;
+    isComingFromAfar.current = true;
     const unfolded = unfoldTo(moment.workbook.sheets[place.sheetIndex]!, place.key);
     if (!unfolded) return update(look(latest.current, { sheetIndex: place.sheetIndex, selection: [place.key] }), true);
     const next = { ...moment, sheetIndex: place.sheetIndex, selection: [] };
     update(step(withEdit(next, unfolded)), true);
   }
+  function openFind() {
+    endTitle(true);
+    flushSync(() => {
+      if (isPhone) showPanel(false);
+      setFinding(text => text ?? lastFound.current);
+    });
+    findField.current!.focus();
+    findField.current!.select();
+  }
+  function closeFind() {
+    lastFound.current = finding ?? '';
+    setFinding(null);
+    focusMap();
+  }
+  function goToMatch(direction: 1 | -1) {
+    const { sheetIndex: on, selection: keys } = latest.current.present;
+    const next = matchBeside(texts, matches, on, keys.at(-1), direction);
+    if (next) goTo(next);
+  }
+  const onFindKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    const isMod = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (!isMod || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'f' || document.querySelector('dialog[open]')) return;
+    event.preventDefault(); // the browser's own would only find what is in view
+    openFind();
+  });
+  useEffect(() => {
+    const listener = (event: globalThis.KeyboardEvent) => onFindKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
   function openNote(key: string) {
     flushSync(() => {
       select([key]);
@@ -676,6 +752,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
           { label: 'Undo', action: () => run('undo'), isEnabled: canUndo },
           { label: 'Redo', action: () => run('redo'), isEnabled: canRedo },
           branch,
+          { label: 'Find', action: openFind },
           { label: 'Highlight', action: openHighlight },
           { label: 'Fit', action: fitToScreen },
           { label: 'Export', action: openExport },
@@ -703,6 +780,9 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
       <span className="grow" />
       <button type="button" disabled={!branch.isEnabled} onClick={branch.action}>
         {branch.label}
+      </button>
+      <button type="button" title="Find (Ctrl+F)" aria-pressed={isFinding} onClick={openFind}>
+        Find
       </button>
       <button type="button" aria-pressed={highlighted !== null} onClick={openHighlight}>
         Highlight
@@ -804,6 +884,7 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
               scene={scene}
               selection={present.selection}
               highlight={highlighted}
+              outlined={isFinding ? found : NONE}
               viewport={viewport}
               isTyping={draft !== null}
               onViewport={setViewport}
@@ -841,6 +922,17 @@ export function Editor({ ref, name, workbook, sceneOf, pictures, measure, onChan
               onClipboard={onClipboard}
               leastSize={isPhone || HIDES_KEYBOARD ? PHONE_TEXT : 0}
             />
+            {isFinding && (
+              <FindBar
+                ref={findField}
+                text={finding}
+                count={matches.length}
+                number={matches.findIndex(match => match.sheetIndex === sheetIndex && match.key === last) + 1}
+                onText={setFinding}
+                onGo={goToMatch}
+                onClose={closeFind}
+              />
+            )}
           </main>
           {isPhone && isPanelOpen && (
             <button type="button" className="close-panel" onClick={() => showPanel(false)}>
@@ -900,7 +992,7 @@ const HOLDS_TEXT = 'input:not([type="checkbox"], [type="radio"], [type="file"]),
 /** Whether a field other than `own` may hold something that is half entered. */
 function isEntering(own: HTMLElement): boolean {
   const active = document.activeElement;
-  if (!active || active === own || !active.matches(HOLDS_TEXT)) return false;
+  if (!active || active === own || !active.matches(HOLDS_TEXT) || active.closest('.find')) return false;
   // Fields in the panel hand over what they hold when the person turns to another window, and can change after that.
   return document.hasFocus() || active.closest('.panel') === null;
 }

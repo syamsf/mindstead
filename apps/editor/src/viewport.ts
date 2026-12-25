@@ -32,8 +32,8 @@ export function pan(v: Viewport, dx: number, dy: number): Viewport {
   return { ...v, x: v.x + dx, y: v.y + dy };
 }
 
-/** Moves the map just enough to show `box`, or its top left corner if it is too large. */
-export function reveal(v: Viewport, box: Rect, screen: { w: number; h: number }, padding = 24): Viewport {
+/** Moves the map just enough to show `box`, or its top left corner if it is too large. Something covers the topmost `top` pixels. */
+export function reveal(v: Viewport, box: Rect, screen: { w: number; h: number }, padding = 24, top = 0): Viewport {
   function correction(start: number, size: number, offset: number, room: number): number {
     const from = start * v.scale + offset - padding;
     const to = (start + size) * v.scale + offset + padding;
@@ -41,7 +41,7 @@ export function reveal(v: Viewport, box: Rect, screen: { w: number; h: number },
     return from - past < 0 ? -from : -past;
   }
   const dx = correction(box.x, box.w, v.x, screen.w);
-  const dy = correction(box.y, box.h, v.y, screen.h);
+  const dy = correction(box.y, box.h, v.y - top, screen.h - top);
   return dx === 0 && dy === 0 ? v : pan(v, dx, dy);
 }
 

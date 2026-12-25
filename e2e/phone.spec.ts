@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { openXmind } from '../packages/core/src/index.ts';
-import { centerOf, openMap, selected, shape, t, topic } from './helpers.ts';
+import { built, centerOf, openMap, selected, shape, t, topic } from './helpers.ts';
 import { signIn, test } from './server.ts';
 
 const SIZES = [
@@ -78,6 +78,10 @@ for (const size of SIZES) {
     await look('typing');
     await page.keyboard.press('Enter');
     await expect(field(page)).toHaveAttribute('data-typing', 'false');
+    await pick(page, 'Find');
+    await page.keyboard.type('a');
+    await look('finding topics');
+    await page.getByRole('button', { name: 'Close' }).tap();
     await press(page, 'Options');
     for (const head of await page.locator('.panel h2 button[aria-expanded="false"]').all()) await head.tap();
     await look('options of a topic');
@@ -207,4 +211,32 @@ test('colors are circles with room between them, and the map uses the width ther
   await tapOn(page, 'a topic with a long title 0');
   await press(page, 'Options');
   expect(await page.locator('.swatch').first().evaluate(element => getComputedStyle(element).backgroundClip)).toBe('content-box');
+});
+
+test('finding topics with taps, on the home page and in the map', async ({ page, own }) => {
+  const branches = Array.from({ length: 30 }, (_, i) => t(`branch ${i}`, t(`leaf ${i}`)));
+  writeFileSync(join(own.folder, 'Garden.xmind'), built([{ title: 'Sheet', rootTopic: { ...t('Garden', ...branches), structureClass: 'org.xmind.ui.logic.right' } }]).buffer);
+  await signIn(page, own);
+  await page.getByRole('searchbox').tap();
+  await page.keyboard.type('leaf 17');
+  await page.getByRole('list', { name: 'Topics' }).getByRole('link').tap();
+  await expect.poll(() => selected(page)).toEqual(['leaf 17']);
+  await expect.poll(() => isInView(page, shape(page, 'leaf 17'))).toBe(true);
+
+  await pick(page, 'Find');
+  const find = page.getByRole('searchbox', { name: 'Find in this map' });
+  await expect(find).toBeFocused();
+  await page.keyboard.type('leaf');
+  await page.setViewportSize({ width: 390, height: 500 }); // as if a keyboard came up
+  for (const [title, number] of [['leaf 16', 17], ['leaf 15', 16], ['leaf 14', 15], ['leaf 13', 14], ['leaf 12', 13], ['leaf 11', 12], ['leaf 10', 11]] as const) {
+    await page.getByRole('button', { name: 'Previous' }).tap();
+    await expect(page.getByText(`${number} of 30`)).toBeVisible();
+    await expect(find).toBeFocused();
+    const [above, box] = [(await page.locator('.find').boundingBox())!, (await shape(page, title).boundingBox())!];
+    expect(box.y).toBeGreaterThanOrEqual(above.y + above.height);
+    expect(await isInView(page, shape(page, title))).toBe(true);
+  }
+  expect(await selected(page)).toEqual(['leaf 10']);
+  await page.getByRole('button', { name: 'Close' }).tap();
+  await expect(find).toHaveCount(0);
 });

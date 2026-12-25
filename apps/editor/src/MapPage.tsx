@@ -7,7 +7,7 @@ import { Editor, type EditorHandle } from './Editor.tsx';
 import { explain } from './files.ts';
 import { sharingFiles, watch } from './newer.ts';
 import { createPictures, type Pictures } from './pictures.ts';
-import { folderOf, nameOf, navigate } from './route.ts';
+import { folderOf, nameOf, navigate, type TopicName } from './route.ts';
 import { addCopy, createSaver, isSameMap, type Saver, type SaveState } from './saver.ts';
 import { createScenes, type SceneOf } from './scenes.ts';
 import { downloadUrl, ServerError, type Server } from './server.ts';
@@ -25,6 +25,8 @@ interface Props extends Fonts {
   server: Server;
   drafts: Drafts;
   path: string;
+  /** The topic to go to, from the address. */
+  topic?: TopicName | undefined;
   /** Called when the map cannot even be opened without signing in. */
   onSignedOut: () => void;
 }
@@ -53,7 +55,7 @@ const STATUS: Record<SaveState, string> = {
   missing: 'Not saved',
 };
 
-export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts, onFontsLoaded }: Props) {
+export function MapPage({ server, drafts, path, topic, onSignedOut, measure, loadFonts, onFontsLoaded }: Props) {
   const name = nameOf(path);
   const [map, setMap] = useState<OpenMap | null>(null);
   const [problem, setProblem] = useState<{ text: string; isFile: boolean } | null>(null);
@@ -228,6 +230,12 @@ export function MapPage({ server, drafts, path, onSignedOut, measure, loadFonts,
     const timer = setTimeout(() => setUpdates(0), READING_TIME);
     return () => clearTimeout(timer);
   }, [updates]);
+
+  const goToTopic = useEffectEvent(() => {
+    if (!topic || !editor.current || editor.current.show(topic)) return;
+    setNotes(before => [...before, 'The topic this address leads to is not in this map any more.']);
+  });
+  useEffect(() => goToTopic(), [map?.id, topic?.name, topic?.sheet]);
 
   /** What could not be saved before may work by now. */
   useEffect(() => {
