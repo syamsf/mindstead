@@ -81,12 +81,14 @@ export function createApp({ store, password, assets, now = () => new Date() }: O
         return json(res, await store.list());
       case 'GET /api/map':
       case 'HEAD /api/map': {
-        const { bytes, version } = await store.read(path);
+        // Open maps ask for the version every few seconds.
+        const map = req.method === 'GET' ? await store.read(path) : null;
+        const { version, size } = map ? { version: map.version, size: map.bytes.length } : await store.versionOf(path);
         res.setHeader('X-Map-Version', version);
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeName(basename(path))}`);
-        res.setHeader('Content-Length', bytes.length);
-        return void res.end(bytes);
+        res.setHeader('Content-Length', size);
+        return void res.end(map?.bytes);
       }
       case 'PUT /api/map':
       case 'PATCH /api/map': {

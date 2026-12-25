@@ -29,10 +29,17 @@ export interface MapInfo {
 export interface Store {
   list(): Promise<{ folders: string[]; maps: MapInfo[] }>;
   read(path: string): Promise<{ bytes: Uint8Array; version: string }>;
+  /** The same without the contents. A file that did not change is not read again for this. */
+  versionOf(path: string): Promise<{ version: string; size: number }>;
   /** Replaces a map if it is still at version `base`. Gives the new version. */
   save(path: string, bytes: Uint8Array, base: string): Promise<string>;
   /** The same with only what changed since `base`, see `updateOf`. */
   update(path: string, update: Uint8Array, base: string): Promise<string>;
+  /**
+   * Replaces a map that is still at version `base` by what `edit` makes of it, for an agent: there is a copy of
+   * the map from before each time. Nothing is written if `edit` gives back the same bytes, or throws.
+   */
+  change<T>(path: string, base: string, edit: (bytes: Uint8Array) => { bytes: Uint8Array; result: T }): Promise<{ version: string; result: T }>;
   /** Adds a map under this name, or with a number added if the name is taken. */
   create(path: string, bytes: Uint8Array): Promise<{ path: string; version: string }>;
   duplicate(path: string): Promise<string>;
@@ -50,6 +57,11 @@ const HIDDEN = '.mindmap';
 const TEMPORARY = /^\.[0-9a-f]{16}\.mindmap-tmp$/;
 const VERSIONS_KEPT = 10;
 const HOUR = 3_600_000;
+/** Of those made before changes by agents, in a folder of their own. */
+const AGENT_VERSIONS_KEPT = 20;
+const AGENT_FOLDER = 'agents';
+/** Two changes this close together can have the same time, so what was read meanwhile may be out of date. */
+const SAME_TIME = 2_000;
 
 /** Throws if the folder does not exist or cannot be written. */
 export async function openStore(root: string, now: () => Date = () => new Date()): Promise<Store> {
@@ -61,6 +73,8 @@ export async function openStore(root: string, now: () => Date = () => new Date()
   const oneAtATime = createQueue();
   const onePictureAtATime = createQueue();
   const paint = createPainter();
+  /** What is known about files that have been read, to tell whether they changed since. */
+  const known = new Map<string, { stamp: string; version: string }>();
 
   /** The place on disk, if there is something there that is not behind a link. */
   async function find(path: string): Promise<{ place: string; stats: Stats }> {
@@ -94,9 +108,12 @@ export async function openStore(root: string, now: () => Date = () => new Date()
   }
 
   async function read(path: string): Promise<{ bytes: Uint8Array; version: string }> {
-    const { place } = await findMap(path);
+    const { place, stats } = await findMap(path);
     const bytes = await readFile(place).catch(missingIfGone);
-    return { bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length), version: versionOf(bytes) };
+    const version = hashOf(bytes);
+    if (Date.now() - stats.ctimeMs > SAME_TIME) known.set(path, { stamp: stampOf(stats), version });
+    else known.delete(path);
+    return { bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length), version };
   }
 
   /** `nameOf` gives the names to try, until one is free. */
@@ -108,38 +125,54 @@ export async function openStore(root: string, now: () => Date = () => new Date()
         const candidate = nameOf(path, number);
         if (!(await putNew(temporary, await newPlace(candidate)))) continue;
         await syncFolder(dirname(temporary));
-        return { path: candidate, version: versionOf(bytes) };
+        return { path: candidate, version: hashOf(bytes) };
       }
     } finally {
       await unlink(temporary).catch(ignore('ENOENT'));
     }
   }
 
+  /** Unless there is one from the last hour. */
   async function keepVersion(path: string, place: string): Promise<void> {
     const folder = versionsOf(path);
     await mkdir(folder, { recursive: true });
     const kept = (await readdir(folder)).filter(isMapName).sort();
     const age = now().getTime() - timeIn(kept.at(-1));
     if (age >= 0 && age < HOUR) return;
+    await copyTo(folder, `${timeName(now())}.xmind`, place, kept, VERSIONS_KEPT);
+  }
+
+  async function keepForAgent(path: string, place: string): Promise<void> {
+    const folder = join(versionsOf(path), AGENT_FOLDER);
+    await mkdir(folder, { recursive: true });
+    const kept = (await readdir(folder)).filter(isMapName).sort();
+    let time = now().getTime();
+    const name = () => `${timeName(new Date(time))}.xmind`;
+    while (kept.includes(name())) time++; // so the names stay in order
+    await copyTo(folder, name(), place, kept, AGENT_VERSIONS_KEPT);
+  }
+
+  /** Copies a file into a folder that has the files `kept`, and removes the oldest of them if there are too many. */
+  async function copyTo(folder: string, name: string, place: string, kept: string[], most: number): Promise<void> {
     const temporary = join(folder, temporaryName());
     try {
       await copyFile(place, temporary);
-      await rename(temporary, join(folder, `${timeName(now())}.xmind`));
+      await rename(temporary, join(folder, name));
     } catch (error) {
       await unlink(temporary).catch(() => {});
       throw error;
     }
-    for (const name of kept.slice(0, Math.max(0, kept.length + 1 - VERSIONS_KEPT))) await unlink(join(folder, name));
+    for (const old of kept.slice(0, Math.max(0, kept.length + 1 - most))) await unlink(join(folder, old));
   }
 
   /** Puts `bytes` in the place of a map that is still at version `base`. */
-  async function replace(path: string, { place, stats }: { place: string; stats: Stats }, bytes: Uint8Array, base: string): Promise<string> {
+  async function replace(path: string, { place, stats }: { place: string; stats: Stats }, bytes: Uint8Array, base: string, keep = keepVersion): Promise<string> {
     const temporary = await writeTemporary(dirname(place), bytes);
     try {
       await chmod(temporary, stats.mode & 0o777);
-      const current = versionOf(await readFile(place).catch(missingIfGone));
+      const current = hashOf(await readFile(place).catch(missingIfGone));
       if (current !== base) throw new StoreError('conflict');
-      await keepVersion(path, place);
+      await keep(path, place);
       // Copying may have taken a while, and other programs do not wait for us.
       const after = await statOf(place);
       if (!after || after.ino !== stats.ino || after.mtimeMs !== stats.mtimeMs) throw new StoreError('conflict');
@@ -149,7 +182,7 @@ export async function openStore(root: string, now: () => Date = () => new Date()
       throw error;
     }
     await syncFolder(dirname(place));
-    return versionOf(bytes);
+    return hashOf(bytes);
   }
 
   return {
@@ -175,6 +208,14 @@ export async function openStore(root: string, now: () => Date = () => new Date()
 
     read,
 
+    async versionOf(path) {
+      const { stats } = await findMap(path);
+      const last = known.get(path);
+      if (last?.stamp === stampOf(stats)) return { version: last.version, size: stats.size };
+      const { bytes, version } = await read(path);
+      return { version, size: bytes.length };
+    },
+
     save: (path, bytes, base) =>
       oneAtATime(async () => {
         const found = await findMap(path);
@@ -188,6 +229,17 @@ export async function openStore(root: string, now: () => Date = () => new Date()
         const { bytes, version } = await read(path);
         if (version !== base) throw new StoreError('conflict');
         return replace(path, found, updated(bytes, update), base);
+      }),
+
+    change: (path, base, edit) =>
+      oneAtATime(async () => {
+        const found = await findMap(path);
+        const { bytes, version } = await read(path);
+        if (version !== base) throw new StoreError('conflict');
+        const edited = edit(bytes);
+        if (edited.bytes === bytes) return { version, result: edited.result };
+        if (!isXmind(edited.bytes)) throw new StoreError('not-a-map');
+        return { version: await replace(path, found, edited.bytes, base, keepForAgent), result: edited.result };
       }),
 
     create: (path, bytes) =>
@@ -272,7 +324,9 @@ function updated(bytes: Uint8Array, update: Uint8Array): Uint8Array {
   }
 }
 
-const versionOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const hashOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+/** Differs whenever the file was written or replaced. */
+const stampOf = ({ dev, ino, size, mtimeMs, ctimeMs }: Stats) => [dev, ino, size, mtimeMs, ctimeMs].join(' ');
 
 /** Colons are not allowed in file names everywhere. */
 const timeName = (time: Date) => time.toISOString().replaceAll(':', '-');

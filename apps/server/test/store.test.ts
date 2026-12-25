@@ -1,6 +1,8 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { openXmind, saveXmind, updateOf } from '@mindmap/core';
 import { buildXmind, fixture } from '../../../packages/core/test/helpers.ts';
 import { openStore, StoreError } from '../src/store.ts';
@@ -363,4 +365,97 @@ test('a map with the longest name can be duplicated, and a longer name is refuse
   await expect(store.create(`a${longest}`, mapOf('b'))).rejects.toEqual(code('too-long'));
   await expect(store.move(longest, `a${longest}`)).rejects.toEqual(code('too-long'));
   await expect(store.createFolder('a'.repeat(256))).rejects.toEqual(code('too-long'));
+});
+
+const COPIES = '.mindmap/versions/Plan.xmind/agents';
+const to = (title: string) => () => ({ bytes: mapOf(title), result: title });
+
+test('a change by an agent keeps a copy each time, the last 20', async () => {
+  const { store, clock, filesIn, titleIn, leftovers } = await setUp({ 'Plan.xmind': mapOf('0') });
+  let { version } = await store.read('Plan.xmind');
+  version = await store.save('Plan.xmind', mapOf('1'), version);
+  for (let i = 2; i <= 26; i++) {
+    if (i % 3 === 0) clock.now = new Date(clock.now.getTime() + 1000); // the others are in the same millisecond
+    const changed = await store.change('Plan.xmind', version, to(String(i)));
+    expect(changed.result).toBe(String(i));
+    expect(changed.version).toBe((await store.read('Plan.xmind')).version);
+    version = changed.version;
+  }
+  expect(titleIn('Plan.xmind')).toBe('26');
+  expect(filesIn(COPIES).map(name => titleIn(`${COPIES}/${name}`))).toEqual(Array.from({ length: 20 }, (_, i) => String(i + 6)));
+  expect(filesIn('.mindmap/versions/Plan.xmind')).toEqual(['2026-12-23T10-00-00.000Z.xmind', 'agents']);
+  expect(leftovers()).toEqual([]);
+});
+
+test('a change by an agent that is not possible changes nothing', async () => {
+  const { root, store, titleIn, filesIn, leftovers } = await setUp({ 'Plan.xmind': mapOf('one') });
+  const { version } = await store.read('Plan.xmind');
+  let calls = 0;
+  await expect(store.change('Plan.xmind', 'old', () => ({ bytes: mapOf('x'), result: calls++ }))).rejects.toEqual(code('conflict'));
+  expect(calls).toBe(0);
+  await expect(store.change('Plan.xmind', version, () => { throw new Error('no'); })).rejects.toThrow('no');
+  await expect(store.change('Plan.xmind', version, () => ({ bytes: new Uint8Array([1]), result: 0 }))).rejects.toEqual(code('not-a-map'));
+  await expect(store.change('Gone.xmind', version, to('x'))).rejects.toEqual(code('missing'));
+  expect(filesIn(COPIES)).toEqual([]);
+
+  const [one, two] = await Promise.allSettled([store.change('Plan.xmind', version, to('two')), store.change('Plan.xmind', version, to('three'))]);
+  expect([one!.status, two!.status]).toEqual(['fulfilled', 'rejected']);
+  expect((two as PromiseRejectedResult).reason).toEqual(code('conflict'));
+
+  const next = (await store.read('Plan.xmind')).version;
+  chmodSync(join(root, COPIES), 0o555);
+  try {
+    await expect(store.change('Plan.xmind', next, to('four'))).rejects.toThrow();
+  } finally {
+    chmodSync(join(root, COPIES), 0o755);
+  }
+  expect(titleIn('Plan.xmind')).toBe('two');
+  expect(leftovers()).toEqual([]);
+});
+
+test('nothing is written if a change makes no difference', async () => {
+  const { store, filesIn } = await setUp({ 'Plan.xmind': mapOf('one') });
+  const { version } = await store.read('Plan.xmind');
+  expect(await store.change('Plan.xmind', version, bytes => ({ bytes, result: 1 }))).toEqual({ version, result: 1 });
+  expect(filesIn(COPIES)).toEqual([]);
+});
+
+test('copies made for agents go along', async () => {
+  const { store, filesIn } = await setUp({ 'Plan.xmind': mapOf('one') });
+  await store.change('Plan.xmind', (await store.read('Plan.xmind')).version, to('two'));
+  await store.move('Plan.xmind', 'New.xmind');
+  expect(filesIn('.mindmap/versions/New.xmind/agents')).toHaveLength(1);
+  await store.trash('New.xmind');
+  expect(filesIn('.mindmap/trash/2026-12-23T10-00-00.000Z/.versions/New.xmind/agents')).toHaveLength(1);
+});
+
+test('the version of a file that is still the same is remembered', async () => {
+  const { root, store } = await setUp({ 'Plan.xmind': mapOf('one'), 'b.xmind': mapOf('two') });
+  const { version } = await store.read('Plan.xmind');
+  const size = mapOf('one').length;
+  expect(await store.versionOf('Plan.xmind')).toEqual({ version, size });
+  // Just after a file was written, another change could have the same time, so nothing is remembered yet.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10_000 });
+  await store.versionOf('Plan.xmind');
+  const spy = vi.spyOn(fs, 'readFile');
+  syncBuiltinESMExports();
+  onTestFinished(() => {
+    vi.useRealTimers();
+    spy.mockRestore();
+    syncBuiltinESMExports();
+  });
+  for (let i = 0; i < 100; i++) expect((await store.versionOf('Plan.xmind')).version).toBe(version);
+  expect(spy).not.toHaveBeenCalled();
+  await store.read('Plan.xmind');
+  expect(spy).toHaveBeenCalledOnce();
+
+  // Another program puts something of the same size there, with the same time.
+  const { mtime } = statSync(join(root, 'Plan.xmind'));
+  writeFileSync(join(root, 'Plan.xmind'), mapOf('two'));
+  utimesSync(join(root, 'Plan.xmind'), mtime, mtime);
+  expect(mapOf('two').length).toBe(size);
+  expect(await store.versionOf('Plan.xmind')).toEqual({ version: (await store.read('b.xmind')).version, size });
+  await expect(store.versionOf('Gone.xmind')).rejects.toEqual(code('missing'));
+  await store.trash('Plan.xmind');
+  await expect(store.versionOf('Plan.xmind')).rejects.toEqual(code('missing'));
 });
