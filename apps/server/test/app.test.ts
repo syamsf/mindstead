@@ -18,6 +18,7 @@ async function setUp() {
   mkdirSync(join(assets, 'assets'));
   writeFileSync(join(assets, 'index.html'), '<title>Mindmap</title>');
   writeFileSync(join(assets, 'assets/app-1.js'), 'let a;'.repeat(500));
+  writeFileSync(join(assets, 'manifest.webmanifest'), '{}');
   writeFileSync(join(root, 'Plan.xmind'), mapOf('one'));
   const clock = { now: new Date() };
   const now = () => clock.now;
@@ -225,6 +226,7 @@ test('serves the app and nothing else', async () => {
   expect(script.headers.get('content-encoding')).toBe('gzip');
   expect(await script.text()).toBe('let a;'.repeat(500));
   expect((await call('GET', '/assets/gone.js')).status).toBe(404);
+  expect((await call('GET', '/manifest.webmanifest')).headers.get('content-type')).toBe('application/manifest+json');
   expect((await call('POST', '/')).status).toBe(404);
 
   /** Unlike fetch, this sends the path exactly as it is. */

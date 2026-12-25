@@ -270,3 +270,31 @@ test('a review with taps only', async ({ page }) => {
   await expect(topic(page, 'branch 2')).toHaveCount(1);
   await expect(page.locator('.save-state')).toHaveText('Saved');
 });
+
+test('the app has what a phone needs to put it on the home screen', async ({ page, own }) => {
+  // The phone asks for these without the cookie.
+  await page.context().clearCookies();
+  await page.goto(own.url);
+  const linked = (rel: string) => page.locator(`link[rel="${rel}"]`).getAttribute('href');
+  const load = async (path: string | null) => {
+    const response = await page.request.get(new URL(path!, own.url).href);
+    expect(response.status()).toBe(200);
+    return { type: response.headers()['content-type'], body: await response.body() };
+  };
+  /** A PNG has its width and height in bytes 16 to 23. */
+  const sizeOf = async (path: string | null) => {
+    const { type, body } = await load(path);
+    expect(type).toBe('image/png');
+    return `${body.readUInt32BE(16)}x${body.readUInt32BE(20)}`;
+  };
+  const manifest = await load(await linked('manifest'));
+  expect(manifest.type).toBe('application/manifest+json');
+  const { icons, ...rest } = JSON.parse(manifest.body.toString());
+  expect(rest).toMatchObject({ name: 'Mindmap', short_name: 'Mindmap', display: 'standalone', start_url: '/', scope: '/' });
+  for (const icon of icons) expect(await sizeOf(icon.src), icon.src).toBe(icon.sizes);
+  const plain = icons.filter((icon: { purpose?: string }) => icon.purpose !== 'maskable');
+  expect(plain.map((icon: { sizes: string }) => icon.sizes)).toEqual(['192x192', '512x512']);
+  expect(icons.length).toBe(3);
+  expect(await sizeOf(await linked('apple-touch-icon'))).toBe('180x180');
+  expect((await load(await linked('icon'))).type).toBe('image/svg+xml');
+});
