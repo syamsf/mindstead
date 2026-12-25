@@ -10,7 +10,8 @@ export function fixture(name: string): Uint8Array {
 
 /** Zips `sheets` as content.json, plus any extra files. */
 export function buildXmind(sheets: unknown, extra: Record<string, Uint8Array> = {}): Uint8Array {
-  return zipSync({ 'content.json': strToU8(JSON.stringify(sheets)), ...extra });
+  // A zip holds the time it was made. With always the same one, the same map always gives the same bytes.
+  return zipSync({ 'content.json': strToU8(JSON.stringify(sheets)), ...extra }, { mtime: new Date(2026, 0, 1) });
 }
 
 /** Makes any later change to `value` throw. */
